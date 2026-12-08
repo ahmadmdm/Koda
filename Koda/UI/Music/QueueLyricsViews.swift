@@ -72,13 +72,13 @@ struct LyricsPanel: View {
                 synced(lyrics.synced, source: lyrics.source)
             } else if let plain = lyrics?.plain {
                 ScrollView {
-                    Text(plain).font(.system(size: size * 0.75, weight: .semibold))
+                    Text(plain).font(KodaFont.text(size * 0.75, .bold, .body))
                         // Arabic needs room above and below the line for its dots and marks.
                         .lineSpacing(size * 0.3)
                         .padding(.horizontal, 26).padding(.vertical, Spacing.xl)
                         .multilineTextAlignment(alignment(for: plain))
                         .frame(maxWidth: .infinity, alignment: alignment(for: plain) == .leading ? .leading : .trailing)
-                    Text("Lyrics from \(lyrics?.source ?? "")").font(.caption).foregroundStyle(.secondary).padding(.bottom, Spacing.xxl)
+                    Text("Lyrics from \(lyrics?.source ?? "")").font(KodaFont.caption).foregroundStyle(.secondary).padding(.bottom, Spacing.xxl)
                 }
                 .lyricsEdgeFade()
             } else {
@@ -109,7 +109,7 @@ struct LyricsPanel: View {
                     Color.clear.frame(height: 120)
                     ForEach(lines) { line in
                         Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: size, weight: .bold))
+                            .font(KodaFont.text(size, .bold, .body))
                             .lineSpacing(size * 0.2)
                             .multilineTextAlignment(alignment(for: line.text))
                             .frame(maxWidth: .infinity, alignment: alignment(for: line.text) == .leading ? .leading : .trailing)
@@ -121,7 +121,7 @@ struct LyricsPanel: View {
                             .id(line.id)
                             .onTapGesture { player.seek(to: line.time - offset) }
                     }
-                    Text("Lyrics from \(source)").font(.caption).foregroundStyle(.secondary)
+                    Text("Lyrics from \(source)").font(KodaFont.caption).foregroundStyle(.secondary)
                     Color.clear.frame(height: 200)
                 }
                 .padding(.horizontal, 26)

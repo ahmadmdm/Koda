@@ -286,8 +286,8 @@ struct ExportProgressView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exporter.job?.destination == .photos ? "Saving to Photos…" : "Preparing file…").font(.headline)
-                    Text(exporter.job?.title ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(exporter.job?.destination == .photos ? "Saving to Photos…" : "Preparing file…").font(KodaFont.headline)
+                    Text(exporter.job?.title ?? "").font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { exporter.cancel() }.buttonStyle(.glass)

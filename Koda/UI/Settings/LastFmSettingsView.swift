@@ -49,7 +49,7 @@ struct LastFmSection: View {
                 }
             }
             if let error = scrobbler.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(KodaFont.footnote).foregroundStyle(.red)
             }
         } header: {
             Text("Last.fm")

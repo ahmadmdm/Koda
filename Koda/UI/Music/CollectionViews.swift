@@ -61,12 +61,12 @@ struct CollectionView: View {
                 Artwork(url: page.thumbnail.flatMap { URL(string: $0.upscaledThumbnail(800)) }, cornerRadius: 18)
                     .frame(width: 240, height: 240)
                     .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
-                Text(page.title).font(.title2.bold()).multilineTextAlignment(.center)
-                Text(page.subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                if !page.secondSubtitle.isEmpty { Text(page.secondSubtitle).font(.caption).foregroundStyle(.secondary) }
+                Text(page.title).font(KodaFont.title2).multilineTextAlignment(.center)
+                Text(page.subtitle).font(KodaFont.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if !page.secondSubtitle.isEmpty { Text(page.secondSubtitle).font(KodaFont.caption).foregroundStyle(.secondary) }
                 CollectionActions(songs: songs, card: card)
                 if let d = page.description, !d.isEmpty {
-                    Text(d).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
+                    Text(d).font(KodaFont.footnote).foregroundStyle(.secondary).lineLimit(4)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -192,7 +192,7 @@ struct ArtistView: View {
                     LinearGradient(colors: [.clear, Color(.systemBackground)], startPoint: .center, endPoint: .bottom)
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         // Scales with Dynamic Type; long names shrink rather than clip.
-                        Text(page.name).font(.largeTitle.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.6)
+                        Text(page.name).font(KodaFont.display(34, .black, .largeTitle)).lineLimit(2).minimumScaleFactor(0.6)
                         if let subs = page.subscribers { Text("\(subs) subscribers").foregroundStyle(.secondary) }
                         GlassEffectContainer(spacing: Spacing.xs) { HStack(spacing: Spacing.xs) {
                             Button { player.play(page.topSongs) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(.glassProminent)
@@ -208,7 +208,7 @@ struct ArtistView: View {
                 }
                 if !page.topSongs.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Top songs").font(.title3.bold()).padding(.horizontal)
+                        Text("Top songs").font(KodaFont.title3Bold).padding(.horizontal)
                         ForEach(Array(page.topSongs.enumerated()), id: \.element.id) { i, song in
                             SongRow(song: song) { player.play(page.topSongs, startAt: i) }.padding(.horizontal)
                         }
@@ -217,8 +217,8 @@ struct ArtistView: View {
                 ForEach(page.shelves) { ShelfView(shelf: $0) }
                 if let d = page.description {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("About").font(.title3.bold())
-                        Text(d).font(.callout).foregroundStyle(.secondary)
+                        Text("About").font(KodaFont.title3Bold)
+                        Text(d).font(KodaFont.callout).foregroundStyle(.secondary)
                     }.padding(.horizontal)
                 }
             }

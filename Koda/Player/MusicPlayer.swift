@@ -70,8 +70,9 @@ final class MusicPlayer {
     /// The song the listener just picked. If it cannot play, say so and stay on it: skipping on
     /// to the radio's next song made it look as if a different song had been chosen.
     @ObservationIgnored private var chosenId: String?
-    /// Songs whose refused stream URL was already resolved again once, so a failing song doesn't loop.
-    @ObservationIgnored private var retriedIds: Set<String> = []
+    /// Failed loads per song, for a short automatic recovery before showing an error.
+    @ObservationIgnored private var failureCounts: [String: Int] = [:]
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
     /// Bumped whenever a new queue replaces the old one, so radio results for the old one are dropped.
     @ObservationIgnored private var queueGeneration = 0
     /// Whether the listener wants sound: cleared by a pause during loading, so the load doesn't override it.
@@ -125,11 +126,30 @@ final class MusicPlayer {
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
-            guard reason == .oldDeviceUnavailable else { return }
-            // Headphones unplugged or disconnected: AVPlayer pauses, so say so everywhere.
             MainActor.assumeIsolated {
-                guard let self, !self.isCasting, self.isPlaying || self.wantsPlayback else { return }
-                self.stopPlayback()
+                guard let self, !self.isCasting else { return }
+                switch reason {
+                case .oldDeviceUnavailable:
+                    // Headphones unplugged or a car left: AVPlayer pauses, so say so everywhere.
+                    if self.isPlaying || self.wantsPlayback { self.stopPlayback() }
+                case .newDeviceAvailable:
+                    // A car's Bluetooth link came back: resume what the listener was hearing.
+                    if self.wantsPlayback, !self.isPlaying, self.player.currentItem?.status == .readyToPlay {
+                        self.player.playImmediately(atRate: self.rate)
+                        self.isPlaying = true
+                        self.updateNowPlaying()
+                    }
+                default:
+                    break
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.current != nil, !self.isCasting else { return }
+                let position = self.currentTime
+                self.resolved.removeAll()
+                self.load(autoplay: self.wantsPlayback, resumeAt: position)
             }
         }
         // Going to the background, keep the play record's listened time current, which is otherwise
@@ -161,6 +181,8 @@ final class MusicPlayer {
         // An index from a list that changed meanwhile must not crash the player.
         let startAt = min(max(requested, 0), songs.count - 1)
         playbackLog.info("play \(songs[startAt].id, privacy: .public) \(songs[startAt].title, privacy: .public) radio=\(radio)")
+        retryTask?.cancel()
+        failureCounts.removeAll()
         commitListening()
         var list = songs
         var start = startAt
@@ -242,6 +264,11 @@ final class MusicPlayer {
 
     func play() {
         guard let song = current else { return }
+        // A deliberate Play after the automatic recovery gave up gets a fresh set of attempts.
+        if player.currentItem == nil {
+            failureCounts[song.id] = 0
+            retryTask?.cancel()
+        }
         wantsPlayback = true
         claimAudio()
         if isCasting {
@@ -375,11 +402,10 @@ final class MusicPlayer {
 
     // MARK: Loading
 
-    private func load(autoplay: Bool, resumeAt: Double = 0, retry: Bool = false) {
+    private func load(autoplay: Bool, resumeAt: Double = 0) {
         guard let song = current else { return }
         loadTask?.cancel()
         statusObservation = nil
-        if !retry { retriedIds.removeAll() }
         wantsPlayback = autoplay
         if autoplay { claimAudio() }
         errorMessage = nil
@@ -443,6 +469,26 @@ final class MusicPlayer {
                 }
                 playbackLog.error("stream failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
                 guard self.current?.id == song.id else { return }
+                // A lost connection, a tunnel or a car's hand-off can make the resolve fail too:
+                // retry the same song at its position before showing an error or skipping it.
+                let attempts = self.failureCounts[song.id, default: 0]
+                if attempts < 3, !self.isCasting {
+                    self.failureCounts[song.id] = attempts + 1
+                    self.resolved[song.id] = nil
+                    UserDefaults.standard.removeObject(forKey: "visitorDataAt")
+                    self.isLoading = true
+                    self.isPlaying = false
+                    self.errorMessage = nil
+                    let resume = self.currentTime
+                    self.retryTask?.cancel()
+                    self.retryTask = Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(1.0 + Double(attempts)))
+                        guard let self, !Task.isCancelled, self.current?.id == song.id else { return }
+                        self.load(autoplay: self.wantsPlayback, resumeAt: resume)
+                    }
+                    self.updateNowPlaying()
+                    return
+                }
                 self.isLoading = false
                 self.isPlaying = false
                 self.errorMessage = error.localizedDescription
@@ -462,30 +508,48 @@ final class MusicPlayer {
     private func handleFailure(_ song: Song, error: Error?) {
         playbackLog.error("item failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
         guard current?.id == song.id else { return }
-        // A refused URL is usually the visitor token: forget it and resolve again once.
-        if resolved[song.id] != nil, !retriedIds.contains(song.id) {
-            retriedIds.insert(song.id)
+        let attempts = failureCounts[song.id, default: 0]
+        // A refused URL is usually an expired link or visitor token. Cars lose and regain the
+        // Bluetooth link constantly, so try a few times with fresh links before giving up.
+        if attempts < 3, !isCasting {
+            failureCounts[song.id] = attempts + 1
             resolved[song.id] = nil
             UserDefaults.standard.removeObject(forKey: "visitorDataAt")
-            load(autoplay: wantsPlayback, resumeAt: currentTime, retry: true)
-        } else {
-            // Nothing more will come from this item: remove it, so Play starts a fresh load.
             statusObservation = nil
             player.replaceCurrentItem(with: nil)
             itemSongId = nil
-            isLoading = false
+            isLoading = true
             isPlaying = false
-            errorMessage = error?.localizedDescription ?? String(localized: "Playback failed")
+            errorMessage = nil
+            let resume = currentTime
+            retryTask?.cancel()
+            retryTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.0 + Double(attempts)))
+                guard let self, !Task.isCancelled, self.current?.id == song.id else { return }
+                self.load(autoplay: self.wantsPlayback, resumeAt: resume)
+                self.retryTask = nil
+            }
             updateNowPlaying()
+            return
         }
+        // Nothing more will come from this item: remove it, so Play starts a fresh load.
+        statusObservation = nil
+        player.replaceCurrentItem(with: nil)
+        itemSongId = nil
+        isLoading = false
+        isPlaying = false
+        errorMessage = error?.localizedDescription ?? String(localized: "Playback failed")
+        updateNowPlaying()
     }
 
-    private func streamURL(for song: Song) async throws -> (URL, Double?) {
+    private func streamURL(for song: Song, cacheWait: Double = 8) async throws -> (URL, Double?) {
         if song.isLocal {
             guard let file = LocalMusicLibrary.fileURL(for: song.id) else { throw CocoaError(.fileNoSuchFile) }
             return (file, nil)
         }
         if let local = DownloadManager.shared.localURL(for: song.id) { return (local, nil) }
+        // A song played before: its copy survives a dead connection.
+        if let cached = PlaybackCache.shared.localURL(for: song.id) { return (cached, nil) }
         if let cached = resolved[song.id], cached.expires > .now { return (cached.url, cached.loudness) }
         let info: StreamInfo
         do {
@@ -501,6 +565,12 @@ final class MusicPlayer {
         // Expired URLs are never used again: drop them, so a long radio session doesn't keep them all.
         if resolved.count > 50 { resolved = resolved.filter { $0.value.expires > .now } }
         resolved[song.id] = (url, info.loudnessDb, Date().addingTimeInterval(5 * 3600))
+        // Keep the audio locally so a dropped connection (a car's Bluetooth link, a tunnel) does
+        // not end the song. Wait briefly for the first play, then fall back to streaming while
+        // the copy finishes in the background.
+        if let local = await PlaybackCache.shared.prepare(url: url, song: song, wait: cacheWait) {
+            return (local, info.loudnessDb)
+        }
         // Only when it differs: writing `queue` re-saves the session and redraws Up Next.
         if let i = queue.firstIndex(where: { $0.id == song.id }), info.duration > 0, queue[i].duration != Int(info.duration) {
             queue[i].duration = Int(info.duration)
@@ -543,8 +613,11 @@ final class MusicPlayer {
         guard UserDefaults.standard.object(forKey: "preload") as? Bool ?? true else { return }
         let upcoming = upNext.prefix(2)
         Task {
-            for song in upcoming where resolved[song.id] == nil && DownloadManager.shared.localURL(for: song.id) == nil {
-                _ = try? await streamURL(for: song)
+            for song in upcoming where resolved[song.id] == nil
+                && DownloadManager.shared.localURL(for: song.id) == nil
+                && PlaybackCache.shared.localURL(for: song.id) == nil {
+                // Resolve now and cache ahead without delaying the current song.
+                _ = try? await streamURL(for: song, cacheWait: 0)
             }
         }
     }
@@ -703,6 +776,8 @@ final class MusicPlayer {
     }
 
     func stop() {
+        retryTask?.cancel()
+        failureCounts.removeAll()
         if isCastingMusic { CastManager.shared.stopMedia() }
         commitListening()
         player.replaceCurrentItem(with: nil)
@@ -898,7 +973,7 @@ extension MusicPlayer {
     /// downloaded) the proxy's URL for it.
     private func castItem(_ song: Song, url known: URL? = nil) async throws -> CastItem {
         var url: URL
-        if let known { url = known } else { url = try await streamURL(for: song).0 }
+        if let known { url = known } else { url = try await streamURL(for: song, cacheWait: 0).0 }
         var type = "audio/mp4"
         var hls = false
         if url.isFileURL {

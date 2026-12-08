@@ -128,7 +128,7 @@ struct DiagnosticsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(report.date, format: .dateTime.day().month().year().hour().minute())
-                                Text(summary(report)).font(.footnote).foregroundStyle(.secondary)
+                                Text(summary(report)).font(KodaFont.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
                             ShareLink(item: report.url) { Image(systemName: "square.and.arrow.up") }

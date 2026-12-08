@@ -65,22 +65,36 @@ nonisolated struct VideoTopic: Hashable, Identifiable, Sendable {
     /// The query of the Shorts shelf above the feed, in English and in Arabic.
     var shortsEn: String
     var shortsAr: String
+    /// The long-form query used to page the feed beyond its first shelves.
+    var feedEn: String
+    var feedAr: String
 
     func shortsQuery(language: String) -> String { language == "ar" ? shortsAr : shortsEn }
+    func feedQuery(language: String) -> String { language == "ar" ? feedAr : feedEn }
 
     static let hypeBrowseId = "FEhype_leaderboard"
 
     static let all: [VideoTopic] = [
-        .init(key: "For You", icon: "sparkles", source: .forYou, shortsEn: "trending shorts", shortsAr: "ترند شورتس"),
-        .init(key: "Hype", icon: "flame.fill", source: .browse(hypeBrowseId), shortsEn: "trending shorts", shortsAr: "ترند شورتس"),
-        .init(key: "Music", icon: "music.note", source: .browse("UC-9-kyTW8ZkZNDHQJ6FgpwQ"), shortsEn: "music shorts", shortsAr: "موسيقى شورتس"),
-        .init(key: "Gaming", icon: "gamecontroller.fill", source: .browse("UCOpNcN46UbXVtpKMrmU4Abg"), shortsEn: "gaming shorts", shortsAr: "ألعاب شورتس"),
-        .init(key: "News", icon: "newspaper.fill", source: .browse("UCYfdidRxbB8Qhf0Nx7ioOYw"), shortsEn: "news shorts", shortsAr: "أخبار شورتس"),
-        .init(key: "Sports", icon: "sportscourt.fill", source: .browse("UCEgdi0XIXXZ-qJOFPf4JSKw"), shortsEn: "sports shorts", shortsAr: "رياضة شورتس"),
-        .init(key: "Live", icon: "dot.radiowaves.left.and.right", source: .browse("UC4R8DWoMoI7CAwX8_LjQHig"), shortsEn: "live shorts", shortsAr: "مباشر شورتس"),
-        .init(key: "Tech", icon: "cpu", source: .search(en: "tech review", ar: "مراجعة تقنية"), shortsEn: "tech shorts", shortsAr: "تقنية شورتس"),
-        .init(key: "Learning", icon: "graduationcap.fill", source: .browse("UCtFRv9O2AHqOZjjynzrv-xg"), shortsEn: "learning shorts", shortsAr: "تعلم شورتس"),
-        .init(key: "Fashion & Beauty", icon: "tshirt.fill", source: .browse("UCrpQ4p1Ql_hG8rKXIKM1MOQ"), shortsEn: "fashion beauty shorts", shortsAr: "موضة وجمال شورتس"),
+        .init(key: "For You", icon: "sparkles", source: .forYou, shortsEn: "trending shorts", shortsAr: "ترند شورتس",
+              feedEn: "trending videos", feedAr: "فيديوهات رائجة"),
+        .init(key: "Hype", icon: "flame.fill", source: .browse(hypeBrowseId), shortsEn: "trending shorts", shortsAr: "ترند شورتس",
+              feedEn: "trending videos", feedAr: "فيديوهات رائجة"),
+        .init(key: "Music", icon: "music.note", source: .browse("UC-9-kyTW8ZkZNDHQJ6FgpwQ"), shortsEn: "music shorts", shortsAr: "موسيقى شورتس",
+              feedEn: "music videos", feedAr: "فيديوهات موسيقية"),
+        .init(key: "Gaming", icon: "gamecontroller.fill", source: .browse("UCOpNcN46UbXVtpKMrmU4Abg"), shortsEn: "gaming shorts", shortsAr: "ألعاب شورتس",
+              feedEn: "gaming videos", feedAr: "فيديوهات ألعاب"),
+        .init(key: "News", icon: "newspaper.fill", source: .browse("UCYfdidRxbB8Qhf0Nx7ioOYw"), shortsEn: "news shorts", shortsAr: "أخبار شورتس",
+              feedEn: "news videos", feedAr: "فيديوهات أخبار"),
+        .init(key: "Sports", icon: "sportscourt.fill", source: .browse("UCEgdi0XIXXZ-qJOFPf4JSKw"), shortsEn: "sports shorts", shortsAr: "رياضة شورتس",
+              feedEn: "sports videos", feedAr: "فيديوهات رياضة"),
+        .init(key: "Live", icon: "dot.radiowaves.left.and.right", source: .browse("UC4R8DWoMoI7CAwX8_LjQHig"), shortsEn: "live shorts", shortsAr: "مباشر شورتس",
+              feedEn: "live videos", feedAr: "بث مباشر"),
+        .init(key: "Tech", icon: "cpu", source: .search(en: "tech review", ar: "مراجعة تقنية"), shortsEn: "tech shorts", shortsAr: "تقنية شورتس",
+              feedEn: "tech review", feedAr: "مراجعة تقنية"),
+        .init(key: "Learning", icon: "graduationcap.fill", source: .browse("UCtFRv9O2AHqOZjjynzrv-xg"), shortsEn: "learning shorts", shortsAr: "تعلم شورتس",
+              feedEn: "learning videos", feedAr: "فيديوهات تعليمية"),
+        .init(key: "Fashion & Beauty", icon: "tshirt.fill", source: .browse("UCrpQ4p1Ql_hG8rKXIKM1MOQ"), shortsEn: "fashion beauty shorts", shortsAr: "موضة وجمال شورتس",
+              feedEn: "fashion beauty videos", feedAr: "فيديوهات موضة وجمال"),
     ]
 }
 

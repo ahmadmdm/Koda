@@ -29,7 +29,7 @@ struct MusicLibraryView: View {
                             GeneratedCover(name: p.name, hue: p.coverHue, songs: p.songs, cornerRadius: 8).frame(width: 52, height: 52)
                             VStack(alignment: .leading) {
                                 Text(p.name)
-                                Text("\(p.songs.count) songs").font(.subheadline).foregroundStyle(.secondary)
+                                Text("\(p.songs.count) songs").font(KodaFont.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -43,7 +43,7 @@ struct MusicLibraryView: View {
                     Menu {
                         Button("New Playlist", systemImage: "plus") { showNewPlaylist = true }
                         Button("Import CSV…", systemImage: "square.and.arrow.down") { showImporter = true }
-                    } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                    } label: { Image(systemName: "plus.circle.fill").font(KodaFont.title3) }
                     .accessibilityLabel("Add Playlist")
                 }
             }
@@ -142,9 +142,9 @@ struct LocalPlaylistView: View {
             List {
                 VStack(spacing: 14) {
                     GeneratedCover(name: playlist.name, hue: playlist.coverHue, songs: playlist.songs, cornerRadius: 18).frame(width: 220, height: 220)
-                    Text(playlist.name).font(.title2.bold())
+                    Text(playlist.name).font(KodaFont.title2)
                     Text("\(playlist.songs.count) songs • \(Int(playlist.songs.compactMap(\.duration).reduce(0, +) / 60)) min")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(KodaFont.subheadline).foregroundStyle(.secondary)
                     CollectionActions(songs: songs)
                 }
                 .frame(maxWidth: .infinity)
@@ -253,8 +253,8 @@ struct DownloadsView: View {
                                 Text(song.title).lineLimit(1)
                                 switch downloads.active[song.id] {
                                 case .downloading(let p): ProgressView(value: p)
-                                case .failed(let m): Text(m).font(.caption).foregroundStyle(.red).lineLimit(1)
-                                default: Text("Queued").font(.caption).foregroundStyle(.secondary)
+                                case .failed(let m): Text(m).font(KodaFont.caption).foregroundStyle(.red).lineLimit(1)
+                                default: Text("Queued").font(KodaFont.caption).foregroundStyle(.secondary)
                                 }
                             }
                             if case .failed = downloads.active[song.id] {
@@ -368,7 +368,7 @@ struct AccountMusicLibrarySection: View {
                         Artwork(url: card.artwork, cornerRadius: 8).frame(width: 52, height: 52)
                         VStack(alignment: .leading) {
                             Text(card.title).lineLimit(1)
-                            Text(card.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            Text(card.subtitle).font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                 }

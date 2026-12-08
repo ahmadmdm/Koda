@@ -6587,6 +6587,246 @@
           }
         }
       }
+    },
+    "Playback cache": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التخزين المؤقت للتشغيل"
+          }
+        }
+      }
+    },
+    "Manage playback cache": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إدارة التخزين المؤقت للتشغيل"
+          }
+        }
+      }
+    },
+    "Cache played audio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخزين الصوت المشغّل"
+          }
+        }
+      }
+    },
+    "Cache limit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حدّ التخزين المؤقت"
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المستخدَم"
+          }
+        }
+      }
+    },
+    "Cached songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأغاني المخزّنة"
+          }
+        }
+      }
+    },
+    "Clear playback cache": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح التخزين المؤقت للتشغيل"
+          }
+        }
+      }
+    },
+    "No cached audio yet.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد صوت مخزّن بعد."
+          }
+        }
+      }
+    },
+    "Clear the playback cache?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح التخزين المؤقت للتشغيل؟"
+          }
+        }
+      }
+    },
+    "Songs kept for offline playback will be downloaded again when you play them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُعاد الأغاني المحفوظة للتشغيل دون اتصال إلى التنزيل عند تشغيلها."
+          }
+        }
+      }
+    },
+    "Audio you play is kept on this iPhone, so a lost connection doesn't stop the queue. Old songs are removed when the limit is reached. Video streams are not cached; download a video to watch it offline.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُحفظ الصوت الذي تشغّله على هذا الآيفون حتى لا يوقف فقدان الاتصال قائمة التشغيل. تُحذف الأغاني القديمة عند بلوغ الحد. لا تُخزَّن مقاطع الفيديو مؤقتًا؛ نزّل الفيديو لمشاهدته دون اتصال."
+          }
+        }
+      }
+    },
+    "More videos": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مزيد من الفيديوهات"
+          }
+        }
+      }
+    },
+    "Loading more…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تحميل المزيد…"
+          }
+        }
+      }
+    },
+    "Load more videos": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحميل المزيد من الفيديوهات"
+          }
+        }
+      }
+    },
+    "Cache played videos": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخزين الفيديوهات المشغّلة"
+          }
+        }
+      }
+    },
+    "Video cache limit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حدّ التخزين المؤقت للفيديو"
+          }
+        }
+      }
+    },
+    "Video cache used": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المستخدَم من تخزين الفيديو"
+          }
+        }
+      }
+    },
+    "Clear video cache": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح التخزين المؤقت للفيديو"
+          }
+        }
+      }
+    },
+    "Video cache": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التخزين المؤقت للفيديو"
+          }
+        }
+      }
+    },
+    "Watched videos are kept as offline copies at up to 720p, so a dropped connection doesn't stop them. Old videos are removed when the limit is reached.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُحفظ الفيديوهات المشاهدة كنسخ دون اتصال بجودة تصل إلى 720p، حتى لا يوقفها انقطاع الاتصال. تُحذف الفيديوهات القديمة عند بلوغ الحد."
+          }
+        }
+      }
+    },
+    "Cached videos": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفيديوهات المخزّنة"
+          }
+        }
+      }
+    },
+    "No cached videos yet.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد فيديوهات مخزّنة بعد."
+          }
+        }
+      }
+    },
+    "Clear the video cache?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح التخزين المؤقت للفيديو؟"
+          }
+        }
+      }
+    },
+    "Videos kept for offline playback will be downloaded again when you play them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُعاد الفيديوهات المحفوظة للتشغيل دون اتصال إلى التنزيل عند تشغيلها."
+          }
+        }
+      }
     }
   }
 }

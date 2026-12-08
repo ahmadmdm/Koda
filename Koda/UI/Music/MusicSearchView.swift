@@ -33,7 +33,7 @@ struct MusicSearchView: View {
                         }
                         .onDelete { library.data.musicSearches.remove(atOffsets: $0) }
                     } header: {
-                        HStack { Text("Recent"); Spacer(); Button("Clear") { library.data.musicSearches.removeAll() }.font(.caption) }
+                        HStack { Text("Recent"); Spacer(); Button("Clear") { library.data.musicSearches.removeAll() }.font(KodaFont.caption) }
                     }
                 } else {
                     ContentUnavailableView("Search YouTube Music", systemImage: "music.magnifyingglass",
@@ -48,7 +48,7 @@ struct MusicSearchView: View {
                         GlassEffectContainer(spacing: 8) {
                             HStack(spacing: 8) {
                                 ForEach(MusicSearchFilter.allCases) { f in
-                                    Button { filter = f } label: { Text(f.title).font(.subheadline.weight(.medium)) }
+                                    Button { filter = f } label: { Text(f.title).font(KodaFont.sans(15, .medium, .subheadline)) }
                                         .filterChip(selected: filter == f)
                                 }
                             }
@@ -133,7 +133,7 @@ struct MusicSearchView: View {
                         .frame(width: 50, height: 50)
                     VStack(alignment: .leading) {
                         Text(card.title).lineLimit(1)
-                        Text(card.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(card.subtitle).font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }

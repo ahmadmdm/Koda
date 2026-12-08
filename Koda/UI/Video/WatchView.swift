@@ -176,7 +176,7 @@ struct CaptionOverlay: View {
                 Spacer()
                 if let text = model.currentCaption {
                     Text(text)
-                        .font(.system(size: max(13, geo.size.width / 34) * scale, weight: .semibold))
+                        .font(KodaFont.sans(max(13, geo.size.width / 34) * scale, .bold, .body))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .shadow(color: .black, radius: background ? 0 : 3)
@@ -331,7 +331,7 @@ struct WatchView: View {
         @Bindable var model = model
         // Six round buttons: explicit tight spacing so the bar fits an iPhone's width.
         return HStack(spacing: sizeClass == .regular ? 8 : 4) {
-            Button { model.isPresented = false } label: { Image(systemName: "chevron.down").font(.headline).frame(width: 40, height: 40) }
+            Button { model.isPresented = false } label: { Image(systemName: "chevron.down").font(KodaFont.headline).frame(width: 40, height: 40) }
                 .glassIconButton()
                 .accessibilityLabel("Minimize")
             Spacer()
@@ -354,10 +354,10 @@ struct WatchView: View {
             } label: {
                 // iPad shows the quality name; iPhone an icon, with Picture inside this menu.
                 if sizeClass == .regular {
-                    Label(model.quality.title, systemImage: "slider.horizontal.3").font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                    Label(model.quality.title, systemImage: "slider.horizontal.3").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1).fixedSize()
                 } else {
                     // Tinted while casting, so the state shows without opening the menu.
-                    Image(systemName: cast.isConnected ? "tv" : "slider.horizontal.3").font(.headline).frame(width: 40, height: 40)
+                    Image(systemName: cast.isConnected ? "tv" : "slider.horizontal.3").font(KodaFont.headline).frame(width: 40, height: 40)
                         .foregroundStyle(cast.isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 }
             }
@@ -365,7 +365,7 @@ struct WatchView: View {
             .buttonBorderShape(sizeClass == .regular ? .capsule : .circle)
             .tint(.primary)
             .accessibilityLabel(Text("Quality"))
-            Button { model.close() } label: { Image(systemName: "xmark").font(.headline).frame(width: 40, height: 40) }
+            Button { model.close() } label: { Image(systemName: "xmark").font(KodaFont.headline).frame(width: 40, height: 40) }
                 .glassIconButton()
                 .accessibilityLabel("Close")
         }
@@ -404,8 +404,8 @@ struct WatchView: View {
             if model.isLoading { ProgressView().tint(.white).controlSize(.large) }
             if let e = model.errorMessage {
                 VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle)
-                    Text(e).multilineTextAlignment(.center).font(.callout)
+                    Image(systemName: "exclamationmark.triangle.fill").font(KodaFont.largeTitle)
+                    Text(e).multilineTextAlignment(.center).font(KodaFont.callout)
                     if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
                 }.foregroundStyle(.white).padding()
             }
@@ -413,7 +413,7 @@ struct WatchView: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .bottomLeading) {
             if let notice = model.skippedNotice {
-                Label(notice, systemImage: "forward.end.fill").font(.caption.weight(.semibold))
+                Label(notice, systemImage: "forward.end.fill").font(KodaFont.sans(12, .bold, .caption))
                     .padding(.horizontal, 10).padding(.vertical, 6).glassEffect(.regular, in: .capsule).padding(10)
                     .transition(.opacity)
             }
@@ -425,14 +425,14 @@ struct WatchView: View {
         if !model.userQueue.isEmpty { VideoQueueSection() }
         if let next = model.autoNext {
             HStack {
-                Text("Up next").font(.headline)
+                Text("Up next").font(KodaFont.headline)
                 Spacer()
                 Button { model.playNext() } label: { Label("Play", systemImage: "forward.fill") }.buttonStyle(.glass).tint(.primary).controlSize(.small)
             }
             VideoCard(video: next, compact: true)
         }
         if let related = model.details?.related, !related.isEmpty {
-            Text("Related").font(.headline)
+            Text("Related").font(KodaFont.headline)
             // Filtered once, not again for every card.
             let visible = library.filtered(related)
             ForEach(visible.filter { $0.id != model.autoNext?.id }) { v in
@@ -470,10 +470,10 @@ struct WatchView: View {
         let d = model.details
         let video = model.current
         return VStack(alignment: .leading, spacing: 12) {
-            Text(d?.title ?? video?.title ?? "").font(.title3.bold())
+            Text(d?.title ?? video?.title ?? "").font(KodaFont.title3Bold)
             Button { showDescription = true } label: {
                 Text([d?.views, d?.date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ") + "  " + String(localized: "more…"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(KodaFont.caption).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             if let channel = d?.channel {
@@ -482,8 +482,8 @@ struct WatchView: View {
                         HStack(spacing: 10) {
                             Artwork(url: channel.avatar.flatMap(URL.init(string:)), cornerRadius: 20, placeholderIcon: "person.fill").frame(width: 40, height: 40)
                             VStack(alignment: .leading) {
-                                Text(channel.name).font(.subheadline.weight(.semibold))
-                                if let s = channel.subscribers { Text(s).font(.caption).foregroundStyle(.secondary) }
+                                Text(channel.name).font(KodaFont.sans(15, .bold, .subheadline))
+                                if let s = channel.subscribers { Text(s).font(KodaFont.caption).foregroundStyle(.secondary) }
                             }
                         }
                     }
@@ -522,7 +522,7 @@ struct WatchView: View {
                         }
                         .buttonStyle(.glass)
                         .tint(.primary)
-                        .font(.subheadline)
+                        .font(KodaFont.subheadline)
                     }
                 }
                 // Scroll to the screen edges instead of clipping at the page's 16pt margin.
@@ -534,14 +534,14 @@ struct WatchView: View {
 
     private var chapters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Chapters").font(.headline)
+            Text("Chapters").font(KodaFont.headline)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(model.chapters) { c in
                         Button { model.seek(to: c.time) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(Int(c.time).formattedDuration).font(.caption.monospacedDigit()).foregroundStyle(.tint)
-                                Text(c.title).font(.caption.weight(.medium)).lineLimit(2).frame(width: 130, alignment: .leading)
+                                Text(Int(c.time).formattedDuration).font(KodaFont.caption.monospacedDigit()).foregroundStyle(.tint)
+                                Text(c.title).font(KodaFont.sans(12, .medium, .caption)).lineLimit(2).frame(width: 130, alignment: .leading)
                             }
                             .padding(10)
                             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
@@ -557,8 +557,8 @@ struct WatchView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(model.details?.title ?? "").font(.title3.bold())
-                    Text([model.details?.views, model.details?.date].compactMap { $0 }.joined(separator: " • ")).font(.caption).foregroundStyle(.secondary)
+                    Text(model.details?.title ?? "").font(KodaFont.title3Bold)
+                    Text([model.details?.views, model.details?.date].compactMap { $0 }.joined(separator: " • ")).font(KodaFont.caption).foregroundStyle(.secondary)
                     LinkedText(text: model.details?.description ?? "") { model.seek(to: $0); showDescription = false }
                 }
                 .padding()
@@ -576,7 +576,7 @@ struct LinkedText: View {
 
     var body: some View {
         Text(attributed)
-            .font(.callout)
+            .font(KodaFont.callout)
             .textSelection(.enabled)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == "koda-seek", let t = Double(url.host ?? "") { onTimestamp(t); return .handled }
@@ -624,11 +624,11 @@ struct CommentsView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Artwork(url: c.avatar.flatMap(URL.init(string:)), cornerRadius: 16, placeholderIcon: "person.fill").frame(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(c.author) • \(c.published)").font(.caption).foregroundStyle(.secondary)
+                            Text("\(c.author) • \(c.published)").font(KodaFont.caption).foregroundStyle(.secondary)
                             LinkedText(text: c.text) { model.seek(to: $0) }
                             HStack(spacing: 14) {
-                                if let l = c.likes, !l.isEmpty { Label(l, systemImage: "hand.thumbsup").font(.caption) }
-                                if let r = c.replyCount, !r.isEmpty, r != "0" { Label(r, systemImage: "arrowshape.turn.up.left").font(.caption) }
+                                if let l = c.likes, !l.isEmpty { Label(l, systemImage: "hand.thumbsup").font(KodaFont.caption) }
+                                if let r = c.replyCount, !r.isEmpty, r != "0" { Label(r, systemImage: "arrowshape.turn.up.left").font(KodaFont.caption) }
                             }
                             .foregroundStyle(.secondary)
                         }

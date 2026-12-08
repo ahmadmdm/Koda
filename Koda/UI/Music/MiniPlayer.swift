@@ -12,13 +12,13 @@ struct MiniPlayer: View {
             Artwork(url: player.current?.artwork, cornerRadius: 6)
                 .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 0) {
-                Text(player.current?.title ?? String(localized: "Not Playing")).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(player.current?.title ?? String(localized: "Not Playing")).font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
                 if placement != .inline {
                     if cast.isCastingMusic, let name = cast.deviceName {
-                        Label(name, systemImage: "tv").font(.caption).foregroundStyle(.tint).lineLimit(1)
+                        Label(name, systemImage: "tv").font(KodaFont.caption).foregroundStyle(.tint).lineLimit(1)
                             .accessibilityLabel(Text("Casting to \(name)"))
                     } else {
-                        Text(player.current?.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(player.current?.artist ?? "").font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -27,7 +27,7 @@ struct MiniPlayer: View {
                 ProgressView().controlSize(.small).frame(width: 32)
             } else {
                 Button { player.togglePlay() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3)
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(KodaFont.title3)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 32, height: 32)
                         .miniPlayerHitArea()
@@ -35,7 +35,7 @@ struct MiniPlayer: View {
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             }
             if placement != .inline {
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 32, height: 32).miniPlayerHitArea() }
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title3).frame(width: 32, height: 32).miniPlayerHitArea() }
                     .accessibilityLabel("Next")
             }
         }
@@ -52,15 +52,15 @@ struct VideoMiniPlayer: View {
         HStack(spacing: 10) {
             Artwork(url: video.current?.thumbnailURL, cornerRadius: 6, placeholderIcon: "play.rectangle")
                 .frame(width: 52, height: 30)
-            Text(video.current?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(video.current?.title ?? "").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
             Spacer(minLength: 4)
             Button { video.togglePlay() } label: {
-                Image(systemName: video.isPlaying ? "pause.fill" : "play.fill").font(.title3)
+                Image(systemName: video.isPlaying ? "pause.fill" : "play.fill").font(KodaFont.title3)
                     .contentTransition(.symbolEffect(.replace)).frame(width: 32, height: 32)
                     .miniPlayerHitArea()
             }
             .accessibilityLabel(video.isPlaying ? "Pause" : "Play")
-            Button { video.close() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 32, height: 32).miniPlayerHitArea() }
+            Button { video.close() } label: { Image(systemName: "xmark").font(KodaFont.sans(17, .bold, .body)).frame(width: 32, height: 32).miniPlayerHitArea() }
                 .accessibilityLabel("Close")
         }
         .buttonStyle(.plain)

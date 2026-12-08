@@ -74,7 +74,7 @@ struct StatsView: View {
     }
 
     private func stat(_ value: String, _ label: LocalizedStringKey) -> some View {
-        VStack { Text(value).font(.title.bold()).contentTransition(.numericText()); Text(label).font(.caption).foregroundStyle(.secondary) }
+        VStack { Text(value).font(KodaFont.title).contentTransition(.numericText()); Text(label).font(KodaFont.caption).foregroundStyle(.secondary) }
             .frame(maxWidth: .infinity)
     }
 }
@@ -103,36 +103,36 @@ struct RecapView: View {
                     ContentUnavailableView("Your recap is waiting", systemImage: "sparkles", description: Text("Play some music and come back."))
                 } else {
                     storyCard(colors: [.purple, .indigo]) {
-                        Text("You listened for").font(.title3)
-                        Text("\(minutes) minutes").font(.system(size: 48, weight: .black))
-                        Text(period.title).font(.title3).opacity(0.8)
+                        Text("You listened for").font(KodaFont.title3)
+                        Text("\(minutes) minutes").font(KodaFont.display(48, .black, .largeTitle))
+                        Text(period.title).font(KodaFont.title3).opacity(0.8)
                     }
                     if let first = top.first {
                         storyCard(colors: [.pink, .orange]) {
-                            Text("Your top song").font(.title3)
+                            Text("Your top song").font(KodaFont.title3)
                             Artwork(url: first.song.artwork, cornerRadius: 18).frame(width: 180, height: 180)
-                            Text(first.song.title).font(.title.bold()).multilineTextAlignment(.center)
-                            Text("\(first.plays) plays").font(.headline).opacity(0.8)
+                            Text(first.song.title).font(KodaFont.title).multilineTextAlignment(.center)
+                            Text("\(first.plays) plays").font(KodaFont.headline).opacity(0.8)
                             Button { player.play(top.map(\.song)) } label: { Label("Play your top 5", systemImage: "play.fill") }
                                 .buttonStyle(.glass)
                         }
                     }
                     storyCard(colors: [.teal, .blue]) {
-                        Text("Your regulars").font(.title3)
+                        Text("Your regulars").font(KodaFont.title3)
                         ForEach(Array(artists.enumerated()), id: \.offset) { i, a in
-                            HStack { Text("\(i + 1)").font(.title2.bold()).frame(width: 30); Text(a.name).font(.title3.weight(.semibold)); Spacer(); Text("\(a.plays)") }
+                            HStack { Text("\(i + 1)").font(KodaFont.title2).frame(width: 30); Text(a.name).font(KodaFont.title3); Spacer(); Text("\(a.plays)") }
                         }
                     }
                     storyCard(colors: [.orange, .red]) {
-                        Text("Your hour").font(.title3)
-                        Text(peakLabel(peak)).font(.system(size: 44, weight: .black))
+                        Text("Your hour").font(KodaFont.title3)
+                        Text(peakLabel(peak)).font(KodaFont.display(44, .black, .largeTitle))
                         Text("is when you press play the most").opacity(0.8)
                     }
                     let record = recordView(since: since)
                     storyCard(colors: [.black, .gray]) {
-                        Text("Your record").font(.title3)
+                        Text("Your record").font(KodaFont.title3)
                         record.frame(width: 240, height: 240)
-                        Text("One ring for each day, in the colours of your covers.").font(.footnote).opacity(0.8)
+                        Text("One ring for each day, in the colours of your covers.").font(KodaFont.footnote).opacity(0.8)
                         if let share = shareImage {
                             ShareLink(item: share, preview: SharePreview("My Koda Recap", image: share)) {
                                 Label("Share", systemImage: "square.and.arrow.up")
@@ -188,11 +188,11 @@ struct RecapView: View {
 
     @MainActor private func renderShare(top: [(song: Song, plays: Int, seconds: Double)]) -> Image {
         let view = VStack(alignment: .leading, spacing: 12) {
-            Text("My top songs").font(.largeTitle.bold())
+            Text("My top songs").font(KodaFont.largeTitle)
             ForEach(Array(top.enumerated()), id: \.offset) { i, e in
-                Text("\(i + 1). \(e.song.title) — \(e.song.artist)").font(.title3)
+                Text("\(i + 1). \(e.song.title) — \(e.song.artist)").font(KodaFont.title3)
             }
-            Text("Koda Recap • \(period.title)").font(.caption).opacity(0.7)
+            Text("Koda Recap • \(period.title)").font(KodaFont.caption).opacity(0.7)
         }
         .foregroundStyle(.white).padding(40).frame(width: 1080 / 2, height: 1080 / 2, alignment: .leading)
         .background(LinearGradient(colors: [.purple, .indigo], startPoint: .top, endPoint: .bottom))

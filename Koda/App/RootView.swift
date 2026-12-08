@@ -84,5 +84,8 @@ struct RootView: View {
         .task(id: player.current?.id) { await artworkTint.update(from: player.current?.artwork) }
         .task { player.prepareRestoredSession() }
         .modifier(AccountPresenter())
+        // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep
+        // their own size and face.
+        .font(KodaFont.body)
     }
 }

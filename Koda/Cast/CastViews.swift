@@ -38,14 +38,14 @@ struct CastingLabel: View {
     var body: some View {
         if cast.isConnected, let name = cast.deviceName {
             Label("Casting to \(name)", systemImage: "tv")
-                .font(.footnote.weight(.semibold))
+                .font(KodaFont.sans(13, .bold, .footnote))
                 .lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
         } else if cast.isConnecting {
             Label("Connecting…", systemImage: "tv")
-                .font(.footnote.weight(.semibold))
+                .font(KodaFont.sans(13, .bold, .footnote))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
                 .transition(.opacity)
@@ -82,17 +82,17 @@ struct CastingVideoOverlay: View {
             Color.black
             VStack(spacing: 12) {
                 Label("Casting to \(cast.deviceName ?? "")", systemImage: "tv")
-                    .font(.subheadline.weight(.semibold))
+                    .font(KodaFont.sans(15, .bold, .subheadline))
                     .lineLimit(1)
                 HStack(spacing: 28) {
-                    Button { model.seek(to: max(0, model.castPosition - 10)) } label: { Image(systemName: "gobackward.10").font(.title2) }
+                    Button { model.seek(to: max(0, model.castPosition - 10)) } label: { Image(systemName: "gobackward.10").font(KodaFont.title2) }
                         .accessibilityLabel("Back 10 seconds")
                     Button { model.togglePlay() } label: {
-                        Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.largeTitle)
+                        Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(KodaFont.largeTitle)
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
-                    Button { model.seek(to: min(duration, model.castPosition + 10)) } label: { Image(systemName: "goforward.10").font(.title2) }
+                    Button { model.seek(to: min(duration, model.castPosition + 10)) } label: { Image(systemName: "goforward.10").font(KodaFont.title2) }
                         .accessibilityLabel("Forward 10 seconds")
                 }
                 .buttonStyle(.plain)
@@ -104,11 +104,11 @@ struct CastingVideoOverlay: View {
                     .tint(.white)
                     Text(duration.formattedDuration)
                 }
-                .font(.caption.monospacedDigit())
+                .font(KodaFont.caption.monospacedDigit())
                 .padding(.horizontal, 20)
                 .environment(\.layoutDirection, .leftToRight)
                 Button("Stop Casting") { cast.endSession() }
-                    .font(.footnote.weight(.semibold))
+                    .font(KodaFont.sans(13, .bold, .footnote))
                     .buttonStyle(.glass)
             }
             .foregroundStyle(.white)
@@ -125,7 +125,7 @@ struct ToastOverlay: ViewModifier {
         content
             .overlay(alignment: .top) {
                 if let toast = app.toast {
-                    Text(toast).font(.subheadline.weight(.medium))
+                    Text(toast).font(KodaFont.sans(15, .medium, .subheadline))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 18).padding(.vertical, 10)
                         .glassEffect(.regular, in: .capsule)

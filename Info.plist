@@ -40,6 +40,24 @@
 	<string>Siri can play songs, artists, albums and playlists in A!, also in the car.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>thmanyahsans-Light.otf</string>
+		<string>thmanyahsans-Regular.otf</string>
+		<string>thmanyahsans-Medium.otf</string>
+		<string>thmanyahsans-Bold.otf</string>
+		<string>thmanyahsans-Black.otf</string>
+		<string>thmanyahserifdisplay-Light.otf</string>
+		<string>thmanyahserifdisplay-Regular.otf</string>
+		<string>thmanyahserifdisplay-Medium.otf</string>
+		<string>thmanyahserifdisplay-Bold.otf</string>
+		<string>thmanyahserifdisplay-Black.otf</string>
+		<string>thmanyahseriftext-Light.otf</string>
+		<string>thmanyahseriftext-Regular.otf</string>
+		<string>thmanyahseriftext-Medium.otf</string>
+		<string>thmanyahseriftext-Bold.otf</string>
+		<string>thmanyahseriftext-Black.otf</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

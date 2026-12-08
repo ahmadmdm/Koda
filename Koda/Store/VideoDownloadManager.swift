@@ -431,11 +431,18 @@ final class VideoDownloadManager {
         // A running task that has not said where it writes yet could own any package: leave them all.
         guard hlsTasks.keys.allSatisfy({ pending[$0]?.relativePath != nil }) else { return }
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        let kept = Set((items.map(\.relativePath) + pending.values.compactMap(\.relativePath)).map { Self.absolute($0).standardizedFileURL.path })
-        let folders = (try? FileManager.default.contentsOfDirectory(at: library, includingPropertiesForKeys: nil)) ?? []
+        var keptPaths = items.map(\.relativePath) + pending.values.compactMap(\.relativePath)
+        // The playback cache also uses AVFoundation's UserManagedAssets folder; its packages are
+        // not downloads, but they are not orphans either.
+        keptPaths += Array(VideoPlaybackCache.storedRelativePaths())
+        let kept = Set(keptPaths.map { Self.absolute($0).standardizedFileURL.path })
+        let folders = (try? FileManager.default.contentsOfDirectory(at: library, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for folder in folders where folder.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") {
-            for package in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for package in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             where package.pathExtension == "movpkg" && !kept.contains(package.standardizedFileURL.path) {
+                // A task that began before a relaunch may not have written its metadata yet.
+                let modified = (try? package.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                if let modified, Date().timeIntervalSince(modified) < 24 * 3600 { continue }
                 try? FileManager.default.removeItem(at: package)
             }
         }

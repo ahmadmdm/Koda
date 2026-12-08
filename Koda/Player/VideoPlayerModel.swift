@@ -117,6 +117,11 @@ final class VideoPlayerModel {
     /// can still fall inside it.
     @ObservationIgnored private var lastSkip: (end: Double, at: Date)?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// Failed loads per video, for a short automatic recovery before showing an error.
+    @ObservationIgnored private var failureCounts: [String: Int] = [:]
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// Cache packages that failed to play, so a damaged copy isn't tried again in a loop.
+    @ObservationIgnored private var failedCacheIds: Set<String> = []
 
     var library: LibraryStore { .shared }
 
@@ -162,6 +167,22 @@ final class VideoPlayerModel {
                 self.itemFailed(message)
             }
         }
+        // A car's Bluetooth link returning should resume what was playing; a reset audio system
+        // needs the stream resolved again.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            MainActor.assumeIsolated {
+                guard let self, reason == .newDeviceAvailable, !self.isCasting, self.isPlaying,
+                      self.player.timeControlStatus == .paused else { return }
+                self.player.play()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.current != nil, !self.isCasting else { return }
+                self.retry()
+            }
+        }
         // Leaving the screen or quitting: keep where the video was, and write it now.
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -180,10 +201,17 @@ final class VideoPlayerModel {
     /// Reloads the current video after an error, keeping whether it came from the user's queue.
     func retry() {
         guard let video = current else { return }
-        let fromUserQueue = playingFromUserQueue
-        let autoQueue = queue
-        close()
-        open(video, queue: autoQueue, fromUserQueue: fromUserQueue)
+        failureCounts[video.id] = 0
+        failedCacheIds.remove(video.id)
+        retryTask?.cancel()
+        reload(video, queue: queue, fromUserQueue: playingFromUserQueue)
+    }
+
+    /// Opens the same video again without closing the watch page (the public `open` is a no-op
+    /// while the video is current, and a full close would dismiss and re-present the page).
+    private func reload(_ video: Video, queue: [Video], fromUserQueue: Bool) {
+        current = nil
+        open(video, queue: queue, fromUserQueue: fromUserQueue)
     }
 
     private func open(_ video: Video, queue: [Video], fromUserQueue: Bool) {
@@ -260,6 +288,7 @@ final class VideoPlayerModel {
             return
         }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        if player.currentItem?.status == .failed { retry(); return }
         if stoppedAtEnd { stoppedAtEnd = false; seek(to: 0); trackingId = current?.id }
         player.play()
     }
@@ -313,7 +342,7 @@ final class VideoPlayerModel {
             do {
                 // A downloaded video plays from its file, without the network; subtitles still come
                 // from YouTube when there is a connection.
-                if let local = VideoDownloadManager.shared.localURL(for: video.id) {
+                if let local = VideoDownloadManager.shared.localURL(for: video.id) ?? VideoPlaybackCache.shared.localURL(for: video.id) {
                     let asset = AVURLAsset(url: local)
                     let item = AVPlayerItem(asset: asset)
                     item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
@@ -340,6 +369,7 @@ final class VideoPlayerModel {
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     guard let url = info.hlsURL else { throw InnerTubeError.noStream }
                     castStream = (video.id, url, info.isLive)
+                    if !info.isLive { VideoPlaybackCache.shared.start(id: video.id, title: info.title, hlsURL: url) }
                     if info.duration > 0 { knownDuration = Double(info.duration) }
                     // A link opens with only the video's id: name it in the history now.
                     fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
@@ -362,10 +392,30 @@ final class VideoPlayerModel {
             } catch {
                 // A superseded load fails with a cancellation error: it belongs to the old video.
                 guard !Task.isCancelled, current?.id == video.id else { return }
-                isLoading = false
-                if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
-                    errorMessage = error.localizedDescription
+                let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                if cancelled { isLoading = false; return }
+                // A stream URL that could not be resolved (a lost connection, an expired link) gets
+                // a fresh link before the watch page reports an error.
+                let attempts = failureCounts[video.id, default: 0]
+                if attempts < 2, !isCasting {
+                    failureCounts[video.id] = attempts + 1
+                    errorMessage = nil
+                    isLoading = true
+                    isPlaying = false
+                    let fromUserQueue = playingFromUserQueue
+                    let autoQueue = queue
+                    retryTask?.cancel()
+                    retryTask = Task {
+                        try? await Task.sleep(for: .seconds(1.5 + Double(attempts) * 1.5))
+                        guard !Task.isCancelled, current?.id == video.id else { return }
+                        reload(video, queue: autoQueue, fromUserQueue: fromUserQueue)
+                        retryTask = nil
+                    }
+                    updateNowPlaying()
+                    return
                 }
+                isLoading = false
+                errorMessage = error.localizedDescription
             }
             let d = await detailsTask
             let s = await segmentsTask
@@ -418,16 +468,65 @@ final class VideoPlayerModel {
     }
 
     /// The item failed after the API answered (an expired link, a dropped network, a damaged file):
-    /// say so and stop pretending to load, so the watch page offers Retry instead of a black player.
+    /// try a fresh stream at the same position first, and only then show the Retry message.
     private func itemFailed(_ message: String?) {
-        guard current != nil else { return }
+        guard let video = current else { return }
         itemStatusObservation = nil
         isLoading = false
         isPlaying = false
-        // Its position is not worth keeping: the saved position was already read for it.
         trackingId = nil
+        // A completed offline copy plays even with the network gone.
+        if !failedCacheIds.contains(video.id), let local = VideoPlaybackCache.shared.localURL(for: video.id),
+           playCached(video, at: elapsed, url: local) {
+            return
+        }
+        let attempts = failureCounts[video.id, default: 0]
+        if attempts < 2, !isCasting {
+            failureCounts[video.id] = attempts + 1
+            let position = elapsed
+            if position.isFinite, position > 0 {
+                library.savePosition(video.id, position, duration: duration)
+            }
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            errorMessage = nil
+            isLoading = true
+            let fromUserQueue = playingFromUserQueue
+            let autoQueue = queue
+            retryTask?.cancel()
+            retryTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.5 + Double(attempts) * 1.5))
+                guard let self, !Task.isCancelled, self.current?.id == video.id else { return }
+                self.reload(video, queue: autoQueue, fromUserQueue: fromUserQueue)
+                self.retryTask = nil
+            }
+            updateNowPlaying()
+            return
+        }
         errorMessage = message ?? String(localized: "Playback failed")
         updateNowPlaying()
+    }
+
+    /// Replaces the failed remote item with the cached offline package at the same position.
+    @discardableResult
+    private func playCached(_ video: Video, at position: Double, url: URL) -> Bool {
+        failedCacheIds.insert(video.id)
+        let item = AVPlayerItem(asset: AVURLAsset(url: url))
+        item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
+        player.replaceCurrentItem(with: item)
+        watchItem(item, for: video)
+        trackingId = video.id
+        isLoading = false
+        isPlaying = false
+        errorMessage = nil
+        Task {
+            if position > 1 { await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
+            guard current?.id == video.id, !Task.isCancelled else { return }
+            player.play()
+            isPlaying = true
+            updateNowPlaying()
+        }
+        return true
     }
 
     private func watchItem(_ item: AVPlayerItem, for video: Video) {

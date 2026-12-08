@@ -45,3 +45,56 @@ extension View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+
+/// The app's typeface: Thmanyah Sans for UI text and Thmanyah Serif Display for large editorial
+/// titles, with Thmanyah Serif Text for long reading (lyrics and descriptions). Every font is
+/// requested through `Font.custom(_:size:relativeTo:)`, so Dynamic Type and the user's text size
+/// keep working.
+enum KodaFont {
+    enum Family { case sans, display, text }
+
+    private static func psName(_ family: Family, _ weight: Font.Weight) -> String {
+        let stem: String
+        switch weight {
+        case .ultraLight, .thin, .light: stem = "Light"
+        case .medium: stem = "Medium"
+        case .semibold, .bold: stem = "Bold"
+        case .heavy, .black: stem = "Black"
+        default: stem = "Regular"
+        }
+        switch family {
+        case .sans: return "thmanyahsans-\(stem)"
+        case .display: return "thmanyahserifdisplay-\(stem)"
+        case .text: return "thmanyahseriftext-\(stem)"
+        }
+    }
+
+    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular, _ style: Font.TextStyle = .body) -> Font {
+        .custom(psName(.sans, weight), size: size, relativeTo: style)
+    }
+
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .medium, _ style: Font.TextStyle = .title) -> Font {
+        .custom(psName(.display, weight), size: size, relativeTo: style)
+    }
+
+    static func text(_ size: CGFloat, _ weight: Font.Weight = .regular, _ style: Font.TextStyle = .body) -> Font {
+        .custom(psName(.text, weight), size: size, relativeTo: style)
+    }
+
+    /// Editorial sizes use the display face; UI sizes use the sans face.
+    static let largeTitle = display(34, .bold, .largeTitle)
+    static let title = display(28, .bold, .title)
+    static let title2 = display(22, .bold, .title2)
+    static let title2Medium = display(22, .medium, .title2)
+    static let title3 = sans(20, .semibold, .title3)
+    static let title3Bold = sans(20, .bold, .title3)
+
+    static let headline = sans(17, .bold, .headline)
+    static let body = sans(17, .regular, .body)
+    static let callout = sans(16, .regular, .callout)
+    static let subheadline = sans(15, .regular, .subheadline)
+    static let footnote = sans(13, .regular, .footnote)
+    static let caption = sans(12, .regular, .caption)
+    static let caption2 = sans(11, .regular, .caption2)
+}

@@ -35,7 +35,7 @@ struct MusicHomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
-                Text(greeting).font(.largeTitle.bold()).padding(.horizontal).padding(.top, 4)
+                Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
 
                 if layout == "spotlight", let hero = (quickPicks.first ?? library.recentSongs.first) {
                     spotlight(hero)
@@ -48,7 +48,7 @@ struct MusicHomeView: View {
 
                 if !quickPicks.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Quick picks").font(.title3.bold()).padding(.horizontal)
+                        Text("Quick picks").font(KodaFont.title3Bold).padding(.horizontal)
                         QuickPicksGrid(songs: quickPicks)
                     }
                 }
@@ -158,9 +158,9 @@ struct MusicHomeView: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
                     .clipShape(RoundedRectangle(cornerRadius: 28))
                 VStack(alignment: .leading) {
-                    Text("SPOTLIGHT").font(.caption.weight(.bold)).kerning(2)
-                    Text(song.title).font(.title.bold()).lineLimit(2)
-                    Text(song.artist).font(.headline).opacity(0.8)
+                    Text("SPOTLIGHT").font(KodaFont.sans(12, .bold, .caption)).kerning(2)
+                    Text(song.title).font(KodaFont.title).lineLimit(2)
+                    Text(song.artist).font(KodaFont.headline).opacity(0.8)
                 }
                 .foregroundStyle(.white).padding(20)
             }
@@ -171,7 +171,7 @@ struct MusicHomeView: View {
 
     private func speedDial(_ songs: [Song]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Speed dial", systemImage: "bolt.fill").font(.title3.bold()).padding(.horizontal)
+            Label("Speed dial", systemImage: "bolt.fill").font(KodaFont.title3Bold).padding(.horizontal)
             // Three columns on iPhone; as many as fit on iPad.
             LazyVGrid(columns: UIDevice.current.userInterfaceIdiom == .pad
                       ? [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: 10)]
@@ -182,7 +182,7 @@ struct MusicHomeView: View {
                         Artwork(url: song.artwork, cornerRadius: 14)
                             .aspectRatio(1, contentMode: .fit)
                             .overlay(alignment: .bottomLeading) {
-                                Text(song.title).font(.caption2.weight(.semibold)).lineLimit(1)
+                                Text(song.title).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .glassEffect(.regular, in: .capsule)
                                     .padding(6)
@@ -212,15 +212,15 @@ struct MusicHomeView: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: "dial.high.fill").font(.largeTitle)
+                Image(systemName: "dial.high.fill").font(KodaFont.largeTitle)
                     .foregroundStyle(.tint)
                     .rotationEffect(.degrees(spinning ? 720 : 0))
                 VStack(alignment: .leading) {
-                    Text("Spin").font(.headline)
-                    Text("Can't decide? Let the wheel pick a song.").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Spin").font(KodaFont.headline)
+                    Text("Can't decide? Let the wheel pick a song.").font(KodaFont.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.forward").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.tertiary)
             }
             .padding(Spacing.m)
             // A card in the content layer: a tinted fill, not glass (glass is for the controls above content).

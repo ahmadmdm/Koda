@@ -77,13 +77,13 @@ struct PlayerView: View {
 
     private var header: some View {
         HStack {
-            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon) }
+            Button { dismiss() } label: { Image(systemName: "chevron.down").font(KodaFont.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon) }
                 .glassIconButton()
                 .accessibilityLabel("Close")
             Spacer()
             VStack(spacing: 0) {
-                Text("PLAYING FROM").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Text(player.current?.album ?? (player.radioEnabled ? String(localized: "Radio") : String(localized: "Queue"))).font(.footnote.weight(.semibold)).lineLimit(1)
+                Text("PLAYING FROM").font(KodaFont.sans(11, .bold, .caption2)).foregroundStyle(.secondary)
+                Text(player.current?.album ?? (player.radioEnabled ? String(localized: "Radio") : String(localized: "Queue"))).font(KodaFont.sans(13, .bold, .footnote)).lineLimit(1)
             }
             .padding(.horizontal, Spacing.xs)
             Spacer()
@@ -146,7 +146,7 @@ struct PlayerView: View {
                     .accessibilityLabel("Queue")
             }
         }
-        .font(.title3)
+        .font(KodaFont.title3)
         .padding(.horizontal, 28).padding(.bottom, Spacing.s)
     }
 }
@@ -193,7 +193,7 @@ struct ArtworkGestures: ViewModifier {
 
 struct TitleBlock: View {
     var alignment: HorizontalAlignment = .leading
-    var titleFont: Font = .title2.bold()
+    var titleFont: Font = KodaFont.title2
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
@@ -205,7 +205,7 @@ struct TitleBlock: View {
                 Button {
                     if let id = player.current?.artistId { app.navigate(.artist(id)) }
                 } label: {
-                    Text(player.current?.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                    Text(player.current?.artist ?? "").font(KodaFont.title3).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .buttonStyle(.plain)
             }
@@ -213,7 +213,7 @@ struct TitleBlock: View {
             if let song = player.current {
                 Button { library.toggleLike(song) } label: {
                     Image(systemName: library.isLiked(song) ? "heart.fill" : "heart")
-                        .font(.title2).foregroundStyle(library.isLiked(song) ? .pink : .primary)
+                        .font(KodaFont.title2).foregroundStyle(library.isLiked(song) ? .pink : .primary)
                         .symbolEffect(.bounce, value: library.isLiked(song))
                         .frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
                 }
@@ -254,7 +254,7 @@ struct SeekBar: View {
                 Spacer()
                 Text("-" + max(0, duration - value).formattedDuration)
             }
-            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            .font(KodaFont.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .environment(\.layoutDirection, .leftToRight)
         .onChange(of: player.current?.id) { _, _ in dragging = nil }
@@ -274,7 +274,7 @@ struct PlayerControls: View {
                 .accessibilityLabel("Shuffle")
                 .accessibilityValue(player.shuffle ? Text("On") : Text("Off"))
                 Spacer()
-                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title2).frame(width: 42, height: 42) }
+                Button { player.previous() } label: { Image(systemName: "backward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
                     .glassIconButton()
                     .accessibilityLabel("Previous")
                 Spacer()
@@ -291,7 +291,7 @@ struct PlayerControls: View {
                 .buttonStyle(.glassProminent).buttonBorderShape(.circle)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Spacer()
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title2).frame(width: 42, height: 42) }
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
                     .glassIconButton()
                     .accessibilityLabel("Next")
                 Spacer()
@@ -303,7 +303,7 @@ struct PlayerControls: View {
             }
         }
         .buttonStyle(.plain)
-        .font(.title3)
+        .font(KodaFont.title3)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -374,7 +374,7 @@ struct PlayerMenu: View {
             }
             Button("Player Style…", systemImage: "paintbrush") { showStylePicker = true }
         } label: {
-            Image(systemName: "ellipsis").font(.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
+            Image(systemName: "ellipsis").font(KodaFont.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
         }
         .glassIconButton()
         .accessibilityLabel("More")
@@ -386,14 +386,14 @@ struct StylePicker: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            Text("Player Style").font(.title2.bold())
+            Text("Player Style").font(KodaFont.title2)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 3), spacing: Spacing.s) {
                 ForEach(PlayerStyle.allCases) { s in
                     let selected = selection == s.rawValue
                     Button { selection = s.rawValue; dismiss() } label: {
                         VStack(spacing: Spacing.xs) {
-                            Image(systemName: s.icon).font(.title).frame(height: 32)
-                            Text(s.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                            Image(systemName: s.icon).font(KodaFont.title).frame(height: 32)
+                            Text(s.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 90)
                         .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
@@ -451,7 +451,7 @@ struct HeroStyle: View {
             }
             .ignoresSafeArea(edges: .horizontal)
             VStack(spacing: 18) {
-                TitleBlock(titleFont: .largeTitle.weight(.heavy))
+                TitleBlock(titleFont: KodaFont.display(34, .black, .largeTitle))
                 SeekBar()
                 PlayerControls()
             }
@@ -466,7 +466,7 @@ struct EditorialStyle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(player.current?.title ?? "")
-                .font(.system(size: 54, weight: .black, design: .serif))
+                .font(KodaFont.display(54, .black, .largeTitle))
                 .lineLimit(3).minimumScaleFactor(0.5)
                 .padding(.top, 20)
             HStack(alignment: .bottom, spacing: 16) {
@@ -474,10 +474,10 @@ struct EditorialStyle: View {
                     .frame(width: 150, height: 150)
                     .modifier(ArtworkGestures(onLongPress: onLongPress))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("BY").font(.caption.weight(.bold)).foregroundStyle(.secondary).kerning(2)
+                    Text("BY").font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary).kerning(2)
                     Text(player.current?.artist ?? "").font(.title2.weight(.semibold).italic()).lineLimit(2)
                     if let album = player.current?.album {
-                        Text(album.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary).kerning(1.5).lineLimit(1)
+                        Text(album.uppercased()).font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary).kerning(1.5).lineLimit(1)
                     }
                 }
             }
@@ -527,8 +527,8 @@ struct BentoStyle: View {
                     tile {
                         Button { showQueue = true } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("Up next", systemImage: "list.bullet").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text(player.upNext.first?.title ?? String(localized: "Radio")).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                Label("Up next", systemImage: "list.bullet").font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary)
+                                Text(player.upNext.first?.title ?? String(localized: "Radio")).font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(2)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }.buttonStyle(.plain)
@@ -536,8 +536,8 @@ struct BentoStyle: View {
                     tile {
                         Button { showLyrics = true } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("Lyrics", systemImage: "quote.bubble").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text("Tap to sing along").font(.subheadline.weight(.semibold))
+                                Label("Lyrics", systemImage: "quote.bubble").font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary)
+                                Text("Tap to sing along").font(KodaFont.sans(15, .bold, .subheadline))
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }.buttonStyle(.plain)
@@ -607,6 +607,6 @@ private struct DialTimes: View {
             Spacer()
             Text(player.duration.formattedDuration)
         }
-        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+        .font(KodaFont.callout.monospacedDigit()).foregroundStyle(.secondary)
     }
 }

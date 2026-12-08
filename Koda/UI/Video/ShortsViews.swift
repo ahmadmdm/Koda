@@ -233,14 +233,14 @@ struct ShortsPagerView: View {
             .ignoresSafeArea()
             .overlay(alignment: .top) {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "chevron.down").font(.headline).frame(width: 40, height: 40) }
+                    Button { dismiss() } label: { Image(systemName: "chevron.down").font(KodaFont.headline).frame(width: 40, height: 40) }
                         .glassIconButton()
                         .accessibilityLabel("Close")
                     Spacer()
-                    Text("Shorts").font(.headline).foregroundStyle(.white).shadow(radius: 4)
+                    Text("Shorts").font(KodaFont.headline).foregroundStyle(.white).shadow(radius: 4)
                     Spacer()
                     Button { muted.toggle() } label: {
-                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.headline).frame(width: 40, height: 40)
+                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(KodaFont.headline).frame(width: 40, height: 40)
                     }
                     .glassIconButton()
                     .accessibilityLabel(muted ? "Unmute" : "Mute")
@@ -328,8 +328,8 @@ struct ShortPageView: View {
             }
             if let error = player?.error {
                 VStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle)
-                    Text(verbatim: error).font(.callout).multilineTextAlignment(.center)
+                    Image(systemName: "exclamationmark.triangle.fill").font(KodaFont.largeTitle)
+                    Text(verbatim: error).font(KodaFont.callout).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(.white).padding(32)
             } else if player?.isReady != true {
@@ -370,20 +370,20 @@ struct ShortPageView: View {
                         HStack(spacing: 8) {
                             Artwork(url: channel.avatar.flatMap(URL.init(string:)), cornerRadius: 16, placeholderIcon: "person.fill")
                                 .frame(width: 32, height: 32)
-                            Text(verbatim: channel.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(verbatim: channel.name).font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
                         }
                     }
                     .buttonStyle(.plain)
                     Button(library.isSubscribed(channel.id) ? "Subscribed" : "Subscribe") { library.toggleSubscription(channel) }
-                        .font(.caption.weight(.semibold))
+                        .font(KodaFont.sans(12, .bold, .caption))
                         .buttonStyle(library.isSubscribed(channel.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
                         .controlSize(.small)
                 }
             }
             let title = details?.title ?? item.title
-            if !title.isEmpty { Text(verbatim: title).font(.subheadline).lineLimit(3) }
+            if !title.isEmpty { Text(verbatim: title).font(KodaFont.subheadline).lineLimit(3) }
             let meta = [details?.views ?? item.views, details?.published].compactMap { $0 }.filter { !$0.isEmpty }
-            if !meta.isEmpty { Text(verbatim: meta.joined(separator: " • ")).font(.caption).foregroundStyle(.white.opacity(0.75)) }
+            if !meta.isEmpty { Text(verbatim: meta.joined(separator: " • ")).font(KodaFont.caption).foregroundStyle(.white.opacity(0.75)) }
         }
         .shadow(color: .black.opacity(0.5), radius: 3)
         .padding(.leading, 16)
@@ -446,8 +446,8 @@ struct ShortPageView: View {
 
     private func actionLabel(_ icon: String, _ label: String?) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: icon).font(.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
-            if let label { Text(verbatim: label).font(.caption2.weight(.semibold)).lineLimit(1).shadow(radius: 3) }
+            Image(systemName: icon).font(KodaFont.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
+            if let label { Text(verbatim: label).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1).shadow(radius: 3) }
         }
         .frame(minWidth: 56)
     }
@@ -470,7 +470,7 @@ struct ShortsShelf: View {
         VStack(alignment: .leading, spacing: 0) {
             if !visible.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Shorts", systemImage: "play.rectangle.on.rectangle.fill").font(.title3.bold()).padding(.horizontal)
+                    Label("Shorts", systemImage: "play.rectangle.on.rectangle.fill").font(KodaFont.title3Bold).padding(.horizontal)
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 10) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
@@ -510,8 +510,8 @@ struct ShortCard: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: item.title).font(.caption.weight(.semibold)).lineLimit(2)
-                    if let views = item.views { Text(verbatim: views).font(.caption2).opacity(0.8) }
+                    Text(verbatim: item.title).font(KodaFont.sans(12, .bold, .caption)).lineLimit(2)
+                    if let views = item.views { Text(verbatim: views).font(KodaFont.caption2).opacity(0.8) }
                 }
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.8), radius: 3)

@@ -4,7 +4,7 @@ import UIKit
 enum Route: Hashable {
     case album(String), playlist(String), artist(String), localPlaylist(UUID)
     case channel(String), videoPlaylist(String, String)
-    case liked, history, stats, downloads, recap, savedCollections, followedArtists
+    case liked, history, stats, downloads, recap, savedCollections, followedArtists, playbackCache
     case videoHistory, watchLater, likedVideos, subscriptionsManage, hidden, accountHistory, videoDownloads
 }
 
@@ -22,6 +22,7 @@ extension View {
             case .stats: StatsView()
             case .recap: RecapView()
             case .downloads: DownloadsView()
+            case .playbackCache: PlaybackCacheView()
             case .savedCollections: SavedCollectionsView()
             case .followedArtists: FollowedArtistsView()
             case .videoHistory: VideoListView(kind: .history)
@@ -75,7 +76,7 @@ struct Artwork: View {
                 } else {
                     ZStack {
                         Rectangle().fill(.quaternary)
-                        Image(systemName: placeholderIcon).font(.title2).foregroundStyle(.secondary)
+                        Image(systemName: placeholderIcon).font(KodaFont.title2).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -147,7 +148,7 @@ struct SongRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if let index, !showArtwork {
-                    Text("\(index)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 26)
+                    Text("\(index)").font(KodaFont.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 26)
                 }
                 if showArtwork {
                     Artwork(url: song.artwork, cornerRadius: 6)
@@ -161,21 +162,21 @@ struct SongRow: View {
                         }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title).font(.body).lineLimit(1)
+                    Text(song.title).font(KodaFont.body).lineLimit(1)
                         .foregroundStyle(player.currentId == song.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                     HStack(spacing: 4) {
                         if downloads.isDownloaded(song.id) {
-                            Image(systemName: "arrow.down.circle.fill").font(.caption2).foregroundStyle(.tint)
+                            Image(systemName: "arrow.down.circle.fill").font(KodaFont.caption2).foregroundStyle(.tint)
                         }
-                        if song.isVideo { Image(systemName: "play.rectangle").font(.caption2).foregroundStyle(.secondary) }
+                        if song.isVideo { Image(systemName: "play.rectangle").font(KodaFont.caption2).foregroundStyle(.secondary) }
                         Text(subtitle ?? [song.artist, song.duration?.formattedDuration].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • "))
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            .font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                if library.isLiked(song) { Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink) }
+                if library.isLiked(song) { Image(systemName: "heart.fill").font(KodaFont.caption).foregroundStyle(.pink) }
                 SongMenu(song: song) {
-                    Image(systemName: "ellipsis").font(.body).foregroundStyle(.secondary)
+                    Image(systemName: "ellipsis").font(KodaFont.body).foregroundStyle(.secondary)
                         .frame(width: 32, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("More")
@@ -186,7 +187,7 @@ struct SongRow: View {
         .contextMenu { SongMenuItems(song: song) } preview: {
             VStack(alignment: .leading) {
                 Artwork(url: song.artwork, cornerRadius: 12).frame(width: 240, height: 240)
-                Text(song.title).font(.headline); Text(song.artist).foregroundStyle(.secondary)
+                Text(song.title).font(KodaFont.headline); Text(song.artist).foregroundStyle(.secondary)
             }.padding()
         }
     }
@@ -253,9 +254,9 @@ struct MusicCardView: View {
             Artwork(url: card.artwork, cornerRadius: card.kind == .artist ? width / 2 : 12,
                     placeholderIcon: card.kind == .artist ? "person.fill" : "music.note")
                 .frame(width: width, height: card.kind == .video ? width * 9 / 16 : width)
-            Text(card.title).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(card.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(1)
                 .frame(maxWidth: width, alignment: card.kind == .artist ? .center : .leading)
-            Text(card.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(card.subtitle).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: width, alignment: card.kind == .artist ? .center : .leading)
         }
         .frame(width: width)
@@ -287,7 +288,7 @@ struct ShelfView: View {
     var shelf: MusicShelf
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(shelf.title).font(.title3.bold()).padding(.horizontal)
+            Text(shelf.title).font(KodaFont.title3Bold).padding(.horizontal)
             if shelf.items.allSatisfy({ $0.kind == .song }) && shelf.items.count > 6 {
                 QuickPicksGrid(songs: shelf.items.compactMap(\.song))
             } else {
@@ -399,7 +400,7 @@ struct AddToPlaylistSheet: View {
                                 GeneratedCover(name: p.name, hue: p.coverHue, songs: p.songs, cornerRadius: 6).frame(width: 44, height: 44)
                                 VStack(alignment: .leading) {
                                     Text(p.name).foregroundStyle(.primary)
-                                    Text("\(p.songs.count) songs").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(p.songs.count) songs").font(KodaFont.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }

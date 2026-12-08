@@ -10,6 +10,8 @@ struct KodaApp: App {
     @State private var library = LibraryStore.shared
     @State private var downloads = DownloadManager.shared
     @State private var artworkTint = ArtworkTint.shared
+    @State private var playbackCache = PlaybackCache.shared
+    @State private var videoPlaybackCache = VideoPlaybackCache.shared
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
     @AppStorage("onboarded") private var onboarded = false
@@ -36,6 +38,8 @@ struct KodaApp: App {
                 .environment(library)
                 .environment(downloads)
                 .environment(artworkTint)
+                .environment(playbackCache)
+                .environment(videoPlaybackCache)
                 .environment(AccountModel.shared)
                 .environment(CastManager.shared)
                 .tint(tint)

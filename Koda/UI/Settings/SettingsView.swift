@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @Environment(PlaybackCache.self) private var playbackCache
+    @Environment(VideoPlaybackCache.self) private var videoPlaybackCache
     @Environment(AppState.self) private var app
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
@@ -59,7 +61,7 @@ struct SettingsView: View {
                                                 .fill(p == .artwork ? AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center)) : AnyShapeStyle(p.color.gradient))
                                                 .frame(width: 40, height: 40)
                                                 .overlay(Circle().stroke(.primary, lineWidth: palette == p.rawValue ? 3 : 0).padding(-4))
-                                            Text(p.title).font(.caption2)
+                                            Text(p.title).font(KodaFont.caption2)
                                         }
                                     }
                                     .buttonStyle(.plain)
@@ -129,6 +131,8 @@ struct SettingsView: View {
                 Section("Storage") {
                     LabeledContent("Downloads", value: ByteCountFormatter.string(fromByteCount: downloads.totalBytes + VideoDownloadManager.shared.totalBytes, countStyle: .file))
                     NavigationLink(value: Route.downloads) { Text("Manage downloads") }
+                    LabeledContent("Playback cache", value: ByteCountFormatter.string(fromByteCount: playbackCache.totalBytes + videoPlaybackCache.totalBytes, countStyle: .file))
+                    NavigationLink(value: Route.playbackCache) { Text("Manage playback cache") }
                     Button("Clear listening & watch history", role: .destructive) { confirmClear = true }
                 }
             }
@@ -149,7 +153,7 @@ struct SettingsView: View {
                     Link("Koda on GitHub", destination: URL(string: "https://github.com/Ivorisnoob/Koda")!)
                     Link("Lyrics by LRCLIB", destination: URL(string: "https://lrclib.net")!)
                     Text("Koda is not affiliated with YouTube or Google. Streams are fetched directly from YouTube without an API key.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(KodaFont.footnote).foregroundStyle(.secondary)
                 }
             }
         }
@@ -171,7 +175,7 @@ struct SettingsView: View {
             }
         }
         .sheet(item: Binding(get: { backupURL.map(IdentifiedURL.init) }, set: { backupURL = $0?.url })) { item in
-            ShareLink(item: item.url) { Label("Share backup file", systemImage: "square.and.arrow.up").font(.headline) }
+            ShareLink(item: item.url) { Label("Share backup file", systemImage: "square.and.arrow.up").font(KodaFont.headline) }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .presentationDetents([.height(160)])
         }
@@ -243,20 +247,20 @@ struct OnboardingView: View {
             if page == 0 {
                 Spacer()
                 Image(systemName: "waveform.circle.fill").font(.system(size: 96)).foregroundStyle(.tint).symbolEffect(.variableColor.iterative)
-                Text("Welcome to Koda").font(.largeTitle.bold())
+                Text("Welcome to Koda").font(KodaFont.largeTitle)
                 Text("A music and video player powered by YouTube. No account or API key needed — your library, likes and statistics stay on this iPhone.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Spacer()
                 Button { withAnimation { page = 1 } } label: { Text("Get Started").frame(maxWidth: .infinity) }
                     .buttonStyle(.glassProminent).controlSize(.extraLarge)
             } else {
-                Text("Who do you listen to?").font(.title.bold()).padding(.top, 30)
+                Text("Who do you listen to?").font(KodaFont.title).padding(.top, 30)
                 Text("Pick a few artists and Koda will shape your recommendations.").foregroundStyle(.secondary).multilineTextAlignment(.center)
                 ScrollView {
                     FlowLayout(spacing: 10) {
                         ForEach(artists, id: \.self) { a in
                             Button { if picked.contains(a) { picked.remove(a) } else { picked.insert(a) } } label: {
-                                Text(a).font(.subheadline.weight(.medium)).padding(.horizontal, 6)
+                                Text(a).font(KodaFont.sans(15, .medium, .subheadline)).padding(.horizontal, 6)
                             }
                             .buttonStyle(picked.contains(a) ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.glass))
                         }

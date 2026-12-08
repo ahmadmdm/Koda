@@ -9,8 +9,8 @@ struct VideoQueueSection: View {
         let queue = model.userQueue
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("Queue").font(.headline)
-                Text(queue.count, format: .number).font(.subheadline).foregroundStyle(.secondary)
+                Text("Queue").font(KodaFont.headline)
+                Text(queue.count, format: .number).font(KodaFont.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 Button { showEditor = true } label: { Label("Edit", systemImage: "arrow.up.arrow.down") }
                     .buttonStyle(.glass).controlSize(.small)
@@ -29,7 +29,7 @@ struct VideoQueueSection: View {
             Button { model.playQueued(id: video.id) } label: { QueuedVideoLabel(video: video) }
                 .buttonStyle(.plain)
             Button { model.removeFromQueue(id: video.id) } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.secondary)
                     .frame(width: 32, height: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -57,8 +57,8 @@ struct QueuedVideoLabel: View {
             Artwork(url: video.thumbnailURL, cornerRadius: 8, placeholderIcon: "play.rectangle")
                 .frame(width: 112, height: 63)
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                Text(video.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(video.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(2)
+                Text(video.channel).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

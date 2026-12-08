@@ -216,6 +216,10 @@ final class KodaAppDelegate: NSObject, UIApplicationDelegate {
     /// Video downloads finish in a background URLSession; iOS wakes the app with its events.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
+        if identifier == VideoPlaybackCache.sessionIdentifier {
+            VideoPlaybackCache.shared.backgroundCompletion = completionHandler
+            return
+        }
         guard identifier == VideoDownloadManager.sessionIdentifier else { completionHandler(); return }
         VideoDownloadManager.shared.backgroundCompletion = completionHandler
     }

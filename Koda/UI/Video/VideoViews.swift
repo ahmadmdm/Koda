@@ -19,9 +19,9 @@ struct VideoCard: View {
                 HStack(alignment: .top, spacing: 12) {
                     thumbnail.frame(width: 168, height: 94)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                        Text(video.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Text(caption ?? video.metaLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(video.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(2)
+                        Text(video.channel).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(caption ?? video.metaLine).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -33,9 +33,9 @@ struct VideoCard: View {
                             Artwork(url: URL(string: avatar), cornerRadius: 18, placeholderIcon: "person.fill").frame(width: 36, height: 36)
                         }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(video.title).font(.body.weight(.medium)).lineLimit(2)
+                            Text(video.title).font(KodaFont.sans(17, .medium, .body)).lineLimit(2)
                             Text([video.channel, video.metaLine].filter { !$0.isEmpty }.joined(separator: " • "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                     }
@@ -51,7 +51,7 @@ struct VideoCard: View {
         Artwork(url: video.thumbnailURL, cornerRadius: compact ? 10 : 16, placeholderIcon: "play.rectangle")
             .overlay(alignment: .bottomTrailing) {
                 if video.isLive {
-                    Text("LIVE").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
+                    Text("LIVE").font(KodaFont.sans(11, .bold, .caption2)).padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.red, in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(6)
                 } else if let d = video.durationText {
                     Text(d).font(.caption2.weight(.semibold).monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2)
@@ -60,7 +60,7 @@ struct VideoCard: View {
             }
             .overlay(alignment: .topLeading) {
                 if downloads.isDownloaded(video.id) {
-                    Image(systemName: "arrow.down.circle.fill").font(.caption2.weight(.bold))
+                    Image(systemName: "arrow.down.circle.fill").font(KodaFont.sans(11, .bold, .caption2))
                         .padding(.horizontal, 5).padding(.vertical, 3)
                         .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(6)
                         .accessibilityLabel("Downloaded")
@@ -123,6 +123,13 @@ struct VideoHomeView: View {
     @State private var stamps: [String: LoadStamp] = [:]
     @State private var errors: [String: String] = [:]
     @State private var loadingKey: String?
+    /// Videos appended past the topic's first shelves, keyed like `feeds`.
+    @State private var more: [String: [Video]] = [:]
+    @State private var moreTokens: [String: String] = [:]
+    @State private var moreDone: Set<String> = []
+    @State private var moreLoading: Set<String> = []
+    @State private var moreErrors: [String: String] = [:]
+    @State private var moreVisible: Set<String> = []
 
     private var key: String { "\(topic.id)|\(account.active?.id.uuidString ?? "")" }
 
@@ -134,7 +141,7 @@ struct VideoHomeView: View {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(VideoTopic.all) { t in
-                                Button { topic = t } label: { Label(t.title, systemImage: t.icon).font(.subheadline.weight(.medium)) }
+                                Button { topic = t } label: { Label(t.title, systemImage: t.icon).font(KodaFont.sans(15, .medium, .subheadline)) }
                                     .filterChip(selected: topic == t)
                             }
                         }
@@ -144,7 +151,7 @@ struct VideoHomeView: View {
                 let continueWatching = WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) })
                 if topic.source == .forYou, !continueWatching.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Continue watching").font(.title3.bold()).padding(.horizontal)
+                        Text("Continue watching").font(KodaFont.title3Bold).padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 14) {
                                 ForEach(continueWatching) { e in VideoCard(video: e.video).frame(width: 260) }
@@ -154,6 +161,7 @@ struct VideoHomeView: View {
                 }
                 ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
                 feed(key: key)
+                moreSection(key: key)
             }
             .padding(.bottom, 24)
         }
@@ -164,6 +172,72 @@ struct VideoHomeView: View {
         .task(id: key) {
             // Back on Home after a channel or playlist: keep the feed while it is fresh.
             await load(force: false)
+        }
+    }
+
+    /// The videos past the topic's first shelves. YouTube's browse pages are finite, so the feed
+    /// continues with a paged video search for the topic; it loads automatically when the footer
+    /// scrolls into view, with a button in case the auto-load is missed.
+    @ViewBuilder private func moreSection(key: String) -> some View {
+        let videos = library.filtered(more[key] ?? [])
+        // Wait for the topic's own feed: loading a search page before it arrives would duplicate videos.
+        if !videos.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("More videos").font(KodaFont.title3Bold).padding(.horizontal)
+                VideoGrid(videos: videos)
+            }
+        }
+        if feeds[key] == nil {
+            EmptyView()
+        } else if let error = moreErrors[key] {
+            ErrorView(message: error) { Task { await loadMore(key: key) } }
+        } else if !moreDone.contains(key) {
+            Button { Task { await loadMore(key: key) } } label: {
+                HStack(spacing: 8) {
+                    if moreLoading.contains(key) { ProgressView() } else { Image(systemName: "arrow.down.circle") }
+                    Text(moreLoading.contains(key) ? "Loading more…" : "Load more videos")
+                }
+                .font(KodaFont.sans(15, .medium, .subheadline))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 18)
+            }
+            .buttonStyle(.glass)
+            .padding(.horizontal)
+            .onScrollVisibilityChange(threshold: 0.05) { visible in
+                if visible {
+                    moreVisible.insert(key)
+                    Task { await loadMore(key: key) }
+                } else {
+                    moreVisible.remove(key)
+                }
+            }
+            .onChange(of: more[key]?.count) { _, _ in
+                // The footer can stay on screen when a page is short: keep filling until it moves.
+                if moreVisible.contains(key), !moreDone.contains(key) {
+                    Task { await loadMore(key: key) }
+                }
+            }
+        }
+    }
+
+    private func loadMore(key: String) async {
+        guard feeds[key] != nil, !moreLoading.contains(key), !moreDone.contains(key) else { return }
+        moreLoading.insert(key)
+        moreErrors[key] = nil
+        defer { moreLoading.remove(key) }
+        do {
+            let (results, next) = try await VideoAPI.search(topic.feedQuery(language: InnerTube.shared.language),
+                                                           filter: .videos, continuation: moreTokens[key])
+            guard !Task.isCancelled else { return }
+            let videos = results.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
+            let known = Set((feeds[key] ?? []).flatMap { $0.videos.map(\.id) } + (more[key] ?? []).map(\.id))
+            let fresh = videos.filter { !known.contains($0.id) && !library.isHidden($0) }
+            more[key, default: []] += fresh
+            moreTokens[key] = next?.isEmpty == false ? next : nil
+            if moreTokens[key] == nil || fresh.isEmpty { moreDone.insert(key) }
+        } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            moreErrors[key] = error.localizedDescription
         }
     }
 
@@ -188,6 +262,12 @@ struct VideoHomeView: View {
     private func load(force: Bool) async {
         let key = key, topic = topic
         if !force, feeds[key] != nil, stamps[key]?.isFresh(for: key) == true { return }
+        if force {
+            more[key] = nil
+            moreTokens[key] = nil
+            moreDone.remove(key)
+            moreErrors[key] = nil
+        }
         loadingKey = key
         defer { if loadingKey == key { loadingKey = nil } }
         do {
@@ -215,7 +295,7 @@ struct VideoShelfRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title = shelf.title, !title.isEmpty {
-                Text(title).font(.title3.bold()).lineLimit(1).padding(.horizontal)
+                Text(title).font(KodaFont.title3Bold).lineLimit(1).padding(.horizontal)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
@@ -242,13 +322,13 @@ struct VideoPlaylistCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .overlay(alignment: .bottomTrailing) {
                         if let c = playlist.count {
-                            Label(c, systemImage: "list.bullet").font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3)
+                            Label(c, systemImage: "list.bullet").font(KodaFont.sans(11, .bold, .caption2)).padding(.horizontal, 6).padding(.vertical, 3)
                                 .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(6)
                         }
                     }
-                Text(playlist.title).font(.subheadline.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(playlist.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(2).multilineTextAlignment(.leading)
                 if showsChannel, !playlist.channel.isEmpty {
-                    Text(playlist.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(playlist.channel).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .contentShape(Rectangle())
@@ -301,7 +381,7 @@ struct VideoSearchView: View {
                     GlassEffectContainer(spacing: Spacing.xs) {
                         HStack(spacing: Spacing.xs) {
                             ForEach(VideoSearchFilter.allCases) { f in
-                                Button { filter = f } label: { Text(f.title).font(.subheadline.weight(.medium)) }
+                                Button { filter = f } label: { Text(f.title).font(KodaFont.sans(15, .medium, .subheadline)) }
                                     .filterChip(selected: filter == f)
                             }
                             if filter == .videos {
@@ -328,7 +408,7 @@ struct VideoSearchView: View {
                         NavigationLink(value: Route.channel(c.id)) {
                             HStack(spacing: 14) {
                                 Artwork(url: c.avatar.flatMap(URL.init(string:)), cornerRadius: 34, placeholderIcon: "person.fill").frame(width: 68, height: 68)
-                                VStack(alignment: .leading) { Text(c.name).font(.headline); Text(c.subscribers ?? "").font(.caption).foregroundStyle(.secondary) }
+                                VStack(alignment: .leading) { Text(c.name).font(KodaFont.headline); Text(c.subscribers ?? "").font(KodaFont.caption).foregroundStyle(.secondary) }
                             }
                         }
                     case .playlist(let p):
@@ -337,9 +417,9 @@ struct VideoSearchView: View {
                                 Artwork(url: p.thumbnail.flatMap(URL.init(string:)), cornerRadius: 10, placeholderIcon: "list.bullet.rectangle")
                                     .frame(width: 168, height: 94)
                                     .overlay(alignment: .bottomTrailing) {
-                                        if let c = p.count { Text(c).font(.caption2.bold()).padding(4).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(4) }
+                                        if let c = p.count { Text(c).font(KodaFont.sans(11, .bold, .caption2)).padding(4).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(4) }
                                     }
-                                VStack(alignment: .leading) { Text(p.title).font(.subheadline.weight(.medium)).lineLimit(2); Text(p.channel).font(.caption).foregroundStyle(.secondary) }
+                                VStack(alignment: .leading) { Text(p.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(2); Text(p.channel).font(KodaFont.caption).foregroundStyle(.secondary) }
                             }
                         }
                     }
@@ -503,26 +583,26 @@ struct ChannelView: View {
                     Artwork(url: page.avatar.flatMap(URL.init(string:)), cornerRadius: 40, placeholderIcon: "person.fill").frame(width: 80, height: 80)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(page.name).font(.title2.bold()).lineLimit(2)
+                            Text(page.name).font(KodaFont.title2).lineLimit(2)
                             if page.isVerified {
                                 Image(systemName: "checkmark.seal.fill").foregroundStyle(.secondary).accessibilityLabel("Verified")
                             }
                         }
-                        if let handle = page.handle { Text(handle).font(.subheadline).foregroundStyle(.secondary) }
+                        if let handle = page.handle { Text(handle).font(KodaFont.subheadline).foregroundStyle(.secondary) }
                         let counts = [page.subscribers, page.videoCount].compactMap { $0 }
-                        if !counts.isEmpty { Text(counts.joined(separator: " • ")).font(.subheadline).foregroundStyle(.secondary) }
+                        if !counts.isEmpty { Text(counts.joined(separator: " • ")).font(KodaFont.subheadline).foregroundStyle(.secondary) }
                     }
                 }
                 .padding(.horizontal)
                 Button { showAbout = true } label: {
                     HStack(alignment: .firstTextBaseline) {
                         if let d = page.description, !d.isEmpty {
-                            Text(d).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(d).font(KodaFont.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                         } else {
-                            Text("About").font(.footnote.weight(.semibold))
+                            Text("About").font(KodaFont.sans(13, .bold, .footnote))
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -541,7 +621,7 @@ struct ChannelView: View {
                         GlassEffectContainer(spacing: 8) {
                             HStack(spacing: 8) {
                                 ForEach(page.contentTabs) { t in
-                                    Button { tab = t } label: { Text(t.title).font(.subheadline.weight(.medium)) }
+                                    Button { tab = t } label: { Text(t.title).font(KodaFont.sans(15, .medium, .subheadline)) }
                                         .filterChip(selected: tab == t)
                                 }
                             }
@@ -619,7 +699,7 @@ struct ChannelAboutSheet: View {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(link.title).foregroundStyle(.primary)
-                                        Text(link.display).font(.caption).foregroundStyle(.tint)
+                                        Text(link.display).font(KodaFont.caption).foregroundStyle(.tint)
                                     }
                                 } icon: { Image(systemName: "link") }
                             }
@@ -636,7 +716,7 @@ struct ChannelAboutSheet: View {
                     if about == nil, page.aboutToken != nil, error == nil {
                         ProgressView().frame(maxWidth: .infinity)
                     }
-                    if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
+                    if let error { Text(error).font(KodaFont.footnote).foregroundStyle(.secondary) }
                 }
             }
             .navigationTitle(page.name)
@@ -759,7 +839,7 @@ struct SubscriptionsView: View {
                                     VStack {
                                         Artwork(url: c.avatar.flatMap(URL.init(string:)), cornerRadius: 30, placeholderIcon: "person.fill").frame(width: 60, height: 60)
                                             .overlay(Circle().stroke(.tint, lineWidth: channelFilter == c.id ? 3 : 0))
-                                        Text(c.name).font(.caption2).lineLimit(1).frame(width: 66)
+                                        Text(c.name).font(KodaFont.caption2).lineLimit(1).frame(width: 66)
                                     }
                                 }
                                 .buttonStyle(.plain)

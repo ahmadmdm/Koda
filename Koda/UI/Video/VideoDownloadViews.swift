@@ -22,12 +22,12 @@ struct VideoDownloadSheet: View {
                             HStack {
                                 Label {
                                     Text(option.title)
-                                    if let fps = option.frameRate, fps > 31 { Text(verbatim: "\(Int(fps.rounded())) fps").font(.caption).foregroundStyle(.secondary) }
+                                    if let fps = option.frameRate, fps > 31 { Text(verbatim: "\(Int(fps.rounded())) fps").font(KodaFont.caption).foregroundStyle(.secondary) }
                                 } icon: { Image(systemName: option.isAudioOnly ? "headphones" : "film") }
                                 Spacer()
                                 if let bytes = option.estimatedBytes, bytes > 0 {
                                     Text("≈ \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
-                                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                        .font(KodaFont.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -147,14 +147,14 @@ struct VideoDownloadsView: View {
                         HStack(spacing: 12) {
                             Artwork(url: p.video.thumbnailURL, cornerRadius: 8, placeholderIcon: "play.rectangle").frame(width: 80, height: 45)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(p.video.title).font(.subheadline).lineLimit(1)
+                                Text(p.video.title).font(KodaFont.subheadline).lineLimit(1)
                                 switch downloads.states[p.video.id] {
                                 case .downloading(let value):
                                     ProgressView(value: value)
                                     Text("\(p.isAudioOnly ? String(localized: "Audio only") : p.quality) • \(value.formatted(.percent.precision(.fractionLength(0))))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                case .failed(let message): Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
-                                default: Text("Preparing…").font(.caption).foregroundStyle(.secondary)
+                                        .font(KodaFont.caption).foregroundStyle(.secondary)
+                                case .failed(let message): Text(message).font(KodaFont.caption).foregroundStyle(.red).lineLimit(2)
+                                default: Text("Preparing…").font(KodaFont.caption).foregroundStyle(.secondary)
                                 }
                             }
                             if case .failed = downloads.states[p.video.id] {

@@ -170,7 +170,7 @@ struct PasteCookiesView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextEditor(text: $text).frame(minHeight: 160).font(.footnote.monospaced())
+                    TextEditor(text: $text).frame(minHeight: 160).font(KodaFont.footnote.monospaced())
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 } footer: {
                     Text("Copy the Cookie header of a request to music.youtube.com from a browser where you are signed in. It must contain SAPISID and SID. The session is stored in the Keychain on this iPhone only.")
@@ -212,11 +212,11 @@ struct AccountSection: View {
                     Artwork(url: active.avatar.flatMap(URL.init(string:)), cornerRadius: 24, placeholderIcon: "person.fill")
                         .frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(active.name ?? String(localized: "YouTube account")).font(.headline)
-                        if let handle = active.handle { Text(handle).font(.subheadline).foregroundStyle(.secondary) }
+                        Text(active.name ?? String(localized: "YouTube account")).font(KodaFont.headline)
+                        if let handle = active.handle { Text(handle).font(KodaFont.subheadline).foregroundStyle(.secondary) }
                         if active.expired {
                             Label("Session expired. Sign in again.", systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption).foregroundStyle(.orange)
+                                .font(KodaFont.caption).foregroundStyle(.orange)
                         }
                     }
                 }
