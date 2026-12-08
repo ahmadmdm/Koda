@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(VideoPlayerModel.self) private var video
     @Environment(ArtworkTint.self) private var artworkTint
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerNamespace
 
     var body: some View {
@@ -82,10 +83,20 @@ struct RootView: View {
         .addToPlaylistPresenter(isActive: !app.showPlayer && !video.isPresented && app.shorts == nil)
         .toastOverlay()
         .task(id: player.current?.id) { await artworkTint.update(from: player.current?.artwork) }
-        .task { player.prepareRestoredSession() }
+        .task {
+            player.prepareRestoredSession()
+            consumeShare()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { consumeShare() }
+        }
         .modifier(AccountPresenter())
         // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep
         // their own size and face.
         .font(KodaFont.body)
+    }
+
+    private func consumeShare() {
+        if let shared = ShareInbox.take() { app.open(url: shared) }
     }
 }

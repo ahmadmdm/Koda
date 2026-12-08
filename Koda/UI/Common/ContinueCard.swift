@@ -1,0 +1,64 @@
+import SwiftUI
+
+/// One shared “continue where you left off” card for the two Home screens: the song in the player,
+/// or the video in progress, at its saved position.
+struct ContinueCard: View {
+    @Environment(AppState.self) private var app
+    @Environment(MusicPlayer.self) private var player
+    @Environment(VideoPlayerModel.self) private var video
+    @Environment(LibraryStore.self) private var library
+
+    private var videoEntry: VideoEntry? {
+        WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) }).first
+    }
+
+    var body: some View {
+        if app.mode == .video, let entry = videoEntry, !video.isPresented {
+            Button { video.open(entry.video) } label: {
+                card(artwork: entry.video.thumbnailURL, title: entry.video.title,
+                     subtitle: entry.video.channel, progress: WatchProgress.fraction(of: entry) ?? 0,
+                     label: "Continue watching", icon: "play.fill")
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+        } else if app.mode == .music, let song = player.current,
+                  player.currentTime > 5 || player.isPlaying {
+            Button { app.showPlayer = true } label: {
+                card(artwork: song.largeArtwork ?? song.artwork, title: song.title, subtitle: song.artist,
+                     progress: player.duration > 0 ? min(max(player.currentTime / player.duration, 0), 1) : 0,
+                     label: "Continue listening", icon: player.isPlaying ? "waveform" : "play.fill")
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+        }
+    }
+
+    private func card(artwork: URL?, title: String, subtitle: String, progress: Double,
+                      label: LocalizedStringKey, icon: String) -> some View {
+        HStack(spacing: 14) {
+            Artwork(url: artwork, cornerRadius: 16)
+                .frame(width: 92, height: 92)
+            VStack(alignment: .leading, spacing: 5) {
+                Label(label, systemImage: icon)
+                    .font(KodaFont.sans(12, .medium, .caption))
+                    .foregroundStyle(.tint)
+                Text(title).font(KodaFont.sans(16, .bold, .body)).lineLimit(2)
+                Text(subtitle).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                GeometryReader { geometry in
+                    Capsule().fill(.primary.opacity(0.14))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.tint).frame(width: max(0, geometry.size.width * progress))
+                        }
+                }
+                .frame(height: 3)
+                .padding(.top, 3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.large, style: .continuous).strokeBorder(.primary.opacity(0.08)))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}

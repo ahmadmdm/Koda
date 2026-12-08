@@ -4,7 +4,7 @@ import UIKit
 enum Route: Hashable {
     case album(String), playlist(String), artist(String), localPlaylist(UUID)
     case channel(String), videoPlaylist(String, String)
-    case liked, history, stats, downloads, recap, savedCollections, followedArtists, playbackCache
+    case liked, history, stats, downloads, recap, savedCollections, followedArtists, playbackCache, offline
     case videoHistory, watchLater, likedVideos, subscriptionsManage, hidden, accountHistory, videoDownloads
 }
 
@@ -23,6 +23,7 @@ extension View {
             case .recap: RecapView()
             case .downloads: DownloadsView()
             case .playbackCache: PlaybackCacheView()
+            case .offline: OfflineLibraryView()
             case .savedCollections: SavedCollectionsView()
             case .followedArtists: FollowedArtistsView()
             case .videoHistory: VideoListView(kind: .history)
@@ -412,5 +413,31 @@ struct AddToPlaylistSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// A small strip that explains why the screen is showing older content.
+struct OfflineBanner: View {
+    var date: Date?
+    @Environment(NetworkStatus.self) private var network
+
+    var body: some View {
+        if !network.isOnline || date != nil {
+            HStack(spacing: 8) {
+                Image(systemName: network.isOnline ? "clock.arrow.circlepath" : "wifi.slash")
+                Text(network.isOnline ? "Showing saved content" : "Offline")
+                    .font(KodaFont.sans(13, .medium, .footnote))
+                if let date {
+                    Text(date, style: .relative)
+                        .font(KodaFont.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal)
+            .accessibilityElement(children: .combine)
+        }
     }
 }

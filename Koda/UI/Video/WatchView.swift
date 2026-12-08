@@ -243,6 +243,7 @@ struct WatchView: View {
     @Environment(AppState.self) private var app
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
+    @State private var showTranscript = false
     @State private var showDescription = false
     @State private var showChat = false
     @State private var sidePanel = SidePanel.related
@@ -305,6 +306,7 @@ struct WatchView: View {
             if let token = model.details?.commentsToken { CommentsView(token: token, count: model.details?.commentCount) }
         }
         .sheet(isPresented: $showDescription) { descriptionSheet }
+        .sheet(isPresented: $showTranscript) { TranscriptView() }
         .sheet(isPresented: Binding(get: { PictureAdjustState.shared.isPresented }, set: { PictureAdjustState.shared.isPresented = $0 })) {
             PictureAdjustSheet()
         }
@@ -346,6 +348,9 @@ struct WatchView: View {
             }
             Menu {
                 Picker("Quality", selection: $model.quality) { ForEach(VideoQualityCap.allCases) { Text($0.title).tag($0) } }
+                Section {
+                    Button("Search transcript", systemImage: "text.magnifyingglass") { showTranscript = true }
+                }
                 if sizeClass != .regular {
                     PictureMenu(submenu: true)
                     // No room for a seventh button on an iPhone: Cast is in this menu.

@@ -2,7 +2,7 @@ import Foundation
 
 /// Where a video's chat starts: `next` → `conversationBar.liveChatRenderer`. A finished broadcast
 /// that kept its chat exposes the replay under the same key, with `isReplay`.
-nonisolated struct LiveChatSource: Hashable, Sendable {
+nonisolated struct LiveChatSource: Codable, Hashable, Sendable {
     var continuation: String
     var isReplay: Bool
 

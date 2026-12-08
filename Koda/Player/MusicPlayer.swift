@@ -44,18 +44,25 @@ final class MusicPlayer {
     }
     var rate: Float = 1 {
         didSet {
-            if isCastingMusic { CastManager.shared.setRate(rate) } else if isPlaying { player.rate = rate }
+            if isCastingMusic { CastManager.shared.setRate(rate) } else if isPlaying {
+                player.rate = rate
+                crossfadePlayer?.rate = rate
+            }
             updateNowPlaying()
         }
     }
     var radioEnabled = true
+    /// When a car (or any Bluetooth audio route) connects, carry on the restored queue.
+    var resumeOnBluetooth: Bool {
+        UserDefaults.standard.object(forKey: "resumeOnBluetooth") as? Bool ?? true
+    }
 
     var sleepTimerEnd: Date?
     /// Nothing is queued on a Cast receiver after the song while this is on.
     var sleepAtEndOfTrack = false { didSet { if oldValue != sleepAtEndOfTrack { scheduleCastSync() } } }
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
 
-    @ObservationIgnored let player = AVPlayer()
+    @ObservationIgnored private(set) var player = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
@@ -73,6 +80,13 @@ final class MusicPlayer {
     /// Failed loads per song, for a short automatic recovery before showing an error.
     @ObservationIgnored private var failureCounts: [String: Int] = [:]
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// Crossfade: a second player carries the next song in while the current one fades out.
+    @ObservationIgnored private var crossfadePlayer: AVPlayer?
+    @ObservationIgnored private var crossfadeTask: Task<Void, Never>?
+    @ObservationIgnored private var crossfading = false
+    @ObservationIgnored private var crossfadeRestoreVolume: Float = 1
+    /// The song we already tried to overlap, so a failed attempt doesn't retry every tick.
+    @ObservationIgnored private var crossfadeAttemptedId: String?
     /// Bumped whenever a new queue replaces the old one, so radio results for the old one are dropped.
     @ObservationIgnored private var queueGeneration = 0
     /// Whether the listener wants sound: cleared by a pause during loading, so the load doesn't override it.
@@ -91,13 +105,14 @@ final class MusicPlayer {
 
     var library: LibraryStore { .shared }
 
+    /// Seconds of overlap between songs; 0 turns crossfade/AutoMix off.
+    var crossfadeSeconds: Double {
+        UserDefaults.standard.object(forKey: "crossfadeSeconds") as? Double ?? 4
+    }
+
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
-        player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
-            // While casting, the position comes from the receiver (`castTick`).
-            MainActor.assumeIsolated { if self?.isCasting == false { self?.tick(time.seconds) } }
-        }
+        installTimeObserver(on: player)
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             // Compare identities, so the non-Sendable notification never crosses into the main actor.
             let ended = (note.object as AnyObject?).map(ObjectIdentifier.init)
@@ -134,7 +149,10 @@ final class MusicPlayer {
                     if self.isPlaying || self.wantsPlayback { self.stopPlayback() }
                 case .newDeviceAvailable:
                     // A car's Bluetooth link came back: resume what the listener was hearing.
-                    if self.wantsPlayback, !self.isPlaying, self.player.currentItem?.status == .readyToPlay {
+                    let shouldResume = self.wantsPlayback
+                        || (self.resumeOnBluetooth && self.current != nil && self.currentTime > 5)
+                    if shouldResume, !self.isPlaying, self.player.currentItem?.status == .readyToPlay {
+                        self.wantsPlayback = true
                         self.player.playImmediately(atRate: self.rate)
                         self.isPlaying = true
                         self.updateNowPlaying()
@@ -308,6 +326,7 @@ final class MusicPlayer {
     }
 
     private func stopPlayback() {
+        cancelCrossfade()
         wantsPlayback = false
         player.pause()
         if isCastingMusic { CastManager.shared.pause() }
@@ -325,6 +344,7 @@ final class MusicPlayer {
     }
 
     func next() {
+        cancelCrossfade()
         // Repeat one applies to the song that is playing, not to the Next button: skipping keeps it.
         guard index + 1 < queue.count || repeatMode == .all else {
             // The end of the queue: the radio may add songs, and only then does the song change.
@@ -340,6 +360,7 @@ final class MusicPlayer {
     }
 
     func previous() {
+        cancelCrossfade()
         if currentTime > 3 { seek(to: 0); return }
         guard index > 0 else { seek(to: 0); return }
         commitListening()
@@ -350,6 +371,8 @@ final class MusicPlayer {
     }
 
     func seek(to seconds: Double) {
+        cancelCrossfade()
+        crossfadeAttemptedId = nil
         if isCastingMusic {
             CastManager.shared.seek(to: seconds)
             currentTime = seconds
@@ -622,6 +645,24 @@ final class MusicPlayer {
         }
     }
 
+    private func installTimeObserver(on player: AVPlayer) {
+        player.automaticallyWaitsToMinimizeStalling = true
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
+            // While casting, the position comes from the receiver (`castTick`).
+            MainActor.assumeIsolated { if self?.isCasting == false { self?.tick(time.seconds) } }
+        }
+    }
+
+    private func removeTimeObserver(from player: AVPlayer) {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+    }
+
+    private func normalizedVolume(_ loudness: Double?) -> Float {
+        guard UserDefaults.standard.bool(forKey: "normalize"), let loudness, loudness > 0 else { return 1 }
+        return Float(min(1, pow(10, -loudness / 20)))
+    }
+
     private func applyNormalization(_ loudness: Double?) {
         guard UserDefaults.standard.bool(forKey: "normalize"), let loudness, loudness > 0 else { player.volume = 1; return }
         // loudnessDb is how far above the reference the track is; attenuate by that much.
@@ -653,7 +694,127 @@ final class MusicPlayer {
         return true
     }
 
+    /// The song that would play next, and its queue index, when an overlap is possible.
+    private func crossfadeNext() -> (Song, Int)? {
+        guard !queue.isEmpty else { return nil }
+        if repeatMode == .one { return nil }
+        if index + 1 < queue.count { return (queue[index + 1], index + 1) }
+        if repeatMode == .all, let first = queue.first, first.id != current?.id { return (first, 0) }
+        return nil
+    }
+
+    /// Crossfade/AutoMix: both songs play for a few seconds, one rising as the other falls.
+    private func startCrossfade() {
+        guard !crossfading, !isCasting, crossfadeSeconds >= 2,
+              let outgoingSong = current, let (next, nextIndex) = crossfadeNext() else { return }
+        crossfading = true
+        crossfadeAttemptedId = outgoingSong.id
+        crossfadeRestoreVolume = player.volume
+        let outgoing = player
+        let fade = crossfadeSeconds
+        playbackLog.info("crossfade \(outgoingSong.id, privacy: .public) -> \(next.id, privacy: .public) over \(fade)s")
+        crossfadeTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let (url, loudness) = try await streamURL(for: next, cacheWait: 0)
+                guard !Task.isCancelled, crossfading, current?.id == outgoingSong.id else { cancelCrossfade(); return }
+                let item = AVPlayerItem(asset: AVURLAsset(url: url, options: url.isFileURL ? nil : [
+                    "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTube.userAgent(for: url)],
+                ]))
+                item.audioTimePitchAlgorithm = .timeDomain
+                item.preferredForwardBufferDuration = 30
+                let incoming = AVPlayer(playerItem: item)
+                incoming.automaticallyWaitsToMinimizeStalling = true
+                incoming.volume = 0
+                crossfadePlayer = incoming
+                incoming.playImmediately(atRate: rate)
+                // Wait for the incoming item (usually cached/prefetched) before moving the volume.
+                for _ in 0..<25 {
+                    if item.status == .readyToPlay { break }
+                    if item.status == .failed || !crossfading { cancelCrossfade(); return }
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                guard item.status == .readyToPlay, !Task.isCancelled, crossfading else { cancelCrossfade(); return }
+                let target = normalizedVolume(loudness)
+                let steps = 30
+                for step in 1...steps {
+                    try? await Task.sleep(for: .seconds(fade / Double(steps)))
+                    guard crossfading, !Task.isCancelled else { cancelCrossfade(); return }
+                    let progress = Float(step) / Float(steps)
+                    outgoing.volume = crossfadeRestoreVolume * (1 - progress)
+                    incoming.volume = target * progress
+                }
+                finishCrossfade(next, index: nextIndex, incoming: incoming, loudness: loudness, outgoing: outgoing)
+            } catch {
+                cancelCrossfade()
+            }
+        }
+    }
+
+    private func finishCrossfade(_ song: Song, index nextIndex: Int, incoming: AVPlayer,
+                                 loudness: Double?, outgoing: AVPlayer) {
+        guard crossfading, queue.indices.contains(nextIndex), queue[nextIndex].id == song.id else {
+            incoming.pause()
+            cancelCrossfade()
+            return
+        }
+        crossfading = false
+        crossfadeTask = nil
+        crossfadePlayer = nil
+        playbackLog.info("crossfade finished \(song.id, privacy: .public) at \(incoming.currentTime().seconds)")
+        commitListening()
+        removeTimeObserver(from: outgoing)
+        outgoing.pause()
+        outgoing.replaceCurrentItem(with: nil)
+        player = incoming
+        installTimeObserver(on: incoming)
+        index = nextIndex
+        itemSongId = song.id
+        currentTime = incoming.currentTime().seconds
+        duration = Double(song.duration ?? 0)
+        isLoading = false
+        isPlaying = true
+        wantsPlayback = true
+        errorMessage = nil
+        listenedSeconds = 0
+        lastTick = currentTime
+        player.volume = normalizedVolume(loudness)
+        observeItemStatus(incoming.currentItem, song: song)
+        saveSession()
+        updateNowPlaying()
+        prefetchNext()
+    }
+
+    private func observeItemStatus(_ item: AVPlayerItem?, song: Song) {
+        statusObservation = item?.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
+            Task { @MainActor in
+                guard let self, self.current?.id == song.id, self.player.currentItem === item else { return }
+                if item.status == .readyToPlay {
+                    self.isLoading = false
+                    let d = item.duration.seconds
+                    if (self.current?.duration ?? 0) == 0, d.isFinite, d > 0 { self.duration = d }
+                    self.updateNowPlaying()
+                } else if item.status == .failed {
+                    self.handleFailure(song, error: item.error)
+                }
+            }
+        }
+    }
+
+    /// Stop the overlap and put the current song's volume back; called by every transport action.
+    private func cancelCrossfade() {
+        guard crossfading || crossfadePlayer != nil else { return }
+        crossfading = false
+        crossfadeTask?.cancel()
+        crossfadeTask = nil
+        crossfadePlayer?.pause()
+        crossfadePlayer?.replaceCurrentItem(with: nil)
+        crossfadePlayer = nil
+        player.volume = crossfadeRestoreVolume
+    }
+
     private func trackEnded() {
+        guard !crossfading else { return }
         playbackLog.info("ended \(self.current?.id ?? "-", privacy: .public) at \(self.currentTime) of \(self.duration)")
         commitListening()
         if sleepAtEndOfTrack { sleepAtEndOfTrack = false; pause(); seek(to: 0); return }
@@ -687,8 +848,14 @@ final class MusicPlayer {
             if let known = current?.duration, known > 0, duration != Double(known) { duration = Double(known) }
         } else if (current?.duration ?? 0) == 0, let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - duration) > 0.5 { duration = d }
         else if let known = current?.duration, known > 0, duration != Double(known) { duration = Double(known) }
+        // Start the overlap just before the end; if no next song or no crossfade, trackEnded handles it.
+        if !isCasting, !player.isExternalPlaybackActive, isPlaying, !isLoading, !crossfading,
+           !sleepAtEndOfTrack, crossfadeSeconds >= 2, crossfadeAttemptedId != current?.id,
+           duration > crossfadeSeconds + 2, seconds >= duration - crossfadeSeconds {
+            startCrossfade()
+        }
         // Should the file run past YouTube's stated length, end the track there.
-        if !isCasting, duration > 0, isPlaying, !isLoading, seconds >= duration + 1 { trackEnded() }
+        if !isCasting, duration > 0, isPlaying, !isLoading, !crossfading, seconds >= duration + 1 { trackEnded() }
         if !isCasting && isPlaying && player.timeControlStatus == .paused && player.currentItem?.status == .readyToPlay && player.rate == 0 && !isLoading {
             // Paused by the system (route change, another app).
             isPlaying = false
@@ -772,10 +939,18 @@ final class MusicPlayer {
     /// Restore the previous session's player item without starting playback.
     func prepareRestoredSession() {
         guard current != nil, player.currentItem == nil else { return }
-        load(autoplay: false, resumeAt: currentTime)
+        // In the car, the queue should carry on without reaching for the phone.
+        load(autoplay: resumeOnBluetooth && isBluetoothOrCarRoute, resumeAt: currentTime)
+    }
+
+    private var isBluetoothOrCarRoute: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .carAudio
+        }
     }
 
     func stop() {
+        cancelCrossfade()
         retryTask?.cancel()
         failureCounts.removeAll()
         if isCastingMusic { CastManager.shared.stopMedia() }

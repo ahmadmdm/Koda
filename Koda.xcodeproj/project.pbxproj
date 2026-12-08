@@ -11,24 +11,28 @@
 		A10000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000001 /* KodaWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KodaWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000001 /* KodaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KodaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E10000000000000000000001 /* KodaShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KodaShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXBuildFile section */
 		D10000000000000000000001 /* GoogleCastDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000002 /* GoogleCastDynamic */; };
 		B1000000000000000000000D /* KodaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E1000000000000000000000C /* KodaShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E10000000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		B1000000000000000000000B = {isa = PBXContainerItemProxy; containerPortal = A1000000000000000000000A; proxyType = 1; remoteGlobalIDString = B10000000000000000000007; remoteInfo = KodaWidgetExtension; };
+		E1000000000000000000000A = {isa = PBXContainerItemProxy; containerPortal = A1000000000000000000000A; proxyType = 1; remoteGlobalIDString = E10000000000000000000006; remoteInfo = KodaShareExtension; };
 		C1000000000000000000000A = {isa = PBXContainerItemProxy; containerPortal = A1000000000000000000000A; proxyType = 1; remoteGlobalIDString = A10000000000000000000006; remoteInfo = Koda; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		B1000000000000000000000E /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B1000000000000000000000D); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		B1000000000000000000000E /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B1000000000000000000000D, E1000000000000000000000C); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
 		B1000000000000000000000C = {isa = PBXTargetDependency; target = B10000000000000000000007; targetProxy = B1000000000000000000000B; };
+		E1000000000000000000000B = {isa = PBXTargetDependency; target = E10000000000000000000006; targetProxy = E1000000000000000000000A; };
 		C1000000000000000000000B = {isa = PBXTargetDependency; target = A10000000000000000000006 /* Koda */; targetProxy = C1000000000000000000000A; };
 /* End PBXTargetDependency section */
 
@@ -37,17 +41,19 @@
 		B10000000000000000000002 /* KodaWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; path = KodaWidget; sourceTree = "<group>"; };
 		B10000000000000000000003 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		C10000000000000000000002 /* KodaTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = KodaTests; sourceTree = "<group>"; };
+		E10000000000000000000002 /* KodaShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = KodaShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A10000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (D10000000000000000000001 /* GoogleCastDynamic in Frameworks */); runOnlyForDeploymentPostprocessing = 0; };
 		B10000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C10000000000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		E10000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		A10000000000000000000004 = {isa = PBXGroup; children = (A10000000000000000000002 /* Koda */, B10000000000000000000003 /* Shared */, B10000000000000000000002 /* KodaWidget */, C10000000000000000000002 /* KodaTests */, A10000000000000000000009 /* Info.plist */, A10000000000000000000005 /* Products */); sourceTree = "<group>"; };
-		A10000000000000000000005 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000001 /* Koda.app */, B10000000000000000000001 /* KodaWidgetExtension.appex */, C10000000000000000000001 /* KodaTests.xctest */); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000004 = {isa = PBXGroup; children = (A10000000000000000000002 /* Koda */, B10000000000000000000003 /* Shared */, B10000000000000000000002 /* KodaWidget */, E10000000000000000000002 /* KodaShare */, C10000000000000000000002 /* KodaTests */, A10000000000000000000009 /* Info.plist */, A10000000000000000000005 /* Products */); sourceTree = "<group>"; };
+		A10000000000000000000005 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000001 /* Koda.app */, B10000000000000000000001 /* KodaWidgetExtension.appex */, E10000000000000000000001 /* KodaShareExtension.appex */, C10000000000000000000001 /* KodaTests.xctest */); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -56,7 +62,7 @@
 			buildConfigurationList = A1000000000000000000000B;
 			buildPhases = (A10000000000000000000007 /* Sources */, A10000000000000000000003 /* Frameworks */, A10000000000000000000008 /* Resources */, B1000000000000000000000E /* Embed Foundation Extensions */);
 			buildRules = ();
-			dependencies = (B1000000000000000000000C);
+			dependencies = (B1000000000000000000000C, E1000000000000000000000B);
 			fileSystemSynchronizedGroups = (A10000000000000000000002 /* Koda */, B10000000000000000000003 /* Shared */);
 			name = Koda;
 			packageProductDependencies = (D10000000000000000000002 /* GoogleCastDynamic */);
@@ -76,6 +82,18 @@
 			productReference = B10000000000000000000001 /* KodaWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		E10000000000000000000006 /* KodaShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E10000000000000000000007;
+			buildPhases = (E10000000000000000000004 /* Sources */, E10000000000000000000003 /* Frameworks */, E10000000000000000000005 /* Resources */);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (E10000000000000000000002 /* KodaShare */);
+			name = KodaShareExtension;
+			productName = KodaShareExtension;
+			productReference = E10000000000000000000001 /* KodaShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		C10000000000000000000006 /* KodaTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = C10000000000000000000007;
@@ -93,7 +111,7 @@
 /* Begin PBXProject section */
 		A1000000000000000000000A /* Project object */ = {
 			isa = PBXProject;
-			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = {A10000000000000000000006 = {CreatedOnToolsVersion = 27.2;}; B10000000000000000000007 = {CreatedOnToolsVersion = 27.2;}; C10000000000000000000006 = {CreatedOnToolsVersion = 27.2; TestTargetID = A10000000000000000000006;};};};
+			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2700; LastUpgradeCheck = 2700; TargetAttributes = {A10000000000000000000006 = {CreatedOnToolsVersion = 27.2;}; B10000000000000000000007 = {CreatedOnToolsVersion = 27.2;}; E10000000000000000000006 = {CreatedOnToolsVersion = 27.2;}; C10000000000000000000006 = {CreatedOnToolsVersion = 27.2; TestTargetID = A10000000000000000000006;};};};
 			buildConfigurationList = A1000000000000000000000E;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -105,7 +123,7 @@
 			productRefGroup = A10000000000000000000005 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A10000000000000000000006 /* Koda */, B10000000000000000000007 /* KodaWidgetExtension */, C10000000000000000000006 /* KodaTests */);
+			targets = (A10000000000000000000006 /* Koda */, B10000000000000000000007 /* KodaWidgetExtension */, E10000000000000000000006 /* KodaShareExtension */, C10000000000000000000006 /* KodaTests */);
 		};
 /* End PBXProject section */
 
@@ -113,12 +131,14 @@
 		A10000000000000000000008 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		B10000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C10000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		E10000000000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000007 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		B10000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		C10000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		E10000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -303,6 +323,50 @@
 			};
 			name = Release;
 		};
+		E10000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KodaShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KodaShareInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KODA_ID_PREFIX).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E10000000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KodaShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = KodaShareInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KODA_ID_PREFIX).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -329,6 +393,7 @@
 		A1000000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000C, A1000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		B10000000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000009, B1000000000000000000000A); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		C10000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (C10000000000000000000008, C10000000000000000000009); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E10000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (E10000000000000000000008, E10000000000000000000009); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = A1000000000000000000000A /* Project object */;

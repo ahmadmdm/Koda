@@ -16,6 +16,8 @@ struct MusicHomeView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
+    @Environment(OfflineStore.self) private var offline
+    @Environment(NetworkStatus.self) private var network
     @AppStorage("homeLayout") private var layout = "mix"
     @State private var shelves: [MusicShelf] = []
     @State private var continuation: String?
@@ -26,6 +28,7 @@ struct MusicHomeView: View {
     @State private var spinning = false
     @State private var spinTask: Task<Void, Never>?
     @State private var loadStamp: LoadStamp?
+    @State private var cachedAt: Date?
 
     /// "Quick picks" in the app's supported languages, for filtering YouTube's own shelf.
     private static let quickPicksTitles: Set<String> = Set(["en", "ar"].map {
@@ -36,6 +39,8 @@ struct MusicHomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
+                OfflineBanner(date: cachedAt)
+                ContinueCard()
 
                 if layout == "spotlight", let hero = (quickPicks.first ?? library.recentSongs.first) {
                     spotlight(hero)
@@ -67,6 +72,10 @@ struct MusicHomeView: View {
                 ForEach(shelves.filter { quickPicks.isEmpty || !Self.quickPicksTitles.contains($0.title) }) { ShelfView(shelf: $0) }
 
                 if loading && shelves.isEmpty { LoadingView() }
+                else if !network.isOnline, shelves.isEmpty {
+                    ContentUnavailableView("No saved Home yet", systemImage: "wifi.slash",
+                                           description: Text("Open Home once while online and it will be here next time."))
+                }
                 else if let error, shelves.isEmpty { ErrorView(message: error) { Task { await load() } } }
                 else if let continuation {
                     ProgressView().frame(maxWidth: .infinity).padding().task(id: continuation) { await loadMore() }
@@ -88,6 +97,15 @@ struct MusicHomeView: View {
             // Coming back to Home (a pop, a tab switch) keeps what it showed for a while instead of
             // fetching Home, a radio and a search again; pull to refresh still reloads.
             let key = account.active?.id.uuidString ?? ""
+            // Show the last Home immediately, even with no connection.
+            if shelves.isEmpty, let snapshot = offline.musicHome(key: cacheKey) {
+                shelves = snapshot.home.shelves
+                continuation = snapshot.home.continuation
+                quickPicks = snapshot.quickPicks
+                tasteShelf = snapshot.tasteShelf
+                cachedAt = offline.musicHomeDate(key: cacheKey) ?? snapshot.date
+            }
+            guard network.isOnline else { loading = false; return }
             guard loadStamp?.isFresh(for: key) != true else { return }
             // Another account's Home must not stay on screen while this one loads.
             if let loadedKey = loadStamp?.key, loadedKey != key {
@@ -96,11 +114,20 @@ struct MusicHomeView: View {
                 quickPicks = []
                 tasteShelf = nil
                 error = nil
+                cachedAt = nil
             }
             await load()
             if !Task.isCancelled, error == nil { loadStamp = LoadStamp(key: key) }
         }
         .onDisappear { spinTask?.cancel() }
+        .onChange(of: network.isOnline) { _, online in
+            if online, cachedAt != nil || error != nil { Task { await load(force: true) } }
+        }
+    }
+
+    /// Cache key: account, content language and region all change what Home shows.
+    private var cacheKey: String {
+        "\(account.active?.id.uuidString ?? "guest")|\(InnerTube.shared.language)|\(InnerTube.shared.region)"
     }
 
     private var greeting: String {
@@ -108,7 +135,8 @@ struct MusicHomeView: View {
         return h < 12 ? String(localized: "Good morning") : h < 18 ? String(localized: "Good afternoon") : String(localized: "Good evening")
     }
 
-    private func load() async {
+    private func load(force: Bool = false) async {
+        guard network.isOnline else { return }
         loading = true
         error = nil
         defer { loading = false }
@@ -130,6 +158,11 @@ struct MusicHomeView: View {
             if quickPicks.isEmpty, let firstSong = home.shelves.flatMap(\.items).compactMap(\.song).first {
                 let picks = (try? await MusicAPI.radio(for: firstSong.id))?.prefix(20).map { $0 } ?? []
                 if !Task.isCancelled { quickPicks = picks }
+            }
+            if !Task.isCancelled {
+                offline.saveMusicHome(MusicHomeSnapshot(home: home, quickPicks: quickPicks, tasteShelf: tasteShelf, date: .now),
+                                      key: cacheKey)
+                cachedAt = nil
             }
         } catch {
             // A tab switch cancels the request: that is not an error to show on the Home screen.

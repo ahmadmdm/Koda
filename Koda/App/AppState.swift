@@ -84,6 +84,11 @@ final class AppState {
             }
             return
         }
+        // A link handed over by the Share Extension; the extension may also have opened the app.
+        if url.scheme == "koda", url.host == "share" {
+            if let shared = ShareInbox.take() { open(url: shared) }
+            return
+        }
         // The download Live Activity: the downloaded videos, in video mode.
         if url.scheme == "koda", url.host == "downloads" {
             mode = .video

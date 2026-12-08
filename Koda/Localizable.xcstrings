@@ -6827,6 +6827,286 @@
           }
         }
       }
+    },
+    "3 seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 ثوانٍ"
+          }
+        }
+      }
+    },
+    "6 seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 ثوانٍ"
+          }
+        }
+      }
+    },
+    "9 seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9 ثوانٍ"
+          }
+        }
+      }
+    },
+    "Available offline": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متاح دون اتصال"
+          }
+        }
+      }
+    },
+    "Crossfade / AutoMix": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الانتقال التدريجي / المزج التلقائي"
+          }
+        }
+      }
+    },
+    "Downloaded songs and the playback cache. Cached songs stay until the cache limit is reached.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأغاني المحمّلة والذاكرة المؤقتة. تبقى الأغاني المخزّنة حتى يمتلئ حد التخزين."
+          }
+        }
+      }
+    },
+    "Downloaded videos and the offline copies kept for the videos you watched.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفيديوهات المحمّلة والنسخ المحفوظة للفيديوهات التي شاهدتها."
+          }
+        }
+      }
+    },
+    "Karaoke words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلمات الكاريوكي"
+          }
+        }
+      }
+    },
+    "No connection. Search results you have opened before appear here.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد اتصال. تظهر هنا نتائج البحث التي فتحتها سابقًا."
+          }
+        }
+      }
+    },
+    "No matches": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد نتائج"
+          }
+        }
+      }
+    },
+    "No music is available offline yet.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد موسيقى متاحة دون اتصال بعد."
+          }
+        }
+      }
+    },
+    "No saved Home yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد رئيسية محفوظة بعد"
+          }
+        }
+      }
+    },
+    "No transcript": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد نص"
+          }
+        }
+      }
+    },
+    "No videos are available offline yet.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد فيديوهات متاحة دون اتصال بعد."
+          }
+        }
+      }
+    },
+    "Nothing saved for this topic": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد محفوظ لهذا الموضوع"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دون اتصال"
+          }
+        }
+      }
+    },
+    "Open Home once while online and it will be here next time.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح الرئيسية مرة واحدة أثناء الاتصال لتظهر هنا في المرة القادمة."
+          }
+        }
+      }
+    },
+    "Open this topic while online and it will be here next time.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح هذا الموضوع أثناء الاتصال ليظهر هنا في المرة القادمة."
+          }
+        }
+      }
+    },
+    "Resume when Bluetooth connects": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتابعة عند اتصال البلوتوث"
+          }
+        }
+      }
+    },
+    "Search transcript": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البحث في النص"
+          }
+        }
+      }
+    },
+    "Search what was said": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ابحث عمّا قيل"
+          }
+        }
+      }
+    },
+    "Showing saved content": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض محتوى محفوظ"
+          }
+        }
+      }
+    },
+    "This video has no captions to search.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يحتوي هذا الفيديو على ترجمة للبحث."
+          }
+        }
+      }
+    },
+    "Transcript": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النص"
+          }
+        }
+      }
+    },
+    "Translate lyrics": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ترجمة الكلمات"
+          }
+        }
+      }
+    },
+    "Translation": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة"
+          }
+        }
+      }
+    },
+    "Try a different word.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جرّب كلمة أخرى."
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الكلمات"
+          }
+        }
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ struct MusicLibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
     @Environment(DownloadManager.self) private var downloads
+    @Environment(PlaybackCache.self) private var playbackCache
     @State private var showNewPlaylist = false
     @State private var newName = ""
     @State private var showImporter = false
@@ -13,6 +14,8 @@ struct MusicLibraryView: View {
         List {
             Section {
                 row(.liked, "Liked songs", "heart.fill", .pink, library.data.likedSongs.count.formatted())
+                row(.offline, "Available offline", "internaldrive.fill", .mint,
+                    (library.data.downloads.count + playbackCache.entries.count).formatted())
                 row(.downloads, "Downloads", "arrow.down.circle.fill", .green, library.data.downloads.count.formatted())
                 row(.history, "History", "clock.fill", .orange, nil)
                 row(.stats, "Statistics", "chart.bar.fill", .blue, nil)

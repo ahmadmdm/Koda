@@ -117,6 +117,8 @@ struct VideoCard: View {
 struct VideoHomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
+    @Environment(OfflineStore.self) private var offline
+    @Environment(NetworkStatus.self) private var network
     @State private var topic = VideoTopic.all[0]
     /// Each topic's shelves, so going back to a chip shows what it had at once.
     @State private var feeds: [String: [VideoShelf]] = [:]
@@ -130,6 +132,7 @@ struct VideoHomeView: View {
     @State private var moreLoading: Set<String> = []
     @State private var moreErrors: [String: String] = [:]
     @State private var moreVisible: Set<String> = []
+    @State private var cachedAt: [String: Date] = [:]
 
     private var key: String { "\(topic.id)|\(account.active?.id.uuidString ?? "")" }
 
@@ -159,6 +162,8 @@ struct VideoHomeView: View {
                         }
                     }
                 }
+                OfflineBanner(date: cachedAt[key])
+                ContinueCard()
                 ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
                 feed(key: key)
                 moreSection(key: key)
@@ -170,9 +175,22 @@ struct VideoHomeView: View {
         .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() } }
         .refreshable { await load(force: true) }
         .task(id: key) {
+            // Show the last feed for this topic immediately, even offline.
+            if feeds[key] == nil, let saved = offline.videoHome(key: cacheKey(key)), !saved.isEmpty {
+                feeds[key] = saved
+                cachedAt[key] = offline.videoHomeDate(key: cacheKey(key))
+            }
+            guard network.isOnline else { return }
             // Back on Home after a channel or playlist: keep the feed while it is fresh.
             await load(force: false)
         }
+        .onChange(of: network.isOnline) { _, online in
+            if online { Task { await load(force: true) } }
+        }
+    }
+
+    private func cacheKey(_ key: String) -> String {
+        "\(key)|\(InnerTube.shared.language)|\(InnerTube.shared.region)"
     }
 
     /// The videos past the topic's first shelves. YouTube's browse pages are finite, so the feed
@@ -187,7 +205,7 @@ struct VideoHomeView: View {
                 VideoGrid(videos: videos)
             }
         }
-        if feeds[key] == nil {
+        if feeds[key] == nil || !network.isOnline {
             EmptyView()
         } else if let error = moreErrors[key] {
             ErrorView(message: error) { Task { await loadMore(key: key) } }
@@ -244,7 +262,10 @@ struct VideoHomeView: View {
     @ViewBuilder private func feed(key: String) -> some View {
         let shelves = (feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos); return s }.filter { !$0.isEmpty }
         if shelves.isEmpty {
-            if loadingKey == key || (feeds[key] == nil && errors[key] == nil) {
+            if !network.isOnline {
+                ContentUnavailableView("Nothing saved for this topic", systemImage: "wifi.slash",
+                                       description: Text("Open this topic while online and it will be here next time."))
+            } else if loadingKey == key || (feeds[key] == nil && errors[key] == nil) {
                 LoadingView()
             } else if let error = errors[key] {
                 ErrorView(message: error) { Task { await load(force: true) } }
@@ -260,6 +281,7 @@ struct VideoHomeView: View {
     }
 
     private func load(force: Bool) async {
+        guard network.isOnline else { return }
         let key = key, topic = topic
         if !force, feeds[key] != nil, stamps[key]?.isFresh(for: key) == true { return }
         if force {
@@ -278,6 +300,8 @@ struct VideoHomeView: View {
                 shelves = try await VideoAPI.feed(topic: topic, seeds: library.data.videoHistory.prefix(3).map(\.video.id))
             }
             feeds[key] = shelves
+            offline.saveVideoHome(shelves, key: cacheKey(key))
+            cachedAt[key] = nil
             stamps[key] = LoadStamp(key: key)
             errors[key] = nil
         } catch {
@@ -347,6 +371,8 @@ struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle {
 
 struct VideoSearchView: View {
     @Environment(LibraryStore.self) private var library
+    @Environment(OfflineStore.self) private var offline
+    @Environment(NetworkStatus.self) private var network
     @State private var query = ""
     @State private var submitted = ""
     @State private var filter: VideoSearchFilter = .all
@@ -476,19 +502,35 @@ struct VideoSearchView: View {
         guard !submitted.isEmpty else { return }
         // The old query's next page must not load (or land) while the new one is on its way.
         loading = true; error = nil; continuation = nil
+        let key = "video|\(submitted)|\(filter.rawValue)|\(sort.rawValue)|\(InnerTube.shared.language)"
+        guard network.isOnline else {
+            if let saved = offline.search([VideoSearchResult].self, key: key) {
+                results = saved; error = nil
+            } else {
+                self.error = String(localized: "No connection. Search results you have opened before appear here.")
+                results = []
+            }
+            loading = false
+            return
+        }
         do {
             let (found, next) = try await VideoAPI.search(submitted, filter: filter, sort: sort)
             guard !Task.isCancelled else { return }
             results = found; continuation = next
+            offline.saveSearch(found, key: key)
         } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
-            self.error = error.localizedDescription; results = []
+            if let saved = offline.search([VideoSearchResult].self, key: key) {
+                results = saved; self.error = nil
+            } else {
+                self.error = error.localizedDescription; results = []
+            }
         }
         loading = false
     }
 
     private func loadMore() async {
-        guard let token = continuation else { return }
+        guard network.isOnline, let token = continuation else { return }
         do {
             let (more, next) = try await VideoAPI.search(submitted, filter: filter, continuation: token)
             // A new search started meanwhile: this page belongs to the old one.
@@ -1007,6 +1049,7 @@ struct VideoListView: View {
 struct VideoLibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
+    @Environment(VideoPlaybackCache.self) private var videoCache
     var body: some View {
         List {
             if account.isSignedIn {
@@ -1017,6 +1060,8 @@ struct VideoLibraryView: View {
                 } header: { Label(account.active?.name ?? "YouTube", systemImage: "person.crop.circle") }
             }
             Section {
+                link(.offline, "Available offline", "internaldrive.fill", .mint,
+                     VideoDownloadManager.shared.items.count + videoCache.entries.count)
                 link(.videoHistory, "History", "clock.fill", .orange, library.data.videoHistory.count)
                 link(.watchLater, "Watch Later", "clock.badge.checkmark.fill", .blue, library.data.watchLater.count)
                 link(.likedVideos, "Liked videos", "hand.thumbsup.fill", .pink, library.data.likedVideos.count)

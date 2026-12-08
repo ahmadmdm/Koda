@@ -12,6 +12,8 @@ struct KodaApp: App {
     @State private var artworkTint = ArtworkTint.shared
     @State private var playbackCache = PlaybackCache.shared
     @State private var videoPlaybackCache = VideoPlaybackCache.shared
+    @State private var offline = OfflineStore.shared
+    @State private var network = NetworkStatus.shared
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
     @AppStorage("onboarded") private var onboarded = false
@@ -40,6 +42,8 @@ struct KodaApp: App {
                 .environment(artworkTint)
                 .environment(playbackCache)
                 .environment(videoPlaybackCache)
+                .environment(offline)
+                .environment(network)
                 .environment(AccountModel.shared)
                 .environment(CastManager.shared)
                 .tint(tint)

@@ -59,18 +59,18 @@ nonisolated struct MusicCard: Codable, Hashable, Identifiable, Sendable {
     var artwork: URL? { thumbnail.flatMap { URL(string: $0.upscaledThumbnail()) } }
 }
 
-nonisolated struct MusicShelf: Hashable, Identifiable, Sendable {
+nonisolated struct MusicShelf: Codable, Hashable, Identifiable, Sendable {
     var id: String { title + (items.first?.id ?? "") }
     var title: String
     var items: [MusicCard]
 }
 
-nonisolated struct MusicHome: Sendable {
+nonisolated struct MusicHome: Codable, Sendable {
     var shelves: [MusicShelf]
     var continuation: String?
 }
 
-nonisolated struct CollectionPage: Sendable {
+nonisolated struct CollectionPage: Codable, Sendable {
     var id: String
     var title: String
     var subtitle: String
@@ -83,7 +83,7 @@ nonisolated struct CollectionPage: Sendable {
     var continuation: String? = nil
 }
 
-nonisolated struct ArtistPage: Sendable {
+nonisolated struct ArtistPage: Codable, Sendable {
     var id: String
     var name: String
     var subscribers: String?
@@ -157,7 +157,7 @@ nonisolated struct ChannelSummary: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct VideoPlaylistSummary: Hashable, Identifiable, Sendable {
+nonisolated struct VideoPlaylistSummary: Codable, Hashable, Identifiable, Sendable {
     var id: String
     var title: String
     var channel: String
@@ -165,7 +165,7 @@ nonisolated struct VideoPlaylistSummary: Hashable, Identifiable, Sendable {
     var count: String?
 }
 
-nonisolated enum VideoSearchResult: Hashable, Identifiable, Sendable {
+nonisolated enum VideoSearchResult: Codable, Hashable, Identifiable, Sendable {
     case video(Video), channel(ChannelSummary), playlist(VideoPlaylistSummary)
     var id: String {
         switch self {
@@ -176,7 +176,7 @@ nonisolated enum VideoSearchResult: Hashable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct WatchDetails: Sendable {
+nonisolated struct WatchDetails: Codable, Sendable {
     var id: String
     var title: String
     var views: String
@@ -260,7 +260,7 @@ nonisolated struct ChannelAbout: Sendable {
 }
 
 /// A titled row of videos or playlists on an explore page (a topic channel or the Hype leaderboard).
-nonisolated struct VideoShelf: Identifiable, Hashable, Sendable {
+nonisolated struct VideoShelf: Codable, Identifiable, Hashable, Sendable {
     var id: String
     var title: String?
     var videos: [Video] = []

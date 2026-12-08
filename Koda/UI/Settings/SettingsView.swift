@@ -18,6 +18,8 @@ struct SettingsView: View {
     @AppStorage("downloadQuality") private var downloadQuality = "high"
     @AppStorage("normalize") private var normalize = false
     @AppStorage("preload") private var preload = true
+    @AppStorage("resumeOnBluetooth") private var resumeOnBluetooth = true
+    @AppStorage("crossfadeSeconds") private var crossfadeSeconds = 4.0
     @AppStorage("haptics") private var haptics = "balanced"
     @AppStorage("videoAutoplay") private var videoAutoplay = true
     @AppStorage("sponsorBlock") private var sponsorBlock = true
@@ -100,6 +102,13 @@ struct SettingsView: View {
                     Picker("Download quality", selection: $downloadQuality) { Text("High").tag("high"); Text("Saver").tag("saver") }
                     Toggle("Normalise volume", isOn: $normalize)
                     Toggle("Preload upcoming songs", isOn: $preload)
+                    Toggle("Resume when Bluetooth connects", isOn: $resumeOnBluetooth)
+                    Picker("Crossfade / AutoMix", selection: $crossfadeSeconds) {
+                        Text("Off").tag(0.0)
+                        Text("3 seconds").tag(3.0)
+                        Text("6 seconds").tag(6.0)
+                        Text("9 seconds").tag(9.0)
+                    }
                 } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song.") }
             }
             if matches(.video) {
@@ -201,7 +210,7 @@ private enum SettingsGroup: CaseIterable {
         case .lastFm: "last.fm lastfm scrobble scrobbling"
         case .language: "language arabic english اللغة العربية"
         case .appearance: "appearance theme dark light color palette accent"
-        case .player: "player style ambient background live activity dynamic island lock screen"
+        case .player: "player style ambient background live activity dynamic island lock screen bluetooth car resume"
         case .playback: "playback quality normalise normalize volume preload stream download"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
         case .content: "content region language country"
@@ -218,7 +227,7 @@ private enum SettingsGroup: CaseIterable {
         case .lastFm: ["Last.fm", "Scrobble songs"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
         case .appearance: ["Appearance", "Theme", "Colour palette", "Home layout", "Haptics"]
-        case .player: ["Player", "Player style", "Ambient artwork background", "Live Activity"]
+        case .player: ["Player", "Player style", "Ambient artwork background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
         case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]
         case .content: ["Content", "Region", "Content language", "Hidden & blocked"]

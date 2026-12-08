@@ -5,6 +5,8 @@ struct MusicSearchView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
+    @Environment(OfflineStore.self) private var offline
+    @Environment(NetworkStatus.self) private var network
     @State private var query = ""
     @State private var submitted = ""
     @FocusState private var searchFocused: Bool
@@ -165,18 +167,33 @@ struct MusicSearchView: View {
         // The previous query's next page must not be appended to this one's results.
         continuation = nil
         defer { if !Task.isCancelled { loading = false } }
+        let key = "music|\(q)|\(f.rawValue)"
+        guard network.isOnline else {
+            if let saved = offline.search([MusicCard].self, key: key) {
+                results = saved; continuation = nil; error = nil
+            } else {
+                self.error = String(localized: "No connection. Search results you have opened before appear here.")
+                results = []
+            }
+            return
+        }
         do {
             let (items, next) = try await MusicAPI.search(q, filter: f)
             guard !Task.isCancelled, q == submitted, f == filter else { return }
             results = items; continuation = next
+            offline.saveSearch(items, key: key)
         } catch {
             guard !Task.isCancelled, q == submitted, f == filter else { return }
-            self.error = error.localizedDescription; results = []
+            if let saved = offline.search([MusicCard].self, key: key) {
+                results = saved; self.error = nil
+            } else {
+                self.error = error.localizedDescription; results = []
+            }
         }
     }
 
     private func loadMore() async {
-        guard let token = continuation else { return }
+        guard network.isOnline, let token = continuation else { return }
         let q = submitted, f = filter
         let page = try? await MusicAPI.search(q, filter: f, continuation: token)
         // A new search started meanwhile: this page belongs to the old results.

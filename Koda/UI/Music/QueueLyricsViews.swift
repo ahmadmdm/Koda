@@ -1,4 +1,5 @@
 import SwiftUI
+@preconcurrency import Translation
 
 struct QueueView: View {
     /// True when the queue is its own sheet, so the playlist sheet has to be presented from here.
@@ -58,8 +59,13 @@ struct LyricsPanel: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("lyricsOffset") private var offset: Double = 0
     @AppStorage("lyricsSize") private var size: Double = 28
+    @AppStorage("lyricsKaraoke") private var karaoke = true
+    @AppStorage("lyricsTranslate") private var translate = false
     @State private var lyrics: Lyrics?
     @State private var loading = true
+    @State private var translations: [Int: String] = [:]
+    @State private var translationConfig: TranslationSession.Configuration?
+    @State private var translationError: String?
     /// The line being sung, set by `LyricsClock`, so the lyrics redraw when it changes rather than on
     /// every one of the player's four time updates a second.
     @State private var active = -1
@@ -87,6 +93,8 @@ struct LyricsPanel: View {
         }
         .frame(maxHeight: .infinity)
         .task(id: player.current?.id) {
+            translations = [:]
+            translationError = nil
             guard let song = player.current else { lyrics = nil; loading = false; return }
             loading = true
             let found = await LyricsService.lyrics(for: song, duration: player.duration > 0 ? player.duration : nil)
@@ -94,7 +102,46 @@ struct LyricsPanel: View {
             guard !Task.isCancelled else { return }
             lyrics = found
             loading = false
+            requestTranslationIfNeeded()
         }
+        .translationTask(translationConfig) { session in
+            guard translate, let synced = lyrics?.synced, !synced.isEmpty else { return }
+            translationError = nil
+            do {
+                translations = try await Self.translate(session, lines: synced)
+            } catch {
+                // A missing language pack or a failed request: keep the original lyrics readable.
+                translationError = error.localizedDescription
+            }
+        }
+        .onChange(of: translate) { _, on in
+            translations = [:]
+            translationError = nil
+            translationConfig = on ? TranslationSession.Configuration(source: nil, target: targetLanguage) : nil
+        }
+    }
+
+    nonisolated private static func translate(_ session: sending TranslationSession,
+                                             lines: [LyricLine]) async throws -> [Int: String] {
+        let requests = lines.map {
+            TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.id))
+        }
+        let responses = try await session.translations(from: requests)
+        var found: [Int: String] = [:]
+        for response in responses {
+            if let id = response.clientIdentifier.flatMap(Int.init) { found[id] = response.targetText }
+        }
+        return found
+    }
+
+    private var targetLanguage: Locale.Language {
+        Locale.Language(identifier: Bundle.main.preferredLocalizations.first == "ar" ? "ar" : "en")
+    }
+
+    private func requestTranslationIfNeeded() {
+        guard translate, lyrics?.isSynced == true else { translations = [:]; return }
+        translationConfig = nil
+        translationConfig = TranslationSession.Configuration(source: nil, target: targetLanguage)
     }
 
     private func alignment(for text: String) -> TextAlignment {
@@ -107,19 +154,34 @@ struct LyricsPanel: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     Color.clear.frame(height: 120)
-                    ForEach(lines) { line in
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(KodaFont.text(size, .bold, .body))
-                            .lineSpacing(size * 0.2)
-                            .multilineTextAlignment(alignment(for: line.text))
-                            .frame(maxWidth: .infinity, alignment: alignment(for: line.text) == .leading ? .leading : .trailing)
-                            .foregroundStyle(line.id == active ? .primary : .secondary)
-                            .opacity(line.id == active ? 1 : (line.id < active ? 0.45 : 0.6))
-                            .scaleEffect(line.id == active ? 1.0 : 0.96, anchor: .center)
-                            .blur(radius: abs(line.id - active) > 2 ? 0.6 : 0)
-                            .animation(.spring(duration: 0.4), value: active)
-                            .id(line.id)
-                            .onTapGesture { player.seek(to: line.time - offset) }
+                    ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                        VStack(alignment: alignment(for: line.text) == .leading ? .leading : .trailing, spacing: 4) {
+                            if line.id == active, karaoke {
+                                KaraokeLine(text: line.text, start: line.time,
+                                            end: index + 1 < lines.count ? lines[index + 1].time : line.time + 8,
+                                            offset: offset, size: size, alignment: alignment(for: line.text))
+                            } else {
+                                Text(line.text.isEmpty ? "♪" : line.text)
+                                    .font(KodaFont.text(size, .bold, .body))
+                                    .lineSpacing(size * 0.2)
+                                    .multilineTextAlignment(alignment(for: line.text))
+                                    .foregroundStyle(line.id == active ? .primary : .secondary)
+                            }
+                            if translate, let translated = translations[line.id], !translated.isEmpty {
+                                Text(translated)
+                                    .font(KodaFont.text(max(12, size * 0.55), .regular, .body))
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(alignment(for: translated))
+                                    .transition(.opacity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: alignment(for: line.text) == .leading ? .leading : .trailing)
+                        .opacity(line.id == active ? 1 : (line.id < active ? 0.45 : 0.6))
+                        .scaleEffect(line.id == active ? 1.0 : 0.96, anchor: .center)
+                        .blur(radius: abs(line.id - active) > 2 ? 0.6 : 0)
+                        .animation(.spring(duration: 0.4), value: active)
+                        .id(line.id)
+                        .onTapGesture { player.seek(to: line.time - offset) }
                     }
                     Text("Lyrics from \(source)").font(KodaFont.caption).foregroundStyle(.secondary)
                     Color.clear.frame(height: 200)
@@ -142,6 +204,15 @@ struct LyricsPanel: View {
                         Button("Larger", systemImage: "textformat.size.larger") { size = min(size + 2, 44) }
                         Button("Smaller", systemImage: "textformat.size.smaller") { size = max(size - 2, 18) }
                     }
+                    Section("Words") {
+                        Toggle("Karaoke words", isOn: $karaoke)
+                    }
+                    Section("Translation") {
+                        Toggle("Translate lyrics", isOn: $translate)
+                        if let translationError {
+                            Text(translationError).font(KodaFont.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 40, height: 40)
                 }
@@ -162,6 +233,48 @@ private extension View {
                                    .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
+    }
+}
+
+/// The active lyric line with its words coloured by how much of the line has elapsed. LRCLIB gives
+/// line timings only, so each word gets a share of the interval proportional to its length; when a
+/// provider sends enhanced (word-timed) LRC later this view can take those timings directly.
+private struct KaraokeLine: View {
+    var text: String
+    var start: Double
+    var end: Double
+    var offset: Double
+    var size: Double
+    var alignment: TextAlignment
+    @Environment(MusicPlayer.self) private var player
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.1, paused: !player.isPlaying)) { _ in
+            styled(at: player.currentTime + offset)
+                .font(KodaFont.text(size, .bold, .body))
+                .lineSpacing(size * 0.2)
+                .multilineTextAlignment(alignment)
+        }
+    }
+
+    private func styled(at current: Double) -> Text {
+        let words = text.split(separator: " ", omittingEmptySubsequences: false)
+        guard !words.isEmpty else { return Text("♪") }
+        let span = max(0.6, end - start)
+        let total = max(1, words.reduce(0) { $0 + $1.count })
+        var offset = 0
+        var result = AttributedString()
+        for (index, word) in words.enumerated() {
+            let wordStart = start + span * Double(offset) / Double(total)
+            let wordEnd = start + span * Double(offset + word.count) / Double(total)
+            let color: Color = current >= wordEnd ? .primary : (current >= wordStart ? .accentColor : .secondary)
+            var piece = AttributedString(String(word))
+            piece.foregroundColor = color
+            result += piece
+            if index < words.count - 1 { result += AttributedString(" ") }
+            offset += word.count
+        }
+        return Text(result)
     }
 }
 
