@@ -281,6 +281,9 @@ nonisolated struct StreamInfo: Sendable {
     var captions: [CaptionTrack]
     /// BCP-47 tag of the original audio when the video has dubbed tracks (`audioTrack.audioIsDefault`).
     var originalAudioLanguage: String?
+    /// A progressive (muxed audio+video) MP4 fallback, usually 360p, for networks or CDNs where
+    /// the HLS segment requests are refused.
+    var progressiveURL: URL? = nil
 }
 
 nonisolated struct CaptionTrack: Hashable, Identifiable, Sendable {

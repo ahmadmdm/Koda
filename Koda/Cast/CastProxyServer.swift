@@ -23,6 +23,11 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.koda.cast-proxy")
     private let session: URLSession
+    /// Segments get their own sessions, one per host: URLSession coalesces HTTP/2 connections
+    /// across hosts whose certificate matches, and googlevideo answers the reused connection with
+    /// HTTP 421. Separate sessions keep the segment origin's connection to itself.
+    private var segmentSessions: [String: URLSession] = [:]
+    private let segmentConfiguration: URLSessionConfiguration
     private let token: String
     // State below is only touched on `queue`.
     private var listener: NWListener?
@@ -41,9 +46,17 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         config.httpCookieStorage = nil
         config.urlCache = nil
         session = URLSession(configuration: config)
+        segmentConfiguration = config.copy() as? URLSessionConfiguration ?? .ephemeral
+        segmentSessions = [:]
         var bytes = [UInt8](repeating: 0, count: 12)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         token = bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    deinit {
+        // The playback proxy is created per video; without this its URLSessions would outlive it.
+        session.invalidateAndCancel()
+        for segmentSession in segmentSessions.values { segmentSession.invalidateAndCancel() }
     }
 
     // MARK: Lifecycle
@@ -84,6 +97,8 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             connections = [:]
             awaitingHead = []
             files = [:]
+            for segmentSession in segmentSessions.values { segmentSession.invalidateAndCancel() }
+            segmentSessions = [:]
             // A `start()` still waiting for the stopped listener would otherwise never return.
             finishWaiting(.failure(CancellationError()))
         }
@@ -93,7 +108,10 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         switch state {
         case .ready:
             port = listener?.port?.rawValue
-            if let port { castLog.info("proxy listening on \(port)"); finishWaiting(.success(port)) }
+            if let port {
+                castLog.info("proxy listening on \(port)")
+                finishWaiting(.success(port))
+            }
         case .failed(let error):
             castLog.error("proxy failed: \(String(describing: error), privacy: .public)")
             listener?.cancel()
@@ -378,6 +396,17 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         let relay = SegmentRelay(connection: connection, queue: queue, headerData: { [weak self] status, headers in
             self?.headerData(status: status, headers: headers) ?? Data()
         })
+        let host = upstream.host ?? ""
+        let session: URLSession
+        if let existing = segmentSessions[host] {
+            session = existing
+        } else {
+            let config = (segmentConfiguration.copy() as? URLSessionConfiguration) ?? .ephemeral
+            config.httpMaximumConnectionsPerHost = 6
+            let created = URLSession(configuration: config)
+            segmentSessions[host] = created
+            session = created
+        }
         let task = session.dataTask(with: request)
         task.delegate = relay
         relay.task = task

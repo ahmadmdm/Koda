@@ -266,6 +266,10 @@ nonisolated final class InnerTube: Sendable {
         func audio(_ itag: Int) -> J? { preferred(formats.filter { $0["itag"].int == itag && $0["url"].exists }) }
         let high = audio(140) ?? preferred(formats.filter { ($0["mimeType"].string ?? "").hasPrefix("audio/mp4") && $0["url"].exists })
         let low = audio(139) ?? high
+        // A progressive MP4 (usually itag 18, 360p) if HLS is blocked by the network/CDN.
+        let progressive = sd["formats"].array
+            .filter { ($0["mimeType"].string ?? "").hasPrefix("video/mp4") && $0["url"].exists }
+            .max { ($0["height"].int ?? 0) < ($1["height"].int ?? 0) }
         let details = root["videoDetails"]
         let captions = root.path("captions.playerCaptionsTracklistRenderer.captionTracks").array.compactMap { t -> CaptionTrack? in
             guard let base = t["baseUrl"].string, let url = URL(string: base + "&fmt=vtt") else { return nil }
@@ -284,7 +288,8 @@ nonisolated final class InnerTube: Sendable {
             thumbnail: details["thumbnail"].bestThumbnail,
             captions: captions,
             originalAudioLanguage: formats.first { $0.path("audioTrack.audioIsDefault").bool == true }?
-                .path("audioTrack.id").string?.components(separatedBy: ".").first
+                .path("audioTrack.id").string?.components(separatedBy: ".").first,
+            progressiveURL: progressive?["url"].string.flatMap(URL.init(string:))
         )
     }
 }
