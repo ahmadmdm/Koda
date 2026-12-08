@@ -374,7 +374,16 @@ final class VideoPlayerModel {
                     // A link opens with only the video's id: name it in the history now.
                     fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
                            duration: info.isLive ? nil : info.duration, isLive: info.isLive)
-                    let item = AVPlayerItem(asset: AVURLAsset(url: url))
+                    // The HLS URL is bound to the client that resolved it: without this User-Agent
+                    // a device's AVPlayer gets HTTP 403 and reports "the resource is unavailable".
+                    let asset = AVURLAsset(url: url, options: [
+                        "AVURLAssetHTTPHeaderFieldsKey": [
+                            "User-Agent": InnerTube.userAgent(for: url),
+                            "Referer": "https://www.youtube.com/",
+                            "Origin": "https://www.youtube.com",
+                        ],
+                    ])
+                    let item = AVPlayerItem(asset: asset)
                     item.preferredMaximumResolution = quality.size
                     item.externalMetadata = Self.metadata(title: info.title, artist: info.author)
                     player.replaceCurrentItem(with: item)
