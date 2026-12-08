@@ -38,12 +38,18 @@ enum CastBackgroundKeeper {
         guard let player else { return }
         player.stop()
         self.player = nil
+        // Now that the silent loop is gone, let other apps' audio come back. Local playback
+        // reactivates the session when it starts.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         castLog.info("background keeper stopped")
     }
 
     /// After an interruption (a call) iOS stops every player; casting goes on, so does the loop.
     static func resumeIfNeeded() {
         guard let player, !player.isPlaying else { return }
+        // The interruption deactivated the session: play() alone would stay silent, and a silent
+        // app loses background execution (and with it the receiver's proxy).
+        try? AVAudioSession.sharedInstance().setActive(true)
         player.play()
     }
 

@@ -43,8 +43,10 @@ enum WidgetSync {
             upNext: player.upNext.prefix(4).map { .init(title: $0.title, artist: $0.artist) },
             tintHex: nil, songId: song.id, artworkSongId: writtenArtworkId.isEmpty ? nil : writtenArtworkId)
         snapshot.save()
-        // Reload only when something a widget shows has changed, not on every tick.
-        let key = "\(song.id)|\(player.isPlaying)|\(snapshot.isLiked)|\(snapshot.upNext.map(\.title))|\(Int(player.duration))|\(writtenArtworkId)"
+        // Reload only when something a widget shows has changed, not on every tick. The position is
+        // part of it because a widget's progress view is anchored to the dates saved here: after a
+        // seek it would otherwise keep counting from the old position until the song changes.
+        let key = "\(song.id)|\(player.isPlaying)|\(snapshot.isLiked)|\(snapshot.upNext.map(\.title))|\(Int(player.duration))|\(writtenArtworkId)|\(Int(player.currentTime))"
         if key != lastKey {
             lastKey = key
             WidgetCenter.shared.reloadAllTimelines()

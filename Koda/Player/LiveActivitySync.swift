@@ -120,6 +120,11 @@ enum LiveActivitySync {
         let existing = Activity<NowPlayingActivityAttributes>.activities
         activity = existing.first
         lastState = existing.first?.content.state
+        // The artwork file outlives the process: the snapshot says which song's picture it holds,
+        // so the adopted activity keeps showing it instead of being updated to "no artwork".
+        let saved = NowPlayingSnapshot.load()?.artworkSongId
+        artworkSongId = saved ?? lastState?.artworkSongId
+        if lastState?.isVideo == true { videoArtworkId = lastState?.songId }
         for id in existing.dropFirst().map(\.id) {
             Task { await send(id, nil, ending: true) }
         }

@@ -172,8 +172,11 @@ enum DownloadActivitySync {
     }
 
     private static func endNow() {
+        // Capture the id before reset(), which clears it: otherwise a cancelled download's
+        // activity was never ended and stayed on the Lock Screen.
+        let id = activityId
         if members.isEmpty { reset() }
-        guard let id = activityId else { return }
+        guard let id else { return }
         activityId = nil
         lastSent = nil
         track { await end(id, nil, dismissal: .immediate) }

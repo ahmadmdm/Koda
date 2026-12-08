@@ -456,7 +456,10 @@ struct ChannelView: View {
             tab = t
             page = p
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
+            self.error = error.localizedDescription
+        }
     }
 
     private func loadTab(_ tab: ChannelTab, page: ChannelPage) async {
@@ -663,6 +666,8 @@ struct VideoPlaylistView: View {
     @State private var loadedTitle: String?
     @State private var error: String?
     @State private var loaded = false
+    @State private var nextPage: String?
+    @State private var loadingMore = false
     @Environment(VideoPlayerModel.self) private var player
     @Environment(LibraryStore.self) private var library
 
@@ -673,6 +678,12 @@ struct VideoPlaylistView: View {
                     .buttonStyle(.glassProminent).controlSize(.large).listRowBackground(Color.clear)
             }
             ForEach(videos) { VideoCard(video: $0, compact: true, queue: videos) }
+            if let token = nextPage {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                    .task(id: token) { await loadMore(token) }
+            }
             if let error { ErrorView(message: error) { Task { await load() } } }
         }
         .listStyle(.plain)
@@ -688,8 +699,35 @@ struct VideoPlaylistView: View {
     }
 
     private func load() async {
-        do { (loadedTitle, videos) = try await VideoAPI.playlist(playlistId); error = nil } catch { self.error = error.localizedDescription }
-        loaded = true
+        error = nil
+        do {
+            let (title, list, next) = try await VideoAPI.playlist(playlistId)
+            loadedTitle = title
+            videos = list
+            nextPage = next
+            error = nil
+            loaded = true
+        } catch {
+            // Leaving the tab cancels the request: not a failure, and the next visit should retry.
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
+            self.error = error.localizedDescription
+            loaded = true
+        }
+    }
+
+    private func loadMore(_ token: String) async {
+        guard !loadingMore, nextPage == token else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let (more, next) = try await VideoAPI.playlistPage(continuation: token)
+            guard !Task.isCancelled, nextPage == token else { return }
+            let known = Set(videos.map(\.id))
+            videos += more.filter { !known.contains($0.id) }
+            nextPage = next == token ? nil : next
+        } catch {
+            if !Task.isCancelled, nextPage == token { nextPage = nil }
+        }
     }
 }
 
@@ -767,6 +805,12 @@ struct SubscriptionsView: View {
             // One RSS request per followed channel: don't send them all again on every return to this tab.
             let key = "\(follows.count)|\(account.active?.id.uuidString ?? "")"
             guard loadStamp?.isFresh(for: key) != true else { return }
+            // Another account's channels: don't show its uploads while this account's load runs.
+            if let loadedKey = loadStamp?.key, loadedKey != key {
+                feed = []
+                dates = [:]
+                loaded = false
+            }
             await load()
             if !Task.isCancelled, !feed.isEmpty { loadStamp = LoadStamp(key: key) }
         }
@@ -946,6 +990,9 @@ struct AccountHistoryView: View {
     private func load() async {
         loading = true; defer { loading = false }
         do { videos = try await AccountAPI.watchHistory(); error = nil }
-        catch { self.error = error.localizedDescription }
+        catch {
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
+            self.error = error.localizedDescription
+        }
     }
 }

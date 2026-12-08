@@ -119,8 +119,22 @@ nonisolated enum VideoAPI {
                 }
             }
         }
-        let next = root.findAll("continuationCommand").last?["token"].string
-        return (results, next)
+        return (results, searchContinuation(root))
+    }
+
+    /// The search results' own next-page token. A search response also carries one continuation
+    /// command per filter chip in the header; `findAll(...).last` sometimes picked one of those,
+    /// which returned another filter's results (or nothing) instead of the next page.
+    static func searchContinuation(_ root: J) -> String? {
+        let section = root.path("contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents").array
+        let entries = section.isEmpty
+            ? root.findAll("appendContinuationItemsAction").flatMap { $0["continuationItems"].array }
+            : section
+        for item in entries {
+            if let token = item.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string { return token }
+            if let token = item["continuationItemRenderer"].findAll("continuationCommand").first?["token"].string { return token }
+        }
+        return nil
     }
 
     /// The shelves of a Home topic. A feed without titled rows (For You, a search) is one untitled shelf.
@@ -135,7 +149,10 @@ nonisolated enum VideoAPI {
             if videos.count < 8 {
                 do {
                     videos += try await browseShelves(VideoTopic.hypeBrowseId).flatMap(\.videos)
-                } catch where videos.isEmpty { throw error }
+                } catch {
+                    // A partial For You feed is better than an error page. Only fail when nothing came back.
+                    if videos.isEmpty { throw error }
+                }
             }
             var seen = Set<String>()
             return [VideoShelf(id: "for-you", title: nil, videos: videos.filter { seen.insert($0.id).inserted }.shuffled())]
@@ -302,7 +319,25 @@ nonisolated enum VideoAPI {
                            likes: c.path("toolbar.likeCountNotliked").string ?? toolbars[p["toolbarStateKey"].string ?? ""]?["likeCount"].string,
                            replyCount: c.path("toolbar.replyCount").string)
         }
-        let tokens = root.findAll("continuationCommand").compactMap { $0["token"].string }
+        // Only the page's own next token: each thread's "View replies" command and the sort menu
+        // also carry continuations, and following one of those appends replies as top-level comments.
+        var tokens: [String] = []
+        for command in root.findAll("reloadContinuationItemsCommand") {
+            let items = command["continuationItems"].array
+            guard items.contains(where: { $0["commentThreadRenderer"].exists || $0["commentViewModel"].exists }) else { continue }
+            for item in items {
+                if let token = item.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string {
+                    tokens.append(token)
+                }
+            }
+        }
+        for action in root.findAll("appendContinuationItemsAction") {
+            for item in action["continuationItems"].array {
+                if let token = item.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string {
+                    tokens.append(token)
+                }
+            }
+        }
         return (comments, tokens)
     }
 
@@ -451,18 +486,62 @@ nonisolated enum VideoAPI {
         return ChannelFeedParser.parse(data)
     }
 
-    @concurrent static func playlist(_ playlistId: String) async throws -> (String, [Video]) {
+    @concurrent static func playlist(_ playlistId: String) async throws -> (String, [Video], String?) {
         let id = playlistId.hasPrefix("VL") ? playlistId : "VL" + playlistId
         let root = try await api.web("browse", ["browseId": id])
         let title = root.path("metadata.playlistMetadataRenderer.title").string ?? root.first("pageHeaderViewModel")["title"].text ?? String(localized: "Playlist")
         var seen = Set<String>()
-        return (title, parsePlaylistVideos(root).filter { seen.insert($0.id).inserted })
+        return (title, parsePlaylistVideos(root).filter { seen.insert($0.id).inserted }, playlistContinuation(root))
+    }
+
+    /// The next page of a playlist, when it has more videos than the first page shows.
+    @concurrent static func playlistPage(continuation token: String) async throws -> ([Video], String?) {
+        let root = try await api.web("browse", ["continuation": token])
+        var seen = Set<String>()
+        return (parsePlaylistVideos(root).filter { seen.insert($0.id).inserted }, playlistContinuation(root))
+    }
+
+    static func playlistContinuation(_ root: J) -> String? {
+        func token(in items: [J]) -> String? {
+            for item in items {
+                if let token = item.path("continuationItemViewModel.continuationCommand.innertubeCommand.continuationCommand.token").string { return token }
+                if let token = item.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string { return token }
+            }
+            return nil
+        }
+        // The list's own token lives in the selected tab's item section. The section list also has
+        // a continuation for its related shelves, which must not be mistaken for the next page.
+        let tabs = root.path("contents.twoColumnBrowseResultsRenderer.tabs").array
+        let selected = tabs.first { $0.path("tabRenderer.selected").bool == true } ?? tabs.first
+        let entries = selected?.path("tabRenderer.content.sectionListRenderer.contents").array ?? []
+        for entry in entries {
+            let items = entry["itemSectionRenderer"].exists
+                ? entry["itemSectionRenderer"]["contents"].array
+                : entry["contents"].array
+            if let token = token(in: items) { return token }
+        }
+        for action in root.findAll("appendContinuationItemsAction") {
+            if let token = token(in: action["continuationItems"].array) { return token }
+        }
+        // The `token(in:)` paths start at a section entry; these are the continuation objects themselves.
+        return root.findAll("continuationItemViewModel")
+            .compactMap { $0.path("continuationCommand.innertubeCommand.continuationCommand.token").string }.first
+            ?? token(in: root.findAll("continuationItemRenderer"))
     }
 
     /// A playlist page's videos: `lockupViewModel`s since late 2026 (`playlistVideoRenderer` before).
     static func parsePlaylistVideos(_ root: J) -> [Video] {
         let tabs = root.path("contents.twoColumnBrowseResultsRenderer.tabs")
-        let scope = tabs.exists ? tabs : root
+        // A continuation page has no videos under `tabs`: they arrive in the append action.
+        let actions = root["onResponseReceivedActions"]
+        let scope: J
+        if actions.exists, !(actions.findAll("lockupViewModel").isEmpty && actions.findAll("playlistVideoRenderer").isEmpty) {
+            scope = actions
+        } else if tabs.exists {
+            scope = tabs
+        } else {
+            scope = root
+        }
         return scope.findAll("playlistVideoRenderer").compactMap(parseVideoRenderer)
             + scope.findAll("lockupViewModel").filter { ($0["contentType"].string ?? "").contains("VIDEO") }.compactMap(parseLockup)
     }

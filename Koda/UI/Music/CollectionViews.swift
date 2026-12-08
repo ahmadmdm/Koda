@@ -9,6 +9,7 @@ struct CollectionView: View {
     @State private var page: CollectionPage?
     @State private var error: String?
     @State private var sort: SongSort = .original
+    @State private var loadingMore = false
 
     var body: some View {
         Group {
@@ -28,6 +29,27 @@ struct CollectionView: View {
         do { page = try await MusicAPI.collection(browseId); error = nil } catch {
             // Leaving the page cancels the load; that's not an error to show when coming back.
             if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    /// Playlists and albums can be longer than the shelf's first page: append the next one when its
+    /// footer reaches the screen, stopping when the API repeats a token.
+    private func loadMore(_ token: String) async {
+        guard !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let (songs, next) = try await MusicAPI.collectionPage(continuation: token)
+            guard !Task.isCancelled, var current = page, current.continuation == token else { return }
+            current.songs += songs
+            current.continuation = next == token ? nil : next
+            page = current
+        } catch {
+            // Stopping is better than a spinner that keeps retrying; the page already shows what loaded.
+            if !Task.isCancelled, var current = page, current.continuation == token {
+                current.continuation = nil
+                page = current
+            }
         }
     }
 
@@ -54,6 +76,13 @@ struct CollectionView: View {
             // By position: a YouTube playlist can list the same song more than once.
             ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
                 SongRow(song: song, index: i + 1, showArtwork: !page.isAlbum) { player.play(songs, startAt: i) }
+            }
+
+            if let token = page.continuation {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                    .task(id: token) { await loadMore(token) }
             }
         }
         .listStyle(.plain)

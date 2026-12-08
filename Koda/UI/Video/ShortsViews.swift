@@ -462,6 +462,7 @@ struct ShortsShelf: View {
     @Environment(AppState.self) private var app
     @Environment(LibraryStore.self) private var library
     @State private var items: [ShortItem] = []
+    @State private var loadedSource: Source?
 
     var body: some View {
         let visible = items.filter { !library.data.hiddenVideos.contains($0.id) }
@@ -483,10 +484,15 @@ struct ShortsShelf: View {
             }
         }
         .task(id: source) {
+            if loadedSource != source { items = [] }
+            let found: [ShortItem]?
             switch source {
-            case .search(let q): items = (try? await ShortsAPI.search(q)) ?? []
-            case .channel(let id): items = (try? await ShortsAPI.channel(id)) ?? []
+            case .search(let q): found = try? await ShortsAPI.search(q)
+            case .channel(let id): found = try? await ShortsAPI.channel(id)
             }
+            guard let found, !Task.isCancelled else { return }
+            items = found
+            loadedSource = source
         }
     }
 }

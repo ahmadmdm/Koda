@@ -54,6 +54,8 @@ final class CastManager: NSObject {
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     /// A session ended by the listener (Stop Casting) rather than lost.
     @ObservationIgnored private var endingOnPurpose = false
+    /// The session this manager is following: a late didEnd for an older one must not tear it down.
+    @ObservationIgnored private var activeSession: GCKSession?
 
     private var context: GCKCastContext? { GCKCastContext.isSharedInstanceInitialized() ? GCKCastContext.sharedInstance() : nil }
     private var remote: GCKRemoteMediaClient? { context?.sessionManager.currentCastSession?.remoteMediaClient }
@@ -100,6 +102,7 @@ final class CastManager: NSObject {
     }
 
     private func sessionStarted(_ session: GCKSession) {
+        activeSession = session
         isConnecting = false
         isConnected = true
         deviceName = session.device.friendlyName ?? String(localized: "Cast device")
@@ -122,6 +125,7 @@ final class CastManager: NSObject {
         let status = lastStatus
         let position = status?.position ?? 0
         let wasPlaying = status.map { $0.state == .playing || $0.state == .buffering } ?? false
+        activeSession = nil
         isConnected = false
         isConnecting = false
         media = .none
@@ -354,6 +358,7 @@ extension CastManager: @preconcurrency GCKSessionManagerListener {
 
     func sessionManager(_ sessionManager: GCKSessionManager, didResumeSession session: GCKSession) {
         // Back after the app was suspended or relaunched: the receiver may still play what was cast.
+        activeSession = session
         isConnecting = false
         isConnected = true
         deviceName = session.device.friendlyName ?? String(localized: "Cast device")
@@ -374,6 +379,8 @@ extension CastManager: @preconcurrency GCKSessionManagerListener {
 
     func sessionManager(_ sessionManager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
         session.remoteMediaClient?.remove(self)
+        // Stop Casting then reconnecting: an old session's late didEnd belongs to no current session.
+        guard session === activeSession else { return }
         sessionEnded(error: error)
     }
 

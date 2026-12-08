@@ -85,6 +85,12 @@ final class VideoDownloadManager {
     @ObservationIgnored private var cancelledPaths: [String: String] = [:]
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var loading = true
+    /// The store couldn't be read: leave the offline packages alone rather than delete what it no longer lists.
+    @ObservationIgnored private var skipOrphanCleanup = false
+    /// The store file exists but couldn't be opened: never overwrite it with an empty one.
+    @ObservationIgnored private var storeBlocked = false
+    /// Auto-retries after a refused stream, so a cancel in the meantime wins.
+    @ObservationIgnored private var retryTokens: [String: UUID] = [:]
 
     private static let storeURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -106,11 +112,28 @@ final class VideoDownloadManager {
     private struct Store: Codable { var items: [DownloadedVideo] = []; var pending: [String: PendingVideoDownload] = [:] }
 
     init() {
-        if let raw = try? Data(contentsOf: Self.storeURL), let store = try? JSONDecoder().decode(Store.self, from: raw) {
-            items = store.items
-            pending = store.pending
+        var raw = try? Data(contentsOf: Self.storeURL)
+        if raw == nil, FileManager.default.fileExists(atPath: Self.storeURL.path) {
+            // The file is there but couldn't be read (still locked, say): don't replace it.
+            skipOrphanCleanup = true
+            storeBlocked = true
+            raw = nil
+        }
+        if let raw {
+            if let store = try? JSONDecoder().decode(Store.self, from: raw) {
+                items = store.items
+                pending = store.pending
+            } else {
+                // Keep the unreadable file aside (a schema from another build, a bad restore) and,
+                // above all, don't let the orphan sweep delete packages it still refers to.
+                skipOrphanCleanup = true
+                let aside = Self.storeURL.deletingPathExtension()
+                    .appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
+                try? FileManager.default.moveItem(at: Self.storeURL, to: aside)
+            }
         }
         loading = false
+        Self.removeStalePartials()
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
@@ -216,10 +239,19 @@ final class VideoDownloadManager {
 
     nonisolated static func parseVariantSizes(_ text: String) -> [Int: Int64] {
         func attribute(_ name: String, in line: Substring) -> String? {
-            guard let range = line.range(of: name + "=") else { return nil }
-            let rest = line[range.upperBound...]
-            if rest.hasPrefix("\"") { return rest.dropFirst().split(separator: "\"", maxSplits: 1).first.map(String.init) }
-            return rest.split(separator: ",", maxSplits: 1).first.map(String.init)
+            // Attribute names are separated by `:` (the first) or `,`: matching `BANDWIDTH=` inside
+            // `AVERAGE-BANDWIDTH=` would key every variant by the wrong number.
+            var cursor = line.startIndex
+            while let range = line[cursor...].range(of: name + "=") {
+                let before = range.lowerBound == line.startIndex ? ":" : line[line.index(before: range.lowerBound)]
+                if before == ":" || before == "," {
+                    let rest = line[range.upperBound...]
+                    if rest.hasPrefix("\"") { return rest.dropFirst().split(separator: "\"", maxSplits: 1).first.map(String.init) }
+                    return rest.split(separator: ",", maxSplits: 1).first.map(String.init)
+                }
+                cursor = range.upperBound
+            }
+            return nil
         }
         func clen(_ uri: Substring) -> Int64? {
             guard let range = uri.range(of: "clen%3D") ?? uri.range(of: "clen=") else { return nil }
@@ -326,6 +358,7 @@ final class VideoDownloadManager {
         }
         if let file = fileTasks.removeValue(forKey: id) { file.task.cancel() }
         if let path = pending[id]?.relativePath { try? FileManager.default.removeItem(at: Self.absolute(path)) }
+        retryTokens[id] = nil
         pending[id] = nil
         states[id] = nil
     }
@@ -350,7 +383,11 @@ final class VideoDownloadManager {
                         if case .downloading = self.states[id] { self.states[id] = .downloading(p) }
                     }
                 }, to: target)
-                guard fileTasks[id]?.token == token else { return }
+                guard fileTasks[id]?.token == token else {
+                    // Cancelled between the fetch finishing and this continuation: no entry will own the file.
+                    if pending[id] == nil, !isDownloaded(id) { try? FileManager.default.removeItem(at: target) }
+                    return
+                }
                 fileTasks[id] = nil
                 finish(id, location: target, bytes: bytes)
             } catch {
@@ -378,7 +415,15 @@ final class VideoDownloadManager {
             states[id] = .failed(String(localized: "The download was interrupted."))
         }
         watchProgress()
-        removeOrphanedPackages()
+        if !skipOrphanCleanup { removeOrphanedPackages() }
+    }
+
+    /// `*.part` files from a process killed mid-download (audio-only downloads use them).
+    private static func removeStalePartials() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension.lowercased() == "part" {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// Offline packages no download refers to (left by a failure or a cancel while Koda was closed).
@@ -439,8 +484,13 @@ final class VideoDownloadManager {
             if let p = pending[id], !autoRetried.contains(id), Self.isRefusal(error) {
                 autoRetried.insert(id)
                 playbackLog.info("download \(id, privacy: .public) refused, retrying with a fresh link")
+                let token = UUID()
+                retryTokens[id] = token
                 Task {
                     _ = await InnerTube.shared.visitorData(forceNew: true)
+                    // Cancelled or replaced while the visitor token was fetched: that download owns the state now.
+                    guard retryTokens[id] == token else { return }
+                    retryTokens[id] = nil
                     retry(p.video, quality: p.quality)
                 }
                 return
@@ -482,6 +532,7 @@ final class VideoDownloadManager {
         items.removeAll { $0.id == id }
         items.insert(DownloadedVideo(video: p.video, quality: p.quality, isAudioOnly: p.isAudioOnly,
                                      relativePath: Self.relative(location), bytes: bytes, date: .now), at: 0)
+        retryTokens[id] = nil
         pending[id] = nil
         states[id] = nil
     }
@@ -490,6 +541,7 @@ final class VideoDownloadManager {
         let ns = error as NSError
         playbackLog.error("download failed \(id, privacy: .public): \(ns.domain, privacy: .public) \(ns.code) \(String(describing: ns.userInfo), privacy: .public)")
         hlsTasks[id] = nil
+        retryTokens[id] = nil
         pending[id]?.relativePath = nil
         if pending[id] != nil { states[id] = .failed(error.localizedDescription) }
     }
@@ -522,7 +574,7 @@ final class VideoDownloadManager {
     }
 
     private func save() {
-        guard !loading else { return }
+        guard !loading, !storeBlocked else { return }
         let store = Store(items: items, pending: pending)
         if let data = try? JSONEncoder().encode(store) { try? data.write(to: Self.storeURL, options: .atomic) }
     }

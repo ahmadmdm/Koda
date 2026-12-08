@@ -56,6 +56,7 @@ import Testing
 
     @Test func parsesPlaylist() throws {
         let page = MusicAPI.parseCollection(try Fixture.json("music_playlist"), id: "VLRDCLAK5uy_k4StAVjLw-w4jWArgFggip1Rfkb152BoM")
+        #expect(page.continuation != nil)
         #expect(!page.isAlbum)
         #expect(!page.title.isEmpty && page.title != "Playlist")
         #expect(page.thumbnail != nil)

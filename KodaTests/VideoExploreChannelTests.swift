@@ -105,7 +105,9 @@ import Testing
     }
 
     @Test func parsesPlaylistLockups() throws {
-        let videos = VideoAPI.parsePlaylistVideos(try Fixture.json("video_playlist_ar"))
+        let root = try Fixture.json("video_playlist_ar")
+        #expect(VideoAPI.playlistContinuation(root) != nil)
+        let videos = VideoAPI.parsePlaylistVideos(root)
         #expect(videos.count >= 20)
         #expect(Set(videos.map(\.id)).count == videos.count)
         #expect(videos.allSatisfy { $0.channel == "Blender" && $0.channelId == "UCSMOQeBJ2RAnuFungnQOxLg" })

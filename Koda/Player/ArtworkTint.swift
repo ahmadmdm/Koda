@@ -18,7 +18,15 @@ final class ArtworkTint {
         // The same download and decode as the Now Playing artwork, which asks for this cover too.
         // The caller's `.task(id:)` is cancelled when the song changes: a cover that arrives late must
         // not replace the next song's colours.
-        guard let url, let image = await ArtworkLoader.shared.fullImage(url), !Task.isCancelled else { return }
+        guard let url else {
+            // The next song has no cover (an imported file, a broken URL): the old colour is not its own.
+            clear()
+            return
+        }
+        guard let image = await ArtworkLoader.shared.fullImage(url), !Task.isCancelled else {
+            if !Task.isCancelled { clear() }
+            return
+        }
         self.image = image
         let extracted = await Task.detached(priority: .utility) { [context] in
             Self.extract(image, context: context)
@@ -28,6 +36,13 @@ final class ArtworkTint {
             colors = extracted
             color = extracted.first
         }
+    }
+
+    private func clear() {
+        guard image != nil || !colors.isEmpty || color != nil else { return }
+        image = nil
+        colors = []
+        color = nil
     }
 
     nonisolated private static func extract(_ image: UIImage, context: CIContext) -> [Color] {

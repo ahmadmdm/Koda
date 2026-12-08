@@ -104,9 +104,11 @@ final class AppState {
         if url.scheme == "koda", let first = host.isEmpty ? nil : host { parts.insert(first, at: 0) }
         let isMusic = host.contains("music.youtube.com")
         if parts.first == "shorts", !isMusic, let id = parts.dropFirst().first {
+            // Dismiss what is showing first: a second full-screen cover presented in the same
+            // update as the first one's dismissal never appears.
+            let wasShowing = closeVideoCovers() || showPlayer
             showPlayer = false
-            VideoPlayerModel.shared.isPresented = false
-            shorts = ShortsLaunch(items: [ShortItem(id: id)])
+            afterCoverDismissal(wasShowing) { self.shorts = ShortsLaunch(items: [ShortItem(id: id)]) }
             return
         }
         if let v = query["v"] ?? (host.contains("youtu.be") ? parts.first : nil) ?? (parts.first == "shorts" || parts.first == "live" ? parts.dropFirst().first : nil) {

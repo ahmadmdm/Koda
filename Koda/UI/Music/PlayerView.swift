@@ -257,6 +257,7 @@ struct SeekBar: View {
             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .environment(\.layoutDirection, .leftToRight)
+        .onChange(of: player.current?.id) { _, _ in dragging = nil }
     }
 }
 

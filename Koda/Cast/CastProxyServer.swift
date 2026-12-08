@@ -279,7 +279,8 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             }
             let host = request.headers["host"] ?? ""
             if parts[1] == HLSPlaylistRewriter.Resource.playlist.rawValue {
-                servePlaylist(upstream, requestHost: host, headOnly: headOnly, on: connection)
+                // Read the fallback while on `queue`, where `port` lives; the URLSession completion is not.
+                servePlaylist(upstream, requestHost: host, fallbackPort: port ?? 0, headOnly: headOnly, on: connection)
             } else {
                 streamSegment(upstream, range: request.headers["range"], headOnly: headOnly, on: connection)
             }
@@ -337,9 +338,9 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         return request
     }
 
-    private func servePlaylist(_ upstream: URL, requestHost: String, headOnly: Bool, on connection: NWConnection) {
+    private func servePlaylist(_ upstream: URL, requestHost: String, fallbackPort: UInt16, headOnly: Bool, on connection: NWConnection) {
         // Rewritten URIs use the address and port the receiver reached this server on.
-        let (host, port) = Self.split(hostHeader: requestHost, fallbackPort: self.port ?? 0)
+        let (host, port) = Self.split(hostHeader: requestHost, fallbackPort: fallbackPort)
         session.dataTask(with: upstreamRequest(upstream)) { [weak self] data, response, error in
             guard let self else { return }
             let http = response as? HTTPURLResponse
@@ -440,7 +441,10 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             return (max(0, size - n), size - 1)
         }
         guard let a = Int64(ends[0]), a < size else { return nil }
-        let b = ends[1].isEmpty ? size - 1 : min(Int64(ends[1]) ?? (size - 1), size - 1)
+        // A malformed end (`bytes=0-abc`) is not a request for the whole rest: ignore the range.
+        guard !ends[1].isEmpty else { return (a, size - 1) }
+        guard let parsed = Int64(ends[1]) else { return nil }
+        let b = min(parsed, size - 1)
         return b >= a ? (a, b) : nil
     }
 

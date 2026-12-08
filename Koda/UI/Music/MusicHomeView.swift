@@ -24,7 +24,13 @@ struct MusicHomeView: View {
     @State private var error: String?
     @State private var loading = false
     @State private var spinning = false
+    @State private var spinTask: Task<Void, Never>?
     @State private var loadStamp: LoadStamp?
+
+    /// "Quick picks" in the app's supported languages, for filtering YouTube's own shelf.
+    private static let quickPicksTitles: Set<String> = Set(["en", "ar"].map {
+        String(localized: "Quick picks", locale: Locale(identifier: $0))
+    })
 
     var body: some View {
         ScrollView {
@@ -56,11 +62,12 @@ struct MusicHomeView: View {
                     }))
                 }
 
-                // YouTube Music's own "Quick picks" shelf repeats the one above under the same title.
-                ForEach(shelves.filter { quickPicks.isEmpty || $0.title != String(localized: "Quick picks") }) { ShelfView(shelf: $0) }
+                // YouTube Music's own "Quick picks" shelf repeats the one above. Its title follows
+                // the content language, which is not always the app language.
+                ForEach(shelves.filter { quickPicks.isEmpty || !Self.quickPicksTitles.contains($0.title) }) { ShelfView(shelf: $0) }
 
-                if let error, shelves.isEmpty { ErrorView(message: error) { Task { await load() } } }
-                else if loading && shelves.isEmpty { LoadingView() }
+                if loading && shelves.isEmpty { LoadingView() }
+                else if let error, shelves.isEmpty { ErrorView(message: error) { Task { await load() } } }
                 else if let continuation {
                     ProgressView().frame(maxWidth: .infinity).padding().task(id: continuation) { await loadMore() }
                 }
@@ -82,9 +89,18 @@ struct MusicHomeView: View {
             // fetching Home, a radio and a search again; pull to refresh still reloads.
             let key = account.active?.id.uuidString ?? ""
             guard loadStamp?.isFresh(for: key) != true else { return }
+            // Another account's Home must not stay on screen while this one loads.
+            if let loadedKey = loadStamp?.key, loadedKey != key {
+                shelves = []
+                continuation = nil
+                quickPicks = []
+                tasteShelf = nil
+                error = nil
+            }
             await load()
             if !Task.isCancelled, error == nil { loadStamp = LoadStamp(key: key) }
         }
+        .onDisappear { spinTask?.cancel() }
     }
 
     private var greeting: String {
@@ -94,25 +110,30 @@ struct MusicHomeView: View {
 
     private func load() async {
         loading = true
+        error = nil
         defer { loading = false }
         async let homeTask = MusicAPI.home()
         if let seed = library.recentSongs.first ?? library.data.likedSongs.first?.song {
-            quickPicks = (try? await MusicAPI.radio(for: seed.id))?.filter { $0.id != seed.id }.prefix(20).map { $0 } ?? []
+            let picks = (try? await MusicAPI.radio(for: seed.id))?.filter { $0.id != seed.id }.prefix(20).map { $0 } ?? []
+            if !Task.isCancelled { quickPicks = picks }
         }
         if let artist = library.data.tasteArtists.randomElement(),
-           let (cards, _) = try? await MusicAPI.search(artist, filter: .songs) {
+           let (cards, _) = try? await MusicAPI.search(artist, filter: .songs), !Task.isCancelled {
             tasteShelf = MusicShelf(title: String(localized: "Because you like \(artist)"), items: Array(cards.prefix(12)))
         }
         do {
             let home = try await homeTask
+            guard !Task.isCancelled else { return }
             shelves = home.shelves
             continuation = home.continuation
             error = nil
             if quickPicks.isEmpty, let firstSong = home.shelves.flatMap(\.items).compactMap(\.song).first {
-                quickPicks = (try? await MusicAPI.radio(for: firstSong.id))?.prefix(20).map { $0 } ?? []
+                let picks = (try? await MusicAPI.radio(for: firstSong.id))?.prefix(20).map { $0 } ?? []
+                if !Task.isCancelled { quickPicks = picks }
             }
         } catch {
-            self.error = error.localizedDescription
+            // A tab switch cancels the request: that is not an error to show on the Home screen.
+            if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription }
         }
     }
 
@@ -181,8 +202,12 @@ struct MusicHomeView: View {
         return Button {
             guard let pick = pool.randomElement() else { return }
             withAnimation(.spring(duration: 1.2, bounce: 0.2)) { spinning.toggle() }
-            Task {
+            spinTask?.cancel()
+            // The wheel is theatre: if the listener starts something else while it turns, that wins.
+            let playingAtTap = player.currentId
+            spinTask = Task {
                 try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled, player.currentId == playingAtTap else { return }
                 player.play([pick], radio: true)
             }
         } label: {

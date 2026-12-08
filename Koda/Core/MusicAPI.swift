@@ -107,7 +107,28 @@ nonisolated enum MusicAPI {
         let description = header.path("description.musicDescriptionShelfRenderer.description").text
             ?? root.first("musicDescriptionShelfRenderer")["description"].text
         return CollectionPage(id: id, title: title, subtitle: subtitle, secondSubtitle: header["secondSubtitle"].text ?? "",
-                              description: description, thumbnail: thumb, songs: songs, isAlbum: isAlbum)
+                              description: description, thumbnail: thumb, songs: songs, isAlbum: isAlbum,
+                              continuation: shelfContinuation(root))
+    }
+
+    /// The "next page" token of a collection's song shelf (a playlist can be longer than one page).
+    static func shelfContinuation(_ root: J) -> String? {
+        let shelves = ["musicPlaylistShelfRenderer", "musicShelfRenderer",
+                       "musicPlaylistShelfContinuation", "musicShelfContinuation"].flatMap { root.findAll($0) }
+        for shelf in shelves {
+            for item in shelf["contents"].array {
+                if let token = item.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string { return token }
+            }
+        }
+        return root.findAll("continuationItemRenderer")
+            .compactMap { $0.path("continuationEndpoint.continuationCommand.token").string }.first
+    }
+
+    /// Another page of a collection's songs, and its next token.
+    @concurrent static func collectionPage(continuation token: String) async throws -> ([Song], String?) {
+        let root = try await api.music("browse", ["continuation": token])
+        let songs = root.findAll("musicResponsiveListItemRenderer").compactMap { parseListItem($0)?.song }
+        return (songs, shelfContinuation(root))
     }
 
     @concurrent static func artist(_ browseId: String) async throws -> ArtistPage {

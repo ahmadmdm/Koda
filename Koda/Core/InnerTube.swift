@@ -185,6 +185,7 @@ nonisolated final class InnerTube: Sendable {
         ]
         var lastError: Error = InnerTubeError.noStream
         for (client, freshToken) in attempts {
+            try Task.checkCancellation()
             let vd = await visitorData(forceNew: freshToken)
             do {
                 let root = try await player(videoId: videoId, client: client, visitorData: vd)
@@ -198,6 +199,8 @@ nonisolated final class InnerTube: Sendable {
                 guard info.audioURL != nil || info.hlsURL != nil else { lastError = InnerTubeError.noStream; continue }
                 return info
             } catch {
+                // A closed watch page cancels the load: don't try the remaining clients for it.
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
                 lastError = error
             }
         }
@@ -255,8 +258,13 @@ nonisolated final class InnerTube: Sendable {
     static func parseStream(_ root: J) -> StreamInfo {
         let sd = root["streamingData"]
         let formats = sd["adaptiveFormats"].array + sd["formats"].array
-        func audio(_ itag: Int) -> J? { formats.first { $0["itag"].int == itag && $0["url"].exists } }
-        let high = audio(140) ?? formats.first { ($0["mimeType"].string ?? "").hasPrefix("audio/mp4") && $0["url"].exists }
+        /// Among a dubbed video's audio formats the original is the one marked default; YouTube
+        /// lists the dubs first, so taking the first matching itag would play a dub.
+        func preferred(_ matching: [J]) -> J? {
+            matching.first { $0.path("audioTrack.audioIsDefault").bool == true } ?? matching.first
+        }
+        func audio(_ itag: Int) -> J? { preferred(formats.filter { $0["itag"].int == itag && $0["url"].exists }) }
+        let high = audio(140) ?? preferred(formats.filter { ($0["mimeType"].string ?? "").hasPrefix("audio/mp4") && $0["url"].exists })
         let low = audio(139) ?? high
         let details = root["videoDetails"]
         let captions = root.path("captions.playerCaptionsTracklistRenderer.captionTracks").array.compactMap { t -> CaptionTrack? in

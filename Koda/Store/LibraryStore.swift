@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Synchronization
+import UIKit
 
 nonisolated struct LikedSong: Codable, Hashable, Sendable { var song: Song; var date: Date }
 
@@ -60,25 +61,41 @@ nonisolated struct LibraryData: Codable, Sendable {
 /// Synthesized decoding would fail the whole document instead, and the next save would then
 /// overwrite the user's library with an empty one.
 nonisolated extension LibraryData {
+    /// Consumes one value of any shape, so a bad element can be skipped without losing the rest.
+    private struct Skip: Decodable { init(from decoder: any Decoder) throws {} }
+
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func list<T: Decodable>(_ key: CodingKeys) throws -> [T] { try c.decodeIfPresent([T].self, forKey: key) ?? [] }
+        /// One undecodable element must not reject the whole list (and, with it, the library).
+        func list<T: Decodable>(_ key: CodingKeys, _ type: T.Type) throws -> [T] {
+            guard c.contains(key), try !c.decodeNil(forKey: key) else { return [] }
+            var container = try c.nestedUnkeyedContainer(forKey: key)
+            var out: [T] = []
+            while !container.isAtEnd {
+                if let element = try? container.decode(T.self) {
+                    out.append(element)
+                } else {
+                    _ = try? container.decode(Skip.self)
+                }
+            }
+            return out
+        }
         self.init()
-        likedSongs = try list(.likedSongs)
-        playlists = try list(.playlists)
-        plays = try list(.plays)
-        savedCollections = try list(.savedCollections)
-        followedArtists = try list(.followedArtists)
-        musicSearches = try list(.musicSearches)
-        videoSearches = try list(.videoSearches)
-        videoHistory = try list(.videoHistory)
-        watchLater = try list(.watchLater)
-        likedVideos = try list(.likedVideos)
-        subscriptions = try list(.subscriptions)
-        hiddenChannels = try list(.hiddenChannels)
-        hiddenVideos = try list(.hiddenVideos)
-        downloads = try list(.downloads)
-        tasteArtists = try list(.tasteArtists)
+        likedSongs = try list(.likedSongs, LikedSong.self)
+        playlists = try list(.playlists, LocalPlaylist.self)
+        plays = try list(.plays, PlayRecord.self)
+        savedCollections = try list(.savedCollections, MusicCard.self)
+        followedArtists = try list(.followedArtists, MusicCard.self)
+        musicSearches = try list(.musicSearches, String.self)
+        videoSearches = try list(.videoSearches, String.self)
+        videoHistory = try list(.videoHistory, VideoEntry.self)
+        watchLater = try list(.watchLater, VideoEntry.self)
+        likedVideos = try list(.likedVideos, VideoEntry.self)
+        subscriptions = try list(.subscriptions, ChannelSummary.self)
+        hiddenChannels = try list(.hiddenChannels, ChannelSummary.self)
+        hiddenVideos = try list(.hiddenVideos, String.self)
+        downloads = try list(.downloads, DownloadedSong.self)
+        tasteArtists = try list(.tasteArtists, String.self)
     }
 }
 
@@ -118,6 +135,7 @@ final class LibraryStore {
     @ObservationIgnored private var generation = 0
     /// The file is there but couldn't be read (still locked, say): saving would replace it.
     @ObservationIgnored private var savingBlocked = false
+    @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
 
     /// Values worked out from `plays`, kept until `data` next changes: Home, Speed dial and CarPlay
     /// ask for them on every render, and each is a pass over up to 20,000 plays.
@@ -144,6 +162,13 @@ final class LibraryStore {
             } else if FileManager.default.fileExists(atPath: url.path) {
                 savingBlocked = true
             }
+        }
+        // The debounced save may not get its 400 ms before iOS suspends the app: a like, a playlist
+        // edit or a hide made just before the phone locks would otherwise be lost.
+        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
+            lifecycleObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flush() }
+            })
         }
     }
 

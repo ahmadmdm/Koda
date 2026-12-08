@@ -36,6 +36,17 @@ import Testing
         #expect(sizes[4553846] == Int64(150_524_867 + 10_271_496))
         #expect(sizes[813450] == Int64(18_294_110))
     }
+
+    @Test func doesNotConfuseAverageBandwidthWithBandwidth() {
+        let master = """
+        #EXTM3U
+        #EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=4000000,BANDWIDTH=4553846,RESOLUTION=1280x720
+        https://m.example/itag/311/sgovp/clen%3D1000/file/index.m3u8
+        """
+        let sizes = VideoDownloadManager.parseVariantSizes(master)
+        #expect(sizes[4553846] == 1000)
+        #expect(sizes[4000000] == nil)
+    }
 }
 
 @Suite struct HLSPackageRemuxerTests {

@@ -313,6 +313,10 @@ struct WatchView: View {
             sidePanel = .related
             showChat = false
         }
+        .onChange(of: model.details?.commentsToken) { _, token in
+            // The sheet stays up across a video change; without a token it would be blank.
+            if token == nil { showComments = false }
+        }
         .toastOverlay()
     }
 

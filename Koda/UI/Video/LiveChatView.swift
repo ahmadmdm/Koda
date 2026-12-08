@@ -148,8 +148,12 @@ struct LiveChatPanel: View {
         }
         .background(Color(.systemBackground))
         .task(id: source) {
-            let avPlayer = player.player
-            await model.run(source) { avPlayer.currentTime().seconds.isFinite ? avPlayer.currentTime().seconds : 0 }
+            // While casting the local player is paused at 0; the position lives on the model.
+            await model.run(source) {
+                if player.isCasting { return player.castPosition }
+                let seconds = player.player.currentTime().seconds
+                return seconds.isFinite ? seconds : 0
+            }
         }
     }
 }

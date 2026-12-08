@@ -92,6 +92,8 @@ final class VideoPlayerModel {
     @ObservationIgnored private var rateObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var jumpObserver: NSObjectProtocol?
+    @ObservationIgnored private var failedToEndObserver: NSObjectProtocol?
+    @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
     @ObservationIgnored private var speedObservation: NSKeyValueObservation?
     /// The video played to its end and nothing followed it.
     @ObservationIgnored private var stoppedAtEnd = false
@@ -150,6 +152,16 @@ final class VideoPlayerModel {
                 self.ended()
             }
         }
+        // A stream that fails after it was ready (a 403 once the link expires, a dropped network)
+        // reports here rather than through the API call that resolved it.
+        failedToEndObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let failed = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            MainActor.assumeIsolated {
+                guard let self, let failed, let current = self.player.currentItem, failed == ObjectIdentifier(current) else { return }
+                self.itemFailed(message)
+            }
+        }
         // Leaving the screen or quitting: keep where the video was, and write it now.
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -198,7 +210,9 @@ final class VideoPlayerModel {
         lastSkip = nil
         cues = []
         currentCaption = nil
-        if !queue.isEmpty { self.queue = queue.filter { $0.id != video.id } }
+        // The automatic Up next belongs to the list this video was opened from. Opening it from a
+        // Short, a link or the history (no queue) must not inherit the previous video's list.
+        self.queue = queue.filter { $0.id != video.id }
         isPresented = true
         resumeAt = library.data.videoHistory.first { $0.video.id == video.id }?.position ?? 0
         library.recordWatch(video)
@@ -213,6 +227,7 @@ final class VideoPlayerModel {
         castTask?.cancel()
         // A load still running would otherwise put the closed video's item back in the player.
         loadTask?.cancel()
+        itemStatusObservation = nil
         isLoading = false
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -287,6 +302,7 @@ final class VideoPlayerModel {
 
     private func load(_ video: Video) {
         loadTask?.cancel()
+        itemStatusObservation = nil
         isLoading = true
         trackingId = nil
         player.replaceCurrentItem(with: nil)
@@ -303,11 +319,13 @@ final class VideoPlayerModel {
                     item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     player.replaceCurrentItem(with: item)
+                    watchItem(item, for: video)
                     await loadAudioTracks(item, originalLanguage: nil)
                     let duration = (try? await asset.load(.duration).seconds) ?? 0
                     if duration.isFinite, duration > 0 { knownDuration = duration }
                     let start = await resumePosition(item, videoId: video.id, isLive: false)
                     guard !Task.isCancelled, current?.id == video.id else { return }
+                    if item.status == .failed { throw item.error ?? InnerTubeError.noStream }
                     // Music started while this loaded: it keeps playing, and the video waits.
                     startPlayback(at: start)
                     trackingId = video.id
@@ -324,15 +342,18 @@ final class VideoPlayerModel {
                     castStream = (video.id, url, info.isLive)
                     if info.duration > 0 { knownDuration = Double(info.duration) }
                     // A link opens with only the video's id: name it in the history now.
-                    fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail, duration: info.isLive ? nil : info.duration)
+                    fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
+                           duration: info.isLive ? nil : info.duration, isLive: info.isLive)
                     let item = AVPlayerItem(asset: AVURLAsset(url: url))
                     item.preferredMaximumResolution = quality.size
                     item.externalMetadata = Self.metadata(title: info.title, artist: info.author)
                     player.replaceCurrentItem(with: item)
+                    watchItem(item, for: video)
                     applyCaptions(info.captions)
                     await loadAudioTracks(item, originalLanguage: info.originalAudioLanguage)
                     let start = await resumePosition(item, videoId: video.id, isLive: info.isLive || video.isLive)
                     guard !Task.isCancelled, current?.id == video.id else { return }
+                    if item.status == .failed { throw item.error ?? InnerTubeError.noStream }
                     startPlayback(at: start)
                     trackingId = video.id
                     isLoading = false
@@ -380,7 +401,7 @@ final class VideoPlayerModel {
     /// Fills in what the current video was opened without (a link has only its id), here and in
     /// the history.
     private func fillIn(title: String?, channel: String?, channelId: String? = nil, avatar: String? = nil,
-                        thumbnail: String? = nil, duration: Double? = nil) {
+                        thumbnail: String? = nil, duration: Double? = nil, isLive: Bool = false) {
         guard var v = current else { return }
         let old = v
         if v.title.isEmpty, let title, !title.isEmpty { v.title = title }
@@ -389,9 +410,35 @@ final class VideoPlayerModel {
         if v.channelAvatar == nil { v.channelAvatar = avatar }
         if v.thumbnail == nil { v.thumbnail = thumbnail }
         if v.durationText == nil, let duration { v.durationText = WatchProgress.durationText(duration) }
+        // A link opens with `isLive` false; the player knows better. Never the other way round.
+        if isLive, !v.isLive { v.isLive = true }
         guard v != old else { return }
         current = v
         library.updateWatchedVideo(v)
+    }
+
+    /// The item failed after the API answered (an expired link, a dropped network, a damaged file):
+    /// say so and stop pretending to load, so the watch page offers Retry instead of a black player.
+    private func itemFailed(_ message: String?) {
+        guard current != nil else { return }
+        itemStatusObservation = nil
+        isLoading = false
+        isPlaying = false
+        // Its position is not worth keeping: the saved position was already read for it.
+        trackingId = nil
+        errorMessage = message ?? String(localized: "Playback failed")
+        updateNowPlaying()
+    }
+
+    private func watchItem(_ item: AVPlayerItem, for video: Video) {
+        itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let message = item.error?.localizedDescription
+            Task { @MainActor in
+                guard let self, self.current?.id == video.id, self.player.currentItem === item else { return }
+                self.itemFailed(message)
+            }
+        }
     }
 
     private func applyCaptions(_ captions: [CaptionTrack]) {
@@ -510,9 +557,37 @@ final class VideoPlayerModel {
         playFromUserQueue(userQueue.remove(at: index))
     }
 
-    func moveQueue(from source: IndexSet, to destination: Int) { userQueue.move(fromOffsets: source, toOffset: destination) }
+    /// The row that asked may have been built before autoplay took the first video off the queue:
+    /// `move` traps on an index that is no longer there, so every offset is checked here.
+    func moveQueue(from source: IndexSet, to destination: Int) {
+        guard !source.isEmpty, source.allSatisfy({ userQueue.indices.contains($0) }),
+              destination >= 0, destination <= userQueue.count else { return }
+        userQueue.move(fromOffsets: source, toOffset: destination)
+    }
 
-    func removeFromQueue(at offsets: IndexSet) { userQueue.remove(atOffsets: offsets) }
+    func removeFromQueue(at offsets: IndexSet) {
+        guard offsets.allSatisfy({ userQueue.indices.contains($0) }) else { return }
+        userQueue.remove(atOffsets: offsets)
+    }
+
+    /// Actions from a row act on the video's id, not the index it was drawn with.
+    func playQueued(id: String) {
+        guard let index = userQueue.firstIndex(where: { $0.id == id }) else { return }
+        playQueued(at: index)
+    }
+
+    func removeFromQueue(id: String) {
+        guard let index = userQueue.firstIndex(where: { $0.id == id }) else { return }
+        userQueue.remove(at: index)
+    }
+
+    /// `delta` is -1 for Move Up and +1 for Move Down.
+    func moveQueue(id: String, by delta: Int) {
+        guard let index = userQueue.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + delta
+        guard userQueue.indices.contains(target) else { return }
+        userQueue.move(fromOffsets: IndexSet(integer: index), toOffset: delta > 0 ? target + 1 : target)
+    }
 
     func clearQueue() { userQueue = [] }
 

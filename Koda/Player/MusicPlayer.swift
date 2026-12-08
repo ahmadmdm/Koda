@@ -258,6 +258,11 @@ final class MusicPlayer {
             }
             return
         }
+        // A stream that failed twice is still installed: never let Play report a failed item as playing.
+        if player.currentItem?.status == .failed {
+            load(autoplay: true, resumeAt: currentTime)
+            return
+        }
         if player.currentItem == nil || itemSongId != song.id {
             // The player holds nothing, or still the previous song: let the running load start this
             // one, or load it at the saved position.
@@ -293,11 +298,15 @@ final class MusicPlayer {
     }
 
     func next() {
+        // Repeat one applies to the song that is playing, not to the Next button: skipping keeps it.
+        guard index + 1 < queue.count || repeatMode == .all else {
+            // The end of the queue: the radio may add songs, and only then does the song change.
+            Task { await extendWithRadio(seed: current?.id, thenAdvance: true) }
+            return
+        }
+        // A play is counted per song: commit only once the listener is really leaving this one.
         commitListening()
-        if repeatMode == .one { repeatMode = .all }
-        if index + 1 < queue.count { index += 1 }
-        else if repeatMode == .all { index = 0 }
-        else { Task { await extendWithRadio(seed: current?.id, thenAdvance: true) }; return }
+        index = index + 1 < queue.count ? index + 1 : 0
         load(autoplay: true)
         saveSession()
         haptic()
@@ -305,8 +314,9 @@ final class MusicPlayer {
 
     func previous() {
         if currentTime > 3 { seek(to: 0); return }
+        guard index > 0 else { seek(to: 0); return }
         commitListening()
-        if index > 0 { index -= 1 } else { seek(to: 0); return }
+        index -= 1
         load(autoplay: true)
         saveSession()
         haptic()
@@ -459,9 +469,14 @@ final class MusicPlayer {
             UserDefaults.standard.removeObject(forKey: "visitorDataAt")
             load(autoplay: wantsPlayback, resumeAt: currentTime, retry: true)
         } else {
+            // Nothing more will come from this item: remove it, so Play starts a fresh load.
+            statusObservation = nil
+            player.replaceCurrentItem(with: nil)
+            itemSongId = nil
             isLoading = false
             isPlaying = false
-            errorMessage = error?.localizedDescription ?? "Playback failed"
+            errorMessage = error?.localizedDescription ?? String(localized: "Playback failed")
+            updateNowPlaying()
         }
     }
 
@@ -553,7 +568,14 @@ final class MusicPlayer {
         let fresh = songs.filter { !existing.contains($0.id) }
         guard !fresh.isEmpty else { return false }
         queue += fresh
-        if thenAdvance { index += 1; load(autoplay: true) }
+        if thenAdvance {
+            // A pause or a video that started while the radio loaded wins: load the next song,
+            // but silently, without taking the audio session back.
+            let play = wantsPlayback && !NowPlayingOwner.isVideo
+            commitListening()
+            index += 1
+            load(autoplay: play)
+        }
         saveSession()
         return true
     }
@@ -743,7 +765,11 @@ final class MusicPlayer {
         }
         center.likeCommand.localizedTitle = String(localized: "Like")
         center.likeCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { if let s = self?.current { self?.library.toggleLike(s) } }
+            MainActor.assumeIsolated {
+                guard let self, let song = self.current else { return }
+                self.library.toggleLike(song)
+                self.updateNowPlaying()
+            }
             return .success
         }
     }
@@ -853,7 +879,12 @@ extension MusicPlayer {
             guard let known = knownStreamURL(for: next), let item = try? await castItem(next, url: known) else { break }
             items.append(item)
         }
-        guard !Task.isCancelled, current?.id == song.id, cast.isConnected else { return }
+        guard !Task.isCancelled, current?.id == song.id else { return }
+        guard cast.isConnected else {
+            // The session ended while the item was prepared: carry on here rather than stay loading.
+            load(autoplay: wantsPlayback, resumeAt: resumeAt)
+            return
+        }
         playbackLog.info("cast load \(song.id, privacy: .public) at \(resumeAt) with \(items.count - 1) queued")
         cast.loadMusic(items, position: resumeAt, autoplay: wantsPlayback, repeatOne: repeatMode == .one, rate: rate)
         castQueued = items.dropFirst().map(\.id)

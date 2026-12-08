@@ -26,9 +26,9 @@ struct VideoQueueSection: View {
 
     private func row(_ video: Video, index: Int, count: Int) -> some View {
         HStack(spacing: 10) {
-            Button { model.playQueued(at: index) } label: { QueuedVideoLabel(video: video) }
+            Button { model.playQueued(id: video.id) } label: { QueuedVideoLabel(video: video) }
                 .buttonStyle(.plain)
-            Button { model.removeFromQueue(at: IndexSet(integer: index)) } label: {
+            Button { model.removeFromQueue(id: video.id) } label: {
                 Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(width: 32, height: 32).contentShape(Rectangle())
             }
@@ -36,14 +36,14 @@ struct VideoQueueSection: View {
             .accessibilityLabel("Remove")
         }
         .contextMenu {
-            Button("Play Now", systemImage: "play.fill") { model.playQueued(at: index) }
+            Button("Play Now", systemImage: "play.fill") { model.playQueued(id: video.id) }
             if index > 0 {
-                Button("Move Up", systemImage: "arrow.up") { model.moveQueue(from: IndexSet(integer: index), to: index - 1) }
+                Button("Move Up", systemImage: "arrow.up") { model.moveQueue(id: video.id, by: -1) }
             }
             if index < count - 1 {
-                Button("Move Down", systemImage: "arrow.down") { model.moveQueue(from: IndexSet(integer: index), to: index + 2) }
+                Button("Move Down", systemImage: "arrow.down") { model.moveQueue(id: video.id, by: 1) }
             }
-            Button("Remove", systemImage: "minus.circle", role: .destructive) { model.removeFromQueue(at: IndexSet(integer: index)) }
+            Button("Remove", systemImage: "minus.circle", role: .destructive) { model.removeFromQueue(id: video.id) }
         }
     }
 }

@@ -206,7 +206,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         let t = CPListTemplate(title: String(localized: "For the Drive"), sections: [])
         apply([Section(items: items)], to: t)
-        interfaceController?.pushTemplate(t, animated: true, completion: nil)
+        push(t)
     }
 
     /// Builds the mix (the list shows its spinner meanwhile), then plays it.
@@ -412,7 +412,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
             let t = CPListTemplate(title: title, sections: [])
             self.apply([Section(items: items)], to: t)
-            self.interfaceController?.pushTemplate(t, animated: true, completion: nil)
+            self.push(t)
             completion()
         }
         return row
@@ -474,7 +474,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// Pushes a template showing "Loading…", then fills it; a failed load offers to try again.
     private func push(_ template: CPListTemplate, load: @escaping () async -> [Section]?) {
         template.emptyViewTitleVariants = [String(localized: "Nothing here yet")]
-        interfaceController?.pushTemplate(template, animated: true, completion: nil)
+        push(template)
         fill(template, load: load)
     }
 
@@ -648,13 +648,44 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func alert(_ title: String, message: String) {
-        guard let controller = interfaceController else { return }
-        let ok = CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak controller] _ in
-            controller?.dismissTemplate(animated: true, completion: nil)
+        let ok = CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
+            self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
         }
-        let alert = CPAlertTemplate(titleVariants: [title, message].filter { !$0.isEmpty }, actions: [ok])
-        if controller.presentedTemplate != nil { controller.dismissTemplate(animated: false, completion: nil) }
-        controller.presentTemplate(alert, animated: true, completion: nil)
+        // `titleVariants` are renderings of one title (longest first), not title and message.
+        let text = message.isEmpty ? title : "\(title) — \(message)"
+        present(CPAlertTemplate(titleVariants: [text], actions: [ok]))
+    }
+
+    /// The current modal, then a template, waiting for its dismissal. A rejected presentation with
+    /// no completion block raises an Objective-C exception in CarPlay.
+    private func present(_ template: CPTemplate) {
+        guard let controller = interfaceController else { return }
+        let show = {
+            controller.presentTemplate(template, animated: true) { _, error in
+                if let error { NSLog("CarPlay: could not present template: %@", error.localizedDescription) }
+            }
+        }
+        if controller.presentedTemplate != nil {
+            controller.dismissTemplate(animated: false) { _, _ in Task { @MainActor in show() } }
+        } else {
+            show()
+        }
+    }
+
+    /// Pushes a template, keeping the navigation stack within CarPlay's audio-app depth (the root
+    /// plus four). A fifth push would be rejected, and without a completion block it throws.
+    private func push(_ template: CPTemplate) {
+        guard let controller = interfaceController else { return }
+        let show = {
+            controller.pushTemplate(template, animated: true) { _, error in
+                if let error { NSLog("CarPlay: could not push template: %@", error.localizedDescription) }
+            }
+        }
+        if controller.templates.count >= 5 {
+            controller.popToRootTemplate(animated: false) { _, _ in Task { @MainActor in show() } }
+        } else {
+            show()
+        }
     }
 
     // MARK: Now Playing
@@ -725,7 +756,6 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func presentMoreSheet() {
-        guard let controller = interfaceController else { return }
         let repeatTitle: String = switch player.repeatMode {
         case .off: String(localized: "Repeat: Off")
         case .all: String(localized: "Repeat: All")
@@ -749,11 +779,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.dismissThen {} }
         let sheet = CPActionSheetTemplate(title: player.current?.title, message: nil, actions: [sleep, repeatAction, cancel])
-        controller.presentTemplate(sheet, animated: true, completion: nil)
+        present(sheet)
     }
 
     private func presentSleepSheet() {
-        guard let controller = interfaceController else { return }
         var actions = [15, 30, 45, 60].map { minutes in
             CPAlertAction(title: String(localized: "\(minutes) minutes"), style: .default) { [weak self] _ in
                 self?.player.setSleepTimer(minutes: minutes)
@@ -772,7 +801,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         actions.append(CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.dismissThen {} })
         let sheet = CPActionSheetTemplate(title: String(localized: "Sleep timer"), message: String(localized: "Pause the music after"), actions: actions)
-        controller.presentTemplate(sheet, animated: true, completion: nil)
+        present(sheet)
     }
 
     private func dismissThen(_ next: @escaping () -> Void) {
@@ -790,7 +819,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if controller.templates.contains(where: { $0 === np }) {
             controller.pop(to: np, animated: true, completion: nil)
         } else {
-            controller.pushTemplate(np, animated: true, completion: nil)
+            push(np)
         }
     }
 
@@ -813,7 +842,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             let t = CPListTemplate(title: String(localized: "Up Next"), sections: [])
             apply([Section(items: Array(items))], to: t)
             t.emptyViewTitleVariants = [String(localized: "Radio")]
-            interfaceController?.pushTemplate(t, animated: true, completion: nil)
+            push(t)
         }
     }
 

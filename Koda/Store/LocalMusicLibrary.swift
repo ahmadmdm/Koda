@@ -120,7 +120,10 @@ final class LocalMusicLibrary {
             let name = file.lastPathComponent
             let size = Int64(values?.fileSize ?? 0)
             let modified = values?.contentModificationDate ?? .distantPast
-            if let known = index[name], known.size == size, known.modified == modified {
+            // The artwork lives in Caches, which iOS may purge: a missing cover is a change,
+            // even when the audio file itself is untouched.
+            let artworkMissing = index[name]?.song.thumbnail != nil && Self.artworkURL(for: Self.id(forFileName: name)) == nil
+            if let known = index[name], known.size == size, known.modified == modified, !artworkMissing {
                 next[name] = known
             } else {
                 try? fm.removeItem(at: Self.artworkDirectory.appendingPathComponent(Self.artworkName(name)))

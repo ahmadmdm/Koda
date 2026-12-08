@@ -122,8 +122,10 @@ nonisolated final class AccountSession: @unchecked Sendable {
     /// A rotation is not a new login, so the account keeps its identity.
     func mergeRotated(_ id: UUID, from response: HTTPURLResponse, url: URL) {
         guard let fields = response.allHeaderFields as? [String: String],
-              fields.keys.contains(where: { $0.caseInsensitiveCompare("Set-Cookie") == .orderedSame }) else { return }
-        let fresh = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+              let key = fields.keys.first(where: { $0.caseInsensitiveCompare("Set-Cookie") == .orderedSame }),
+              let value = fields[key] else { return }
+        // HTTPCookie looks the key up case-sensitively: pass it the canonical spelling.
+        let fresh = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": value], for: url)
         guard !fresh.isEmpty else { return }
         var changed = false
         lock.withLock {

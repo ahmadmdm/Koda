@@ -23,7 +23,22 @@ final class DownloadManager {
 
     var library: LibraryStore { .shared }
 
-    func isDownloaded(_ id: String) -> Bool { library.data.downloads.contains { $0.song.id == id } }
+    init() {
+        // Partials left by a process that was killed mid-download: no task exists to remove them.
+        Self.removeStalePartials()
+    }
+
+    /// Deletes `*.part` files from the downloads folder (and its older siblings, if any).
+    private static func removeStalePartials() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension.lowercased() == "part" {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// A record whose file was removed (by the Files app, or iOS storage cleanup) is not a download:
+    /// otherwise the song can never be downloaded again.
+    func isDownloaded(_ id: String) -> Bool { localURL(for: id) != nil }
 
     func localURL(for id: String) -> URL? {
         guard let d = library.data.downloads.first(where: { $0.song.id == id }) else { return nil }
@@ -68,7 +83,11 @@ final class DownloadManager {
             }, to: target)
             // Cancelled (or replaced by a newer download of this song) while the last bytes arrived.
             guard tasks[song.id]?.token == token, !Task.isCancelled else {
-                if tasks[song.id] == nil { try? FileManager.default.removeItem(at: target) }
+                // Remove an orphan file, but never the completed file of a newer download recorded
+                // meanwhile (its task cleared itself, so `tasks` alone cannot tell the two apart).
+                if tasks[song.id] == nil, !library.data.downloads.contains(where: { $0.song.id == song.id }) {
+                    try? FileManager.default.removeItem(at: target)
+                }
                 return
             }
             var saved = song
@@ -112,22 +131,31 @@ final class DownloadManager {
             try Task.checkCancellation()
             var request = URLRequest(url: url)
             request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            // A compressed body would not match Content-Range's byte counts.
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
             request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
                 throw InnerTubeError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
             }
+            // A server that ignores Range for a later chunk would append the whole file again.
+            guard !(http.statusCode == 200 && offset > 0) else { throw InnerTubeError.http(200) }
             if total == nil, let range = http.value(forHTTPHeaderField: "Content-Range"), let size = range.split(separator: "/").last.flatMap({ Int64($0) }) {
                 total = size
+            }
+            // A short or empty body before the length the server promised is a broken download, not the end.
+            if data.isEmpty {
+                if offset == 0 || (total.map { offset < $0 } ?? false) { throw InnerTubeError.http(http.statusCode) }
+                break
             }
             try handle.write(contentsOf: data)
             offset += Int64(data.count)
             if http.statusCode == 200 { total = offset }
             progress(Double(offset) / Double(max(total ?? offset, 1)))
-            if data.isEmpty { break }
             // No Content-Range to go by: a full chunk means there may be more.
             if total == nil, Int64(data.count) < chunk { total = offset }
         } while offset < (total ?? .max)
+        if let total, offset < total { throw InnerTubeError.http(206) }
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: partial, to: target)
         return offset

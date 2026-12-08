@@ -81,6 +81,37 @@ import Testing
         #expect(page.videos.allSatisfy { !$0.channel.isEmpty && $0.channelId != nil })
     }
 
+    @Test func prefersTheOriginalAudioTrackOfADubbedVideo() throws {
+        let root = try Fixture.json("player_audio_tracks")
+        let info = InnerTube.parseStream(root)
+        #expect(info.originalAudioLanguage == "en-US")
+        let defaultFormat = root.path("streamingData.adaptiveFormats").array
+            .first { $0["itag"].int == 140 && $0.path("audioTrack.audioIsDefault").bool == true }
+        #expect(info.audioURL?.absoluteString == defaultFormat?["url"].string)
+        #expect(info.lowAudioURL?.absoluteString != info.audioURL?.absoluteString || info.audioURL == nil)
+    }
+
+    @Test func takesTheSearchPagesOwnNextToken() throws {
+        let root = try Fixture.json("video_search")
+        let entries = root.path("contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents").array
+        let expected = entries.dropFirst().first?
+            .path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string
+        let (_, next) = VideoAPI.parseSearch(root)
+        #expect(next == expected)
+        #expect(next?.hasPrefix("EuIEEhFzd2lmdCBjb25jdXJyZW5jeR") == true)
+    }
+
+    @Test func commentsNextTokenIsNotAReplyThreadToken() throws {
+        let root = try Fixture.json("video_comments")
+        let (_, tokens) = VideoAPI.parseComments(root)
+        #expect(tokens.count == 1)
+        let page = root.findAll("reloadContinuationItemsCommand").first { command in
+            command["continuationItems"].array.contains { $0["commentThreadRenderer"].exists }
+        }
+        let expected = page?["continuationItems"].array.last?.path("continuationItemRenderer.continuationEndpoint.continuationCommand.token").string
+        #expect(tokens.first == expected)
+    }
+
     @Test func parsesArabicSuggestions() throws {
         let suggestions = VideoAPI.parseSuggestions(try Fixture.data("video_suggestions_ar"))
         #expect(suggestions.count >= 5)

@@ -13,6 +13,19 @@ import Testing
         #expect(data.videoHistory.isEmpty)
     }
 
+    @Test func oneBadElementDoesNotRejectTheWholeLibrary() throws {
+        let json = #"""
+        {"likedSongs":[
+          {"song":{"id":"good","title":"T","artist":"A"},"date":0},
+          {"song":{"id":"bad"},"date":0}
+        ],
+        "playlists":[{"id":"3B2A6F6C-0D7B-4C1A-9F1E-2A5A1B2C3D4E","name":"Keep me","songs":[],"created":0,"coverHue":0.5}]}
+        """#
+        let data = try JSONDecoder().decode(LibraryData.self, from: Data(json.utf8))
+        #expect(data.likedSongs.map(\.song.id) == ["good"])
+        #expect(data.playlists.map(\.name) == ["Keep me"])
+    }
+
     @Test func videoWithoutIsLiveDecodes() throws {
         let json = #"{"id":"v","title":"T","channel":"C","views":"3 views"}"#
         let video = try JSONDecoder().decode(Video.self, from: Data(json.utf8))

@@ -14,6 +14,9 @@ nonisolated enum AccountAPI {
         guard let account = AccountSession.shared.active,
               let root = try? await api.music("account/account_menu", [:]) else { return }
         let header = root.first("activeAccountHeaderRenderer")
+        // A deleted or expired session is answered with a signed-out 200 without this header:
+        // updating the profile then would clear the "expired" warning and keep dead cookies in use.
+        guard header.exists else { return }
         AccountSession.shared.updateProfile(
             account.id,
             name: header["accountName"].text,

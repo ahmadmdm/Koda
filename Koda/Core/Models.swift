@@ -79,6 +79,8 @@ nonisolated struct CollectionPage: Sendable {
     var thumbnail: String?
     var songs: [Song]
     var isAlbum: Bool
+    /// The next page of songs, for playlists and albums longer than the first shelf holds.
+    var continuation: String? = nil
 }
 
 nonisolated struct ArtistPage: Sendable {

@@ -223,15 +223,26 @@ final class VoiceSearch {
         request.shouldReportPartialResults = true
         self.request = request
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
-        try? session.setActive(true)
+        do {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            try session.setActive(true)
+        } catch {
+            cleanupAudio()
+            return
+        }
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else { return }
+        guard format.sampleRate > 0 else {
+            cleanupAudio()
+            return
+        }
         input.removeTap(onBus: 0)
         Self.installTap(on: input, format: format, request: request)
         engine.prepare()
-        guard (try? engine.start()) != nil else { return }
+        guard (try? engine.start()) != nil else {
+            cleanupAudio()
+            return
+        }
         isRecording = true
         recording += 1
         let id = recording
@@ -263,12 +274,23 @@ final class VoiceSearch {
         func append(_ buffer: AVAudioPCMBuffer) { request.append(buffer) }
     }
 
-    func stop() {
+    func stop() { cleanupAudio() }
+
+    /// Stops the engine and gives the audio session back, including after a failed start: otherwise
+    /// the microphone indicator stays on, playback stays ducked and no later tap can undo it.
+    private func cleanupAudio() {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         task?.cancel()
+        task = nil
+        request = nil
         isRecording = false
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        // Deactivating would stop the app's own music or video that was playing underneath the search.
+        if !MusicPlayer.shared.isPlaying, !VideoPlayerModel.shared.isPlaying {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }

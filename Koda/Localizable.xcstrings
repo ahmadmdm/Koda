@@ -3462,6 +3462,16 @@
         }
       }
     },
+    "Playback failed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر التشغيل"
+          }
+        }
+      }
+    },
     "Playback Speed": {
       "localizations": {
         "ar": {
