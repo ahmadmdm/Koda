@@ -19,8 +19,10 @@ nonisolated enum HLSPlaylistRewriter {
     static func isMasterPlaylist(_ text: String) -> Bool { text.contains("#EXT-X-STREAM-INF") }
 
     /// Rewrites either kind of playlist; `base` is the playlist's own (final, after redirects) URL.
-    static func rewrite(_ text: String, base: URL, maxHeight: Int = 1080, proxy: ProxyURL) -> String {
-        isMasterPlaylist(text) ? rewriteMaster(text, base: base, maxHeight: maxHeight, proxy: proxy)
+    /// `filterForCast` false keeps every variant (the iPhone's own player through the loopback proxy
+    /// handles HEVC/VP9 and 1440p/2160p; only a Cast receiver needs the H.264 ≤ 1080p subset).
+    static func rewrite(_ text: String, base: URL, maxHeight: Int = 1080, filterForCast: Bool = true, proxy: ProxyURL) -> String {
+        isMasterPlaylist(text) ? rewriteMaster(text, base: base, maxHeight: maxHeight, filterForCast: filterForCast, proxy: proxy)
             : rewriteMedia(text, base: base, proxy: proxy)
     }
 
@@ -70,8 +72,9 @@ nonisolated enum HLSPlaylistRewriter {
         return all
     }
 
-    static func rewriteMaster(_ text: String, base: URL, maxHeight: Int = 1080, proxy: ProxyURL) -> String {
-        let kept = castVariants(variants(text), maxHeight: maxHeight)
+    static func rewriteMaster(_ text: String, base: URL, maxHeight: Int = 1080, filterForCast: Bool = true, proxy: ProxyURL) -> String {
+        let all = variants(text)
+        let kept = filterForCast ? castVariants(all, maxHeight: maxHeight) : all
         let keptURIs = Set(kept.map(\.uri))
         // Renditions (audio, subtitles) only for the groups the kept variants use.
         var groups: Set<String> = []
@@ -110,7 +113,7 @@ nonisolated enum HLSPlaylistRewriter {
             }
             if line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") {
                 let v = Variant(attributes: attributes(of: line), infoLine: line, uri: "")
-                guard v.isCastFriendly, (v.height ?? 0) <= maxHeight else { continue }
+                guard !filterForCast || (v.isCastFriendly && (v.height ?? 0) <= maxHeight) else { continue }
                 out.append(rewriteURIAttribute(line, base: base, resource: .playlist, proxy: proxy))
                 continue
             }

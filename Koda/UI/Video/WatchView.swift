@@ -86,6 +86,19 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
             self.player = player
             guard observers.isEmpty else { return }
             let center = NotificationCenter.default
+            // The F key: AVKit has no public call for its full-screen button, so this uses the
+            // controller's own (checked before use; nothing happens on a system without it).
+            observers.append(center.addObserver(forName: .kodaToggleVideoFullScreen, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let vc = self.controller, vc.viewIfLoaded?.window != nil else { return }
+                    let name = self.isFullScreen ? "exitFullScreenAnimated:completionHandler:" : "enterFullScreenAnimated:completionHandler:"
+                    let selector = NSSelectorFromString(name)
+                    guard vc.responds(to: selector) else { return }
+                    typealias Toggle = @convention(c) (AnyObject, Selector, Bool, AnyObject?) -> Void
+                    let toggle = unsafeBitCast(vc.method(for: selector), to: Toggle.self)
+                    toggle(vc, selector, true, nil)
+                }
+            })
             observers.append(center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] note in
                 let scene = (note.object as AnyObject?).map(ObjectIdentifier.init)
                 MainActor.assumeIsolated {
@@ -707,4 +720,9 @@ struct CommentsView: View {
             next = nil
         }
     }
+}
+
+extension Notification.Name {
+    /// Posted by the F keyboard shortcut; the watch page's player enters or leaves full screen.
+    static let kodaToggleVideoFullScreen = Notification.Name("koda.toggleVideoFullScreen")
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Hardware-keyboard shortcuts for the whole app, after upstream Koda's: Space plays or pauses,
 /// ⌘→ and ⌘← skip songs, ⌥→ and ⌥← seek 10 seconds, ⌘F opens Search, and on the watch page
-/// YouTube's own keys (K, J, L, M and the arrow keys). Hold ⌘ on an iPad to see the list.
+/// YouTube's own keys (K, J, L, M, F for full screen, C for subtitles, 0–9 to jump, and the arrow keys). Hold ⌘ on an iPad to see the list.
 ///
 /// They are invisible buttons on the root view: a full-screen player or watch page presented over
 /// it passes unhandled keys up to it. A text field that is typing keeps Space and letters for itself.
@@ -27,6 +27,13 @@ struct KeyboardShortcutsLayer: View {
                 Button("Back 5 Seconds") { seek(by: -5) }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("Forward 5 Seconds") { seek(by: 5) }.keyboardShortcut(.rightArrow, modifiers: [])
                 Button("Mute") { video.player.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
+                Button("Full Screen") { NotificationCenter.default.post(name: .kodaToggleVideoFullScreen, object: nil) }
+                    .keyboardShortcut("f", modifiers: [])
+                Button("Subtitles") { video.toggleCaptions() }.keyboardShortcut("c", modifiers: [])
+                ForEach(0..<10, id: \.self) { digit in
+                    Button("Jump to \(digit * 10)%") { jump(toTenths: digit) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(digit))), modifiers: [])
+                }
             }
         }
         .opacity(0)
@@ -49,6 +56,12 @@ struct KeyboardShortcutsLayer: View {
         } else if player.current != nil {
             player.skip(by: seconds)
         }
+    }
+
+    /// 0–9 on the watch page: 0 is the start, 5 the middle, 9 nine tenths in, like YouTube.
+    private func jump(toTenths digit: Int) {
+        guard video.duration > 0 else { return }
+        video.seek(to: KeyboardSeek.target(from: 0, by: video.duration * Double(digit) / 10, duration: video.duration))
     }
 
     private func openSearch() {

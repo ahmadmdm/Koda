@@ -38,7 +38,11 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
     /// Connections whose request head hasn't arrived yet.
     private var awaitingHead: Set<ObjectIdentifier> = []
 
-    init(configuration: URLSessionConfiguration = .default) {
+    /// False for the loopback proxy the iPhone's own player uses: it keeps every quality.
+    private let filtersForCast: Bool
+
+    init(configuration: URLSessionConfiguration = .default, filtersForCast: Bool = true) {
+        self.filtersForCast = filtersForCast
         let config = configuration
         config.timeoutIntervalForRequest = 20
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -368,7 +372,7 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
                 return
             }
             let base = http.url ?? upstream
-            let rewritten = HLSPlaylistRewriter.rewrite(text, base: base) { url, resource in
+            let rewritten = HLSPlaylistRewriter.rewrite(text, base: base, filterForCast: self.filtersForCast) { url, resource in
                 self.proxyURL(url, resource: resource, host: host, port: port).absoluteString
             }
             self.queue.async {
