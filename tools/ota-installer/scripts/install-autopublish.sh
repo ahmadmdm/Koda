@@ -1,21 +1,25 @@
 #!/bin/bash
-# Installs (or removes) the launchd agent that runs auto-publish.sh on this Mac.
+# Installs (or removes) the launchd agent that publishes A! automatically on this Mac.
 #
 #   tools/ota-installer/scripts/install-autopublish.sh            install / update and start
 #   tools/ota-installer/scripts/install-autopublish.sh --remove   stop and remove
 #
-# It runs at login, every 15 minutes, and when the repo's remote refs change (after a push).
+# The agent runs a copy of auto-publish.sh from ~/Library (macOS keeps background jobs out of
+# ~/Documents) at login and every 15 minutes. To publish right after a push:
+#   launchctl kickstart gui/$(id -u)/com.koda.a.autopublish
 set -euo pipefail
 LABEL=com.koda.a.autopublish
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
-SCRIPT="$REPO/tools/ota-installer/scripts/auto-publish.sh"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+HOME_DIR="$HOME/Library/Application Support/a-autopublish"
+SCRIPT="$HOME_DIR/auto-publish.sh"
 LOG="$HOME/Library/Logs/A-autopublish.log"
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-if [[ "${1:-}" == "--remove" ]]; then rm -f "$PLIST"; echo "removed"; exit 0; fi
+if [[ "${1:-}" == "--remove" ]]; then rm -f "$PLIST" "$SCRIPT"; echo "removed"; exit 0; fi
 
-mkdir -p "$HOME/Library/LaunchAgents" "$(dirname "$LOG")"
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME_DIR" "$(dirname "$LOG")"
+install -m 755 "$HERE/auto-publish.sh" "$SCRIPT"
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -26,11 +30,6 @@ cat > "$PLIST" <<EOF
 	<array><string>/bin/bash</string><string>$SCRIPT</string></array>
 	<key>RunAtLoad</key><true/>
 	<key>StartInterval</key><integer>900</integer>
-	<key>WatchPaths</key>
-	<array>
-		<string>$REPO/.git/refs/remotes/origin</string>
-		<string>$REPO/.git/packed-refs</string>
-	</array>
 	<key>ThrottleInterval</key><integer>60</integer>
 	<key>LowPriorityIO</key><true/>
 	<key>ProcessType</key><string>Background</string>
