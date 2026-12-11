@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(VideoPlayerModel.self) private var video
     @Environment(ArtworkTint.self) private var artworkTint
+    @Environment(NetworkStatus.self) private var network
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerNamespace
 
@@ -87,9 +88,15 @@ struct RootView: View {
         .task {
             player.prepareRestoredSession()
             consumeShare()
+            // Smart downloads waits for the first screen and for the network status to arrive.
+            try? await Task.sleep(for: .seconds(5))
+            SmartDownloads.shared.runIfNeeded()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { consumeShare() }
+            if phase == .active { consumeShare(); SmartDownloads.shared.runIfNeeded() }
+        }
+        .onChange(of: network.isWiFi) { _, wifi in
+            if wifi { SmartDownloads.shared.runIfNeeded() }
         }
         .modifier(AccountPresenter())
         // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep

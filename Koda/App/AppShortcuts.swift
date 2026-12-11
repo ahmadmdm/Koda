@@ -133,6 +133,18 @@ struct StartRadioIntent: AudioPlaybackIntent {
     }
 }
 
+struct PlaySmartMixIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Play My Smart Mix"
+    static let description = IntentDescription("Plays a mix made for this time of day from what you listen to in A!.")
+
+    init() {}
+
+    @MainActor func perform() async throws -> some IntentResult {
+        guard await SmartMix.shared.play() else { throw KodaIntentError.nothingToStartFrom }
+        return .result()
+    }
+}
+
 struct WhatsPlayingIntent: AppIntent {
     static let title: LocalizedStringResource = "What's Playing"
     static let description = IntentDescription("Tells you the song playing in Koda.")
@@ -193,6 +205,11 @@ struct KodaShortcuts: AppShortcutsProvider {
             "Start radio in \(.applicationName)",
             "Start a radio in \(.applicationName)",
         ], shortTitle: "Start Radio", systemImageName: "dot.radiowaves.left.and.right")
+        AppShortcut(intent: PlaySmartMixIntent(), phrases: [
+            "Play my smart mix in \(.applicationName)",
+            "Play something for now in \(.applicationName)",
+            "شغّل خلطتي الذكية في \(.applicationName)",
+        ], shortTitle: "Smart Mix", systemImageName: "sparkles")
         AppShortcut(intent: WhatsPlayingIntent(), phrases: [
             "What's playing in \(.applicationName)",
             "What song is this in \(.applicationName)",

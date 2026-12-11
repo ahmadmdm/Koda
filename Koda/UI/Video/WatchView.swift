@@ -280,6 +280,7 @@ struct TrackMenus: View {
 struct WatchView: View {
     @Environment(VideoPlayerModel.self) private var model
     @Environment(LibraryStore.self) private var library
+    @AppStorage(HideShorts.key) private var hideShorts = false
     @Environment(AppState.self) private var app
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
@@ -476,10 +477,10 @@ struct WatchView: View {
             }
             VideoCard(video: next, compact: true)
         }
-        if let related = model.details?.related, !related.isEmpty {
+        // Filtered once, not again for every card.
+        let visible = library.filtered(model.details?.related ?? []).withoutShorts(hideShorts)
+        if !visible.isEmpty {
             Text("Related").font(KodaFont.headline)
-            // Filtered once, not again for every card.
-            let visible = library.filtered(related)
             ForEach(visible.filter { $0.id != model.autoNext?.id }) { v in
                 VideoCard(video: v, compact: true, queue: visible)
             }

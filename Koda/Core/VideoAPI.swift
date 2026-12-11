@@ -587,7 +587,16 @@ nonisolated enum VideoAPI {
             durationText: v["lengthText"].text ?? overlayDuration,
             views: v["shortViewCountText"].text ?? v["viewCountText"].text ?? v["videoInfo"].text ?? cardParts.first,
             published: v["publishedTimeText"].text ?? (cardParts.count > 1 ? cardParts[1] : nil),
-            isLive: isLive)
+            isLive: isLive,
+            isShort: isShortsCommand(v["navigationEndpoint"]))
+    }
+
+    /// Whether a tap command opens a Short, as Koda for Android decides (`isShortsLockup`): it carries a
+    /// `reelWatchEndpoint`, or its URL is `/shorts/<id>`. Never by duration: a 50-second clip is a video.
+    static func isShortsCommand(_ command: J) -> Bool {
+        if command["reelWatchEndpoint"].exists { return true }
+        let url = command.path("commandMetadata.webCommandMetadata.url").string ?? ""
+        return url.hasPrefix("/shorts/") || url.contains("youtube.com/shorts/")
     }
 
     static func parseLockup(_ l: J) -> Video? {
@@ -610,7 +619,8 @@ nonisolated enum VideoAPI {
             durationText: duration.flatMap { $0.contains(":") ? $0 : nil },
             views: statRow.first,
             published: statRow.count > 1 ? statRow[1] : nil,
-            isLive: (duration ?? "").uppercased() == "LIVE")
+            isLive: (duration ?? "").uppercased() == "LIVE",
+            isShort: isShortsCommand(l.path("rendererContext.commandContext.onTap.innertubeCommand")))
     }
 
     static func parseLockupPlaylist(_ l: J) -> VideoPlaylistSummary? {
@@ -662,6 +672,8 @@ nonisolated final class ChannelFeedParser: NSObject, XMLParserDelegate {
         if name == "entry" { inEntry = true; current = [:] }
         if inEntry, name == "media:thumbnail" { current["thumb"] = attributes["url"] }
         if inEntry, name == "media:statistics" { current["views"] = attributes["views"] }
+        // A Short's entry links to /shorts/<id> instead of /watch.
+        if inEntry, name == "link", attributes["href"]?.contains("/shorts/") == true { current["short"] = "1" }
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
@@ -685,6 +697,7 @@ nonisolated final class ChannelFeedParser: NSObject, XMLParserDelegate {
                                   views: current["views"].flatMap { Int($0) }.map { "\($0.formatted(.number.notation(.compactName))) views" },
                                   published: date.map { $0.formatted(.relative(presentation: .named)) })
                     v.publishedDate = date
+                    v.isShort = current["short"] != nil
                     videos.append(v)
                 }
             default: break

@@ -114,6 +114,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song. Skip songs you just heard keeps songs played in the last day out of radio.") }
             }
+            SmartSection(query: query)
             if matches(.video) {
                 Section {
                     Toggle("Autoplay next video", isOn: $videoAutoplay)
@@ -125,6 +126,7 @@ struct SettingsView: View {
                     }
                 } header: { Text("Video") } footer: { Text("SponsorBlock skips sponsored segments using the community database at sponsor.ajay.app.") }
             }
+            if matches(.video) || ShortsSettingsSection.matches(query) { ShortsSettingsSection() }
             if matches(.content) {
                 Section("Content") {
                     Picker("Region", selection: $region) {

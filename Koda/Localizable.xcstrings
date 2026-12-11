@@ -2,6 +2,736 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Play My Smart Mix": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل خلطتي الذكية"
+          }
+        }
+      }
+    },
+    "Plays a mix made for this time of day from what you listen to in A!.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يشغّل خلطة مصنوعة لهذا الوقت من اليوم مما تسمعه في A!."
+          }
+        }
+      }
+    },
+    "Smart Mix": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخلطة الذكية"
+          }
+        }
+      }
+    },
+    "Your Morning": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صباحك"
+          }
+        }
+      }
+    },
+    "Afternoon Lift": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عصرية"
+          }
+        }
+      }
+    },
+    "Quiet Evening": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مساء هادئ"
+          }
+        }
+      }
+    },
+    "Late Night": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سهرة"
+          }
+        }
+      }
+    },
+    "From what you play on weekends at this hour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مما تسمعه في هذا الوقت أيام العطلة"
+          }
+        }
+      }
+    },
+    "From what you play at this hour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مما تسمعه عادةً في هذا الوقت"
+          }
+        }
+      }
+    },
+    "For You Now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لك الآن"
+          }
+        }
+      }
+    },
+    "Plays a mix made from what you listen to at this time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يشغّل خلطة مما تسمعه في هذا الوقت"
+          }
+        }
+      }
+    },
+    "Pick Up Where You Left Off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تابع من حيث توقفت"
+          }
+        }
+      }
+    },
+    "Smart Features": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الميزات الذكية"
+          }
+        }
+      }
+    },
+    "Smart downloads": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنزيل ذكي"
+          }
+        }
+      }
+    },
+    "Kept offline by smart downloads": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظة بالتنزيل الذكي"
+          }
+        }
+      }
+    },
+    "Downloading your top songs…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تنزيل أكثر أغانيك استماعًا…"
+          }
+        }
+      }
+    },
+    "Don't Play List": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قائمة عدم التشغيل"
+          }
+        }
+      }
+    },
+    "Reset What A! Learned": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح ما تعلّمه A!"
+          }
+        }
+      }
+    },
+    "A! learns on this iPhone from the songs you skip and the ones you play through, and leaves out what you keep skipping from radio and mixes. Smart downloads keeps your 30 most played and liked songs offline, on Wi-Fi only, while charging or when Low Power Mode is off. Videos remember the speed you chose for each channel.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتعلّم A! على هذا الآيفون من الأغاني التي تتخطاها والتي تسمعها كاملة، ويستبعد من الراديو والخلطات ما تتخطاه مرارًا. التنزيل الذكي يحفظ أكثر ٣٠ أغنية تسمعها أو أعجبتك للاستماع دون إنترنت، عبر Wi-Fi فقط، أثناء الشحن أو عندما يكون وضع الطاقة المنخفضة متوقفًا. وتتذكّر الفيديوهات السرعة التي اخترتها لكل قناة."
+          }
+        }
+      }
+    },
+    "Reset what A! learned?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح ما تعلّمه A!؟"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تعيين"
+          }
+        }
+      }
+    },
+    "Skips, full listens and channel speeds are forgotten. Your history, likes and the Don't Play list stay.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُنسى مرات التخطي والاستماع الكامل وسرعات القنوات. يبقى سجلّك وإعجاباتك وقائمة عدم التشغيل."
+          }
+        }
+      }
+    },
+    "Allow Again": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسمح مجددًا"
+          }
+        }
+      }
+    },
+    "No Blocked Songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد أغانٍ مستبعدة"
+          }
+        }
+      }
+    },
+    "Songs you mark \"Don't Play This Song Again\" appear here. Radio and mixes leave them out.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تظهر هنا الأغاني التي اخترت لها «لا تشغّل هذه الأغنية مرة أخرى». يستبعدها الراديو والخلطات."
+          }
+        }
+      }
+    },
+    "Allow This Song Again": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسمح بتشغيل هذه الأغنية مجددًا"
+          }
+        }
+      }
+    },
+    "Don't Play This Song Again": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تشغّل هذه الأغنية مرة أخرى"
+          }
+        }
+      }
+    },
+    "Radio and mixes will leave this song out": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لن يشغّل الراديو والخلطات هذه الأغنية"
+          }
+        }
+      }
+    },
+    "Categories": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تصنيفات"
+          }
+        }
+      }
+    },
+    "Opens songs, playlists and albums": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يفتح الأغاني وقوائم التشغيل والألبومات"
+          }
+        }
+      }
+    },
+    "Trending now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رائج الآن"
+          }
+        }
+      }
+    },
+    "New songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جديد الأغاني"
+          }
+        }
+      }
+    },
+    "Most played worldwide": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأكثر استماعًا عالميًا"
+          }
+        }
+      }
+    },
+    "Most played in %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأكثر استماعًا في %@"
+          }
+        }
+      }
+    },
+    "Charts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قوائم الأغاني الرائجة"
+          }
+        }
+      }
+    },
+    "No songs in this category right now.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد أغانٍ في هذا التصنيف حاليًا."
+          }
+        }
+      }
+    },
+    "Show all %lld songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض كل الأغاني (%lld)"
+          }
+        }
+      }
+    },
+    "Arabic": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عربي"
+          }
+        }
+      }
+    },
+    "Khaleeji": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خليجي"
+          }
+        }
+      }
+    },
+    "Iraqi": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عراقي"
+          }
+        }
+      }
+    },
+    "Arabic hip-hop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "راب عربي"
+          }
+        }
+      }
+    },
+    "Pop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بوب"
+          }
+        }
+      }
+    },
+    "Hip-hop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هيب هوب"
+          }
+        }
+      }
+    },
+    "R&B & soul": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آر أند بي وسول"
+          }
+        }
+      }
+    },
+    "Dance & electronic": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلكترونية ودانس"
+          }
+        }
+      }
+    },
+    "Rock": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "روك"
+          }
+        }
+      }
+    },
+    "Indie & alternative": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إندي وروك بديل"
+          }
+        }
+      }
+    },
+    "Latin": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لاتيني"
+          }
+        }
+      }
+    },
+    "K-Pop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كي-بوب"
+          }
+        }
+      }
+    },
+    "J-Pop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جي-بوب"
+          }
+        }
+      }
+    },
+    "Mandopop & cantopop": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ماندوبوب وكانتوبوب"
+          }
+        }
+      }
+    },
+    "Bollywood & Indian": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بوليوود وهندي"
+          }
+        }
+      }
+    },
+    "African": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إفريقي"
+          }
+        }
+      }
+    },
+    "Reggae & caribbean": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ريغي وكاريبي"
+          }
+        }
+      }
+    },
+    "Classical": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلاسيكي"
+          }
+        }
+      }
+    },
+    "Jazz": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاز"
+          }
+        }
+      }
+    },
+    "Blues": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلوز"
+          }
+        }
+      }
+    },
+    "Metal": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ميتال"
+          }
+        }
+      }
+    },
+    "Decades": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أغاني العقود"
+          }
+        }
+      }
+    },
+    "Egyptian": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصري"
+          }
+        }
+      }
+    },
+    "Lebanese & Levantine": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لبناني وشامي"
+          }
+        }
+      }
+    },
+    "Shilat": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شيلات"
+          }
+        }
+      }
+    },
+    "Anasheed": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أناشيد"
+          }
+        }
+      }
+    },
+    "Tarab": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طرب"
+          }
+        }
+      }
+    },
+    "Mahraganat": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مهرجانات"
+          }
+        }
+      }
+    },
+    "Shaabi": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شعبي"
+          }
+        }
+      }
+    },
+    "Maghrebi": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مغاربي"
+          }
+        }
+      }
+    },
+    "Rai": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "راي"
+          }
+        }
+      }
+    },
+    "Dabke": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دبكة"
+          }
+        }
+      }
+    },
+    "Yemeni": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمني"
+          }
+        }
+      }
+    },
+    "Sudanese": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سوداني"
+          }
+        }
+      }
+    },
+    "Hide Shorts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء الشورتس"
+          }
+        }
+      }
+    },
+    "Removes the Shorts shelves, and Shorts in feeds, search, related videos and channel pages. A shared Shorts link opens as an ordinary video.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُزيل رفوف الشورتس، والشورتس من الخلاصات والبحث والفيديوهات المقترحة وصفحات القنوات. رابط الشورتس المُرسَل إليك يُفتح كفيديو عادي."
+          }
+        }
+      }
+    },
     "Full Screen": {
       "localizations": {
         "ar": {

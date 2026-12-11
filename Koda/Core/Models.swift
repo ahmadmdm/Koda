@@ -105,6 +105,8 @@ nonisolated struct Video: Codable, Hashable, Identifiable, Sendable {
     var published: String?
     var isLive: Bool = false
     var publishedDate: Date?
+    /// A YouTube Short: its tap opens the reel player or a `/shorts/` URL (see `VideoAPI.isShortsCommand`).
+    var isShort: Bool = false
 
     var thumbnailURL: URL? {
         URL(string: thumbnail ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
@@ -132,7 +134,8 @@ nonisolated extension Video {
                   views: try c.decodeIfPresent(String.self, forKey: .views),
                   published: try c.decodeIfPresent(String.self, forKey: .published),
                   isLive: try c.decodeIfPresent(Bool.self, forKey: .isLive) ?? false,
-                  publishedDate: try c.decodeIfPresent(Date.self, forKey: .publishedDate))
+                  publishedDate: try c.decodeIfPresent(Date.self, forKey: .publishedDate),
+                  isShort: try c.decodeIfPresent(Bool.self, forKey: .isShort) ?? false)
     }
 }
 

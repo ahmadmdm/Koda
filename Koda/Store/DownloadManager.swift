@@ -60,7 +60,10 @@ final class DownloadManager {
         active[id] = nil; pending.removeAll { $0.id == id }
     }
 
-    func delete(_ id: String) {
+    /// `bySmartDownloads` is false for a removal the listener asked for: smart downloads then
+    /// leaves that song alone instead of fetching it again.
+    func delete(_ id: String, bySmartDownloads: Bool = false) {
+        if !bySmartDownloads { SmartDownloads.shared.userRemoved(id) }
         if let d = library.data.downloads.first(where: { $0.song.id == id }) {
             try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(d.fileName))
         }

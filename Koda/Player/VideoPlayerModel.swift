@@ -149,7 +149,7 @@ final class VideoPlayerModel {
             Task { @MainActor in self?.playbackStateChanged(p.timeControlStatus != .paused) }
         }
         speedObservation = player.observe(\.rate) { @Sendable [weak self] _, _ in
-            Task { @MainActor in self?.updateNowPlaying() }
+            Task { @MainActor in self?.updateNowPlaying(); self?.rememberChannelSpeed() }
         }
         // Any seek (scrubbing, chapters, SponsorBlock, the Lock Screen) moves the published position.
         jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
@@ -265,6 +265,7 @@ final class VideoPlayerModel {
         stoppedAtEnd = false
         knownDuration = video.durationText?.durationSeconds.map(Double.init) ?? 0
         current = video
+        applyChannelSpeed()
         details = nil
         chapters = []
         segments = []
@@ -382,7 +383,7 @@ final class VideoPlayerModel {
         if details == nil, let cached = OfflineStore.shared.watch(id: video.id) {
             details = cached
             chapters = Self.parseChapters(cached.description)
-            if queue.isEmpty { queue = library.filtered(cached.related) }
+            if queue.isEmpty { queue = library.filtered(cached.related).withoutShorts() }
         }
         isLoading = true
         trackingId = nil
@@ -508,7 +509,7 @@ final class VideoPlayerModel {
                 details = d
                 chapters = Self.parseChapters(d.description)
                 fillIn(title: d.title, channel: d.channel.name, channelId: d.channel.id, avatar: d.channel.avatar)
-                if queue.isEmpty { queue = library.filtered(d.related) }
+                if queue.isEmpty { queue = library.filtered(d.related).withoutShorts() }
                 OfflineStore.shared.saveWatch(d)
             }
             segments = s

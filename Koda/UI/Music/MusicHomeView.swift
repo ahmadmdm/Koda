@@ -19,6 +19,8 @@ struct MusicHomeView: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(NetworkStatus.self) private var network
     @AppStorage("homeLayout") private var layout = "mix"
+    /// Settings › Region: the category chips and the chart shelf follow it.
+    @AppStorage("contentRegion") private var region = Locale.current.region?.identifier ?? "US"
     @State private var shelves: [MusicShelf] = []
     @State private var continuation: String?
     @State private var quickPicks: [Song] = []
@@ -39,7 +41,9 @@ struct MusicHomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
+                RegionalCategoryChips(region: region)
                 OfflineBanner(date: cachedAt)
+                SmartMixCard()
                 ContinueCard()
 
                 if layout == "spotlight", let hero = (quickPicks.first ?? library.recentSongs.first) {
@@ -57,6 +61,8 @@ struct MusicHomeView: View {
                         QuickPicksGrid(songs: quickPicks)
                     }
                 }
+
+                RegionalTopShelf(region: region)
 
                 if let tasteShelf { ShelfView(shelf: tasteShelf) }
 
@@ -85,6 +91,7 @@ struct MusicHomeView: View {
         }
         .navigationTitle("Home")
         .toolbarTitleDisplayMode(.inline)
+        .regionalCategoryDestination()
         .toolbar {
             ToolbarItem(placement: .principal) { ModeSwitcher() }
             ToolbarItem(placement: .topBarTrailing) {

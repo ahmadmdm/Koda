@@ -222,6 +222,7 @@ struct SongMenuItems: View {
                 library.toggleLike(song)
             }
             Button("Add to Playlist…", systemImage: "text.badge.plus") { app.addToPlaylist = [song] }
+            DontPlayAgainButton(song: song)
             if downloads.isDownloaded(song.id) || song.isLocal {
                 Button("Save to Files…", systemImage: "folder") { MediaExporter.shared.saveToFiles(song) }
                     .disabled(MediaExporter.shared.isBusy)

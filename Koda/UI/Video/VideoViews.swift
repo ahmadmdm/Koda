@@ -133,6 +133,7 @@ struct VideoHomeView: View {
     @State private var moreErrors: [String: String] = [:]
     @State private var moreVisible: Set<String> = []
     @State private var cachedAt: [String: Date] = [:]
+    @AppStorage(HideShorts.key) private var hideShorts = false
 
     private var key: String { "\(topic.id)|\(account.active?.id.uuidString ?? "")" }
 
@@ -151,7 +152,7 @@ struct VideoHomeView: View {
                         .padding(.horizontal)
                     }
                 }
-                let continueWatching = WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) })
+                let continueWatching = WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) && !(hideShorts && $0.video.isShort) })
                 if topic.source == .forYou, !continueWatching.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Continue watching").font(KodaFont.title3Bold).padding(.horizontal)
@@ -164,7 +165,9 @@ struct VideoHomeView: View {
                 }
                 OfflineBanner(date: cachedAt[key])
                 ContinueCard()
-                ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
+                if !hideShorts {
+                    ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
+                }
                 feed(key: key)
                 moreSection(key: key)
             }
@@ -197,7 +200,7 @@ struct VideoHomeView: View {
     /// continues with a paged video search for the topic; it loads automatically when the footer
     /// scrolls into view, with a button in case the auto-load is missed.
     @ViewBuilder private func moreSection(key: String) -> some View {
-        let videos = library.filtered(more[key] ?? [])
+        let videos = library.filtered(more[key] ?? []).withoutShorts(hideShorts)
         // Wait for the topic's own feed: loading a search page before it arrives would duplicate videos.
         if !videos.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -260,7 +263,7 @@ struct VideoHomeView: View {
     }
 
     @ViewBuilder private func feed(key: String) -> some View {
-        let shelves = (feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos); return s }.filter { !$0.isEmpty }
+        let shelves = (feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos).withoutShorts(hideShorts); return s }.filter { !$0.isEmpty }
         if shelves.isEmpty {
             if !network.isOnline {
                 ContentUnavailableView("Nothing saved for this topic", systemImage: "wifi.slash",
@@ -385,6 +388,7 @@ struct VideoSearchView: View {
     @State private var error: String?
     /// The running search, cancelled when a newer one starts so its results can't land last.
     @State private var searchTask: Task<Void, Never>?
+    @AppStorage(HideShorts.key) private var hideShorts = false
 
     var body: some View {
         List {
@@ -426,8 +430,9 @@ struct VideoSearchView: View {
                 .listRowInsets(EdgeInsets(top: Spacing.xxs, leading: 0, bottom: Spacing.xxs, trailing: 0))
                 if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 if let error, results.isEmpty { ErrorView(message: error) { startSearch() }.listRowSeparator(.hidden) }
-                let videos = results.compactMap { if case .video(let v) = $0 { v } else { nil } }
-                ForEach(results) { r in
+                let shown = results.withoutShorts(hideShorts)
+                let videos = shown.compactMap { if case .video(let v) = $0 { v } else { nil } }
+                ForEach(shown) { r in
                     switch r {
                     case .video(let v): if !library.isHidden(v) { VideoCard(video: v, compact: true, queue: videos) }
                     case .channel(let c):
@@ -559,6 +564,7 @@ struct ChannelView: View {
     @State private var filter = ""
     @State private var sortNewest = true
     @State private var showAbout = false
+    @AppStorage(HideShorts.key) private var hideShorts = false
 
     var body: some View {
         Group {
@@ -657,7 +663,7 @@ struct ChannelView: View {
                 }
                 .buttonStyle(library.isSubscribed(page.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
                 .controlSize(.large).padding(.horizontal)
-                if page.hasShorts { ShortsShelf(source: .channel(page.id)) }
+                if page.hasShorts, !hideShorts { ShortsShelf(source: .channel(page.id)) }
                 if page.contentTabs.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
                         GlassEffectContainer(spacing: 8) {
@@ -702,14 +708,16 @@ struct ChannelView: View {
                 .padding(.horizontal)
             }
         } else {
-            let videos = items.videos.filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
+            let uploads = items.videos.withoutShorts(hideShorts)
+            let videos = uploads.filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
             HStack {
                 TextField("Search uploads", text: $filter).textFieldStyle(.roundedBorder)
                 Button { sortNewest.toggle() } label: { Label(sortNewest ? "Newest" : "Oldest", systemImage: "arrow.up.arrow.down") }.buttonStyle(.glass)
             }
             .padding(.horizontal)
-            if items.videos.isEmpty {
-                ContentUnavailableView("No videos", systemImage: "play.rectangle")
+            if uploads.isEmpty {
+                // While more pages are coming, the spinner below says so (a first page can be all Shorts).
+                if items.continuation == nil || tab == nil { ContentUnavailableView("No videos", systemImage: "play.rectangle") }
             } else {
                 VideoGrid(videos: sortNewest ? videos : videos.reversed(), spacing: 20)
             }
@@ -865,6 +873,7 @@ struct SubscriptionsView: View {
     /// When each feed video went up: RSS's exact date, else worked out from the account feed's
     /// "3 hours ago".
     @State private var dates: [String: Date] = [:]
+    @AppStorage(HideShorts.key) private var hideShorts = false
 
     /// The device's follows and the active account's channels.
     private var follows: [ChannelSummary] { library.subscriptions(for: account.active) }
@@ -890,7 +899,7 @@ struct SubscriptionsView: View {
                         .padding(.horizontal)
                     }
                 }
-                let visible = Self.filter(feed, channel: channelFilter, maxAgeDays: maxAgeDays, dates: dates)
+                let visible = Self.filter(feed.withoutShorts(hideShorts), channel: channelFilter, maxAgeDays: maxAgeDays, dates: dates)
                 VideoGrid(videos: visible, spacing: 20)
                 if loading && feed.isEmpty { LoadingView() }
                 if !loading && loaded && hasFollows {

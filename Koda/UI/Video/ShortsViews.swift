@@ -269,6 +269,11 @@ struct ShortsPagerView: View {
             CommentsView(token: c.token, count: c.count, endpoint: "browse")
         }
         .onAppear {
+            // Shorts hidden: whatever opened the pager gets the ordinary watch page instead.
+            if HideShorts.isOn, let item = feed.items.first(where: { $0.id == currentID }) ?? feed.items.first {
+                leave { VideoPlayerModel.shared.open(Video(id: item.id, title: item.title, channel: "", thumbnail: item.thumbnail)) }
+                return
+            }
             MusicPlayer.shared.pause()
             VideoPlayerModel.shared.player.pause()
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -477,9 +482,11 @@ struct ShortsShelf: View {
     @Environment(LibraryStore.self) private var library
     @State private var items: [ShortItem] = []
     @State private var loadedSource: Source?
+    /// Callers leave the shelf out when Shorts are hidden; this keeps any other caller from showing one.
+    @AppStorage(HideShorts.key) private var hideShorts = false
 
     var body: some View {
-        let visible = items.filter { !library.data.hiddenVideos.contains($0.id) }
+        let visible = hideShorts ? [] : items.filter { !library.data.hiddenVideos.contains($0.id) }
         // A VStack, not a Group: an empty Group is no view at all, so its .task would never run.
         VStack(alignment: .leading, spacing: 0) {
             if !visible.isEmpty {
@@ -498,6 +505,7 @@ struct ShortsShelf: View {
             }
         }
         .task(id: source) {
+            guard !hideShorts else { return }
             if loadedSource != source { items = [] }
             let found: [ShortItem]?
             switch source {

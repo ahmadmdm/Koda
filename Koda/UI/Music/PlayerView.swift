@@ -349,6 +349,7 @@ struct PlayerMenu: View {
         Menu {
             if let song = player.current {
                 Button("Add to Playlist…", systemImage: "text.badge.plus") { app.addToPlaylist = [song] }
+                DontPlayAgainButton(song: song)
                 // An imported file has nothing to download, no radio and no YouTube link (as in `SongMenuItems`).
                 if !song.isLocal, !downloads.isDownloaded(song.id) {
                     Button("Download", systemImage: "arrow.down.circle") { downloads.download([song]) }

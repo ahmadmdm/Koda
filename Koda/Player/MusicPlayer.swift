@@ -74,6 +74,8 @@ final class MusicPlayer {
     @ObservationIgnored private var lastTick: Double = 0
     @ObservationIgnored private var artworkCache: (String, MPMediaItemArtwork)?
     @ObservationIgnored private var radioSeed: String?
+    /// The song whose ending (skip or full listen) was already learned, so it is counted once.
+    @ObservationIgnored private var learnedId: String?
     /// The song the listener just picked. If it cannot play, say so and stay on it: skipping on
     /// to the radio's next song made it look as if a different song had been chosen.
     @ObservationIgnored private var chosenId: String?
@@ -202,10 +204,18 @@ final class MusicPlayer {
         retryTask?.cancel()
         failureCounts.removeAll()
         commitListening()
+        // "Don't play this again": a blocked song is left out of what plays after the one picked.
+        let blocked = AffinityStore.shared.blockedIds
         var list = songs
         var start = startAt
+        if !blocked.isEmpty {
+            let chosen = songs[startAt].id
+            let before = songs[..<startAt].filter { !blocked.contains($0.id) }
+            list = before + [songs[startAt]] + songs[(startAt + 1)...].filter { !blocked.contains($0.id) && $0.id != chosen }
+            start = before.count
+        }
         if shuffled {
-            let first = list.remove(at: startAt)
+            let first = list.remove(at: start)
             list.shuffle()
             list.insert(first, at: 0)
             start = 0
@@ -220,6 +230,7 @@ final class MusicPlayer {
         load(autoplay: true)
         if radio { Task { await extendWithRadio(seed: songs[startAt].id) } }
         saveSession()
+        SmartSuggestions.donatePlay(songs[startAt])
     }
 
     func startRadio(from song: Song) {
@@ -345,6 +356,7 @@ final class MusicPlayer {
 
     func next() {
         cancelCrossfade()
+        learnOutcome(ended: false)
         // Repeat one applies to the song that is playing, not to the Next button: skipping keeps it.
         guard index + 1 < queue.count || repeatMode == .all else {
             // The end of the queue: the radio may add songs, and only then does the song change.
@@ -443,6 +455,7 @@ final class MusicPlayer {
     private func load(autoplay: Bool, resumeAt: Double = 0) {
         guard let song = current else { return }
         loadTask?.cancel()
+        learnedId = nil
         statusObservation = nil
         wantsPlayback = autoplay
         if autoplay { claimAudio() }
@@ -694,7 +707,8 @@ final class MusicPlayer {
         guard generation == queueGeneration, current?.id == seed else { return false }
         if thenAdvance, index != queue.count - 1 { return false }
         let existing = Set(queue.map(\.id))
-        var fresh = songs.filter { !existing.contains($0.id) }
+        // What the listener keeps skipping (or said not to play) is left out or moved to the end.
+        var fresh = AffinityStore.shared.arrangeForAutoplay(songs.filter { !existing.contains($0.id) })
         // "Skip songs you just heard": radio leaves out what played in the last day. If that leaves
         // nothing, the radio keeps them rather than ending the music.
         if UserDefaults.standard.bool(forKey: RecentlyHeard.settingKey) {
@@ -784,6 +798,7 @@ final class MusicPlayer {
         crossfadeTask = nil
         crossfadePlayer = nil
         playbackLog.info("crossfade finished \(song.id, privacy: .public) at \(incoming.currentTime().seconds)")
+        learnOutcome(ended: true)
         commitListening()
         removeTimeObserver(from: outgoing)
         outgoing.pause()
@@ -799,6 +814,7 @@ final class MusicPlayer {
         wantsPlayback = true
         errorMessage = nil
         listenedSeconds = 0
+        learnedId = nil
         lastTick = currentTime
         player.volume = normalizedVolume(loudness)
         observeItemStatus(incoming.currentItem, song: song)
@@ -838,6 +854,7 @@ final class MusicPlayer {
     private func trackEnded() {
         guard !crossfading else { return }
         playbackLog.info("ended \(self.current?.id ?? "-", privacy: .public) at \(self.currentTime) of \(self.duration)")
+        learnOutcome(ended: true)
         commitListening()
         if sleepAtEndOfTrack { sleepAtEndOfTrack = false; pause(); seek(to: 0); return }
         if repeatMode == .one {
@@ -912,6 +929,30 @@ final class MusicPlayer {
               library.data.plays.indices.contains(i), library.data.plays[i].song.id == song.id else { return }
         library.data.plays[i].seconds = listenedSeconds
         lastRecordedSeconds = listenedSeconds
+    }
+
+    /// Learns from how the current song is left: a skip (Next early on) or a full listen. Only a song
+    /// that actually played counts, not one that failed or was skipped past while still loading.
+    private func learnOutcome(ended: Bool) {
+        guard let song = current, learnedId != song.id, errorMessage == nil,
+              listenedSeconds > 0 || !isLoading else { return }
+        learnedId = song.id
+        let length = duration > 0 ? duration : Double(song.duration ?? 0)
+        let outcome = SkipRule.outcome(listened: listenedSeconds, duration: length, ended: ended)
+        playbackLog.info("learned \(outcome.rawValue, privacy: .public) \(song.id, privacy: .public) after \(self.listenedSeconds)s")
+        AffinityStore.shared.record(outcome, for: song)
+    }
+
+    /// "Don't play this again": remembered for radio and mixes, taken out of Up next, and skipped
+    /// now if it is the song playing.
+    func neverPlayAgain(_ song: Song) {
+        AffinityStore.shared.block(song)
+        let upcoming = queue.indices.filter { $0 > index && queue[$0].id == song.id }
+        if !upcoming.isEmpty { removeFromUpNext(at: IndexSet(upcoming.map { $0 - index - 1 })) }
+        if current?.id == song.id {
+            learnedId = song.id // Not a skip to learn from: it's already blocked.
+            if index + 1 < queue.count || repeatMode == .all { next() } else { Task { await extendWithRadio(seed: song.id, thenAdvance: true) } }
+        }
     }
 
     private func commitListening() {

@@ -114,7 +114,8 @@ final class AppState {
         var parts = url.pathComponents.filter { $0 != "/" }
         if url.scheme == "koda", let first = host.isEmpty ? nil : host { parts.insert(first, at: 0) }
         let isMusic = host.contains("music.youtube.com")
-        if parts.first == "shorts", !isMusic, let id = parts.dropFirst().first {
+        // With Shorts hidden, a Shorts link falls through to the watch page below.
+        if parts.first == "shorts", !isMusic, !HideShorts.isOn, let id = parts.dropFirst().first {
             // Dismiss what is showing first: a second full-screen cover presented in the same
             // update as the first one's dismissal never appears.
             let wasShowing = closeVideoCovers() || showPlayer
