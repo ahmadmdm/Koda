@@ -39,6 +39,15 @@
   {% if profiles %}<details><summary>ملفات التوزيع الحالية</summary>
     <table>{% for b, p in profiles.items() %}<tr><td class="ltr">{{ p.name }}</td><td class="ltr">{{ p.expires[:10] }}</td></tr>{% endfor %}</table>
   </details>{% endif %}
+  <h2>آخر صيانة</h2>
+  <p>{% if maint_busy %}تعمل الآن…{% elif maint.state == "ok" %}نجحت{% elif maint.state == "failed" %}فشلت{% elif maint.state == "running" %}توقفت أثناء العمل{% else %}لم تعمل بعد{% endif %}
+    {% if maint.finished %}<span class="muted ltr">{{ maint.finished|int|utc }}</span>{% endif %}
+    {% if not enabled_maint %}<span class="muted">(الصيانة التلقائية معطلة: OTA_MAINTENANCE=0)</span>{% endif %}</p>
+  {% if maint.actions %}<p class="muted ltr">{{ maint.actions|join(" · ") }}</p>{% endif %}
+  {% if maint.errors %}<div class="alert err ltr">{% for e in maint.errors %}{{ e }}<br>{% endfor %}</div>{% endif %}
+  {% if maint.last_backup %}<p class="muted">آخر نسخة احتياطية: <span class="ltr">{{ maint.last_backup|int|utc }}</span></p>{% endif %}
+  <p class="muted">كل 6 ساعات: تجديد الشهادة والملفات قبل انتهائها بـ14 يومًا، مزامنة الأجهزة مع Apple، نسخة احتياطية يومية، وحذف النسخ القديمة.</p>
+  <p>{{ post("/admin/maintenance", "تشغيل الصيانة الآن", "btn small secondary") }}</p>
   {% if job.log %}<details><summary>سجل آخر مهمة</summary><pre>{% for l in job.log %}{{ l }}
 {% endfor %}</pre></details>{% endif %}
 </section>
@@ -79,11 +88,14 @@
 
 <section class="card">
   <h2>النسخة الأساسية (IPA)</h2>
+  {% if build and build.notes %}<p class="muted">ملاحظات النسخة المنشورة: {{ build.notes }}</p>{% endif %}
   {% if base_ipa %}<p>الحالية: {{ base_ipa.version }} ({{ base_ipa.build }}) · {{ (base_ipa.size / 1048576)|round(1) }} MB{% if base_ipa.min_os %} · iOS {{ base_ipa.min_os }}+{% endif %}</p>
   {% else %}<p class="muted">لم تُرفع نسخة بعد.</p>{% endif %}
   <form method="post" action="/admin/upload" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept=".ipa" required>
+    <label>ملاحظات الإصدار (اختياري، تظهر في /api/latest)</label>
+    <input type="text" name="notes" maxlength="2000">
     <button class="btn" type="submit">رفع وإعادة التوقيع</button>
   </form>
   <p class="muted">أو من الماك: <span class="ltr">tools/ota-installer/scripts/upload-ipa.sh</span></p>

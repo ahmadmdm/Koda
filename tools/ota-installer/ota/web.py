@@ -5,9 +5,13 @@ import logging
 import os
 import plistlib
 import secrets
+import threading
 import time
 import zipfile
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -18,11 +22,13 @@ from . import auth, invites, manifest, mobileconfig, notify
 from .asc import ASCError, load_client
 from .config import PACKAGE_DIR, Settings
 from .db import DB, now
+from .maintenance import Maintenance
 from .pipeline import Pipeline, approve_device, clean_work
 
 log = logging.getLogger("ota.web")
 ENROLL_TTL = 24 * 3600
 MAX_IPA = 2 * 1024 ** 3
+MAX_NOTES = 2000
 
 STATUS_TEXT = {
     "awaiting_profile": "ثبّت ملف التسجيل",
@@ -41,15 +47,27 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     clean_work(s.data_dir)
     db = DB(s.data_dir / "ota.sqlite3")
     pipeline = Pipeline(s, db, asc_factory or (lambda: load_client(s)))
+    maintenance = Maintenance(s, db, pipeline)
     secret = s.session_secret()
     login_ip = auth.RateLimiter(5, 15 * 60)
     login_global = auth.RateLimiter(30, 15 * 60)
     request_ip = auth.RateLimiter(10, 3600)
     enroll_ip = auth.RateLimiter(30, 3600)
 
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_app):
+        if s.maintenance:
+            maintenance.start()
+        try:
+            yield
+        finally:
+            maintenance.stop()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings, app.state.db, app.state.pipeline = s, db, pipeline
+    app.state.maintenance = maintenance
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
+    templates.env.filters["utc"] = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     app.mount("/static", StaticFiles(directory=str(PACKAGE_DIR / "static")), name="static")
     title = s.app_config.get("app_title", "A!")
 
@@ -217,6 +235,24 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     def health():
         return {"ok": True}
 
+    @app.get("/api/latest")
+    def latest():
+        """Public: what the app's update check compares against. No secrets, no device data."""
+        build = db.get("current_build")
+        headers = {"Cache-Control": "no-cache"}
+        if not build or not build.get("id"):
+            return JSONResponse({"error": "no build"}, status_code=404, headers=headers)
+        manifest_url = f"{s.base_url}/b/{build['id']}/manifest.plist"
+        published = datetime.fromtimestamp(build.get("created") or 0, timezone.utc)
+        return JSONResponse({
+            "version": build.get("version", ""),
+            "build": build.get("build", ""),
+            "manifest_url": manifest_url,
+            "itms_url": manifest.itms_url(manifest_url),
+            "published_at": published.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "notes": build.get("notes") or None,
+        }, headers=headers)
+
     # --- admin -----------------------------------------------------------------------------------
     def session_of(request: Request) -> str | None:
         tok = request.cookies.get(auth.COOKIE)
@@ -254,7 +290,8 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
                       invites=invites.all(db), job=db.get("job") or {}, busy=pipeline.busy,
                       counts=db.get("device_counts"), limit=s.device_limit, base_url=s.base_url,
                       base_ipa=_base_info(), asc_ok=s.asc_configured or s.fake_apple, fake=s.fake_apple,
-                      profiles=db.get("profiles") or {}, now=now())
+                      profiles=db.get("profiles") or {}, now=now(), maint=db.get("maintenance") or {},
+                      maint_busy=maintenance.busy, enabled_maint=s.maintenance)
 
     def _base_info():
         f = s.data_dir / "uploads" / "base.ipa"
@@ -335,7 +372,10 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             return back(err=str(e))
         return back("تم تحديث عدد الأجهزة من Apple.")
 
-    async def _store_ipa(chunks) -> str:
+    def _clean_notes(notes: str) -> str:
+        return "".join(ch for ch in (notes or "").strip() if ch == "\n" or ch >= " ")[:MAX_NOTES]
+
+    async def _store_ipa(chunks, notes: str = "") -> str:
         up = s.data_dir / "uploads"
         tmp = up / f"incoming-{secrets.token_hex(4)}.ipa"
         size = 0
@@ -350,7 +390,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             os.replace(tmp, up / "base.ipa")
         finally:
             tmp.unlink(missing_ok=True)
-        db.put("base_ipa", {**meta, "uploaded": now()})
+        db.put("base_ipa", {**meta, "uploaded": now(), "notes": _clean_notes(notes)})
         pipeline.request("new base IPA")
         return f"IPA {meta['version']} ({meta['build']}) uploaded; build started."
 
@@ -370,21 +410,31 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
                 "min_os": str(info.get("MinimumOSVersion", ""))}
 
     @app.post("/admin/upload")
-    async def admin_upload(request: Request, file: UploadFile, csrf: str = Form("")):
+    async def admin_upload(request: Request, file: UploadFile, csrf: str = Form(""), notes: str = Form("")):
         require_admin(request, csrf)
 
         async def gen():
             while chunk := await file.read(1 << 20):
                 yield chunk
         try:
-            return back(await _store_ipa(gen()))
+            return back(await _store_ipa(gen(), notes))
         except HTTPException as e:
             return back(err=str(e.detail))
 
     @app.post("/admin/api/upload")
-    async def api_upload(request: Request):
+    async def api_upload(request: Request, notes: str = ""):
+        # release notes: ?notes=... or header X-OTA-Notes (percent-encoded UTF-8, since headers are Latin-1)
         bearer_ok(request)
-        return {"ok": True, "message": await _store_ipa(request.stream())}
+        notes = notes or unquote(request.headers.get("x-ota-notes", ""))
+        return {"ok": True, "message": await _store_ipa(request.stream(), notes)}
+
+    @app.post("/admin/maintenance")
+    def admin_maintenance(request: Request, csrf: str = Form("")):
+        require_admin(request, csrf)
+        if maintenance.busy:
+            return back(err="الصيانة تعمل الآن.")
+        threading.Thread(target=maintenance.run_once, name="ota-maintenance-manual", daemon=True).start()
+        return back("بدأت الصيانة؛ حدّث الصفحة بعد قليل.")
 
     @app.get("/admin/api/status")
     def api_status(request: Request):

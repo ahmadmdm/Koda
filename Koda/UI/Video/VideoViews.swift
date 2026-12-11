@@ -141,6 +141,7 @@ struct VideoHomeView: View {
         let key = key
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
+                UpdateBanner()
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {

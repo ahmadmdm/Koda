@@ -58,6 +58,7 @@ class Settings:
     device_limit: int = 100
     secure_cookies: bool = True
     trust_cf_ip: bool = False           # use CF-Connecting-IP as the client address
+    maintenance: bool = True            # background renewal / device sync / backups (OTA_MAINTENANCE=0 to disable)
     app_config_path: Path = DEFAULT_APP_CONFIG
     app_config: dict = field(default_factory=dict)
 
@@ -100,6 +101,7 @@ class Settings:
             device_limit=int(e.get("OTA_DEVICE_LIMIT", "100")),
             secure_cookies=not _bool(e.get("OTA_INSECURE_COOKIES")),
             trust_cf_ip=_bool(e.get("OTA_TRUST_CF_CONNECTING_IP")),
+            maintenance=e.get("OTA_MAINTENANCE", "1").strip().lower() not in {"0", "false", "no", "off"},
             app_config_path=app_config_path,
         )
         s.load_app_config()
@@ -109,7 +111,7 @@ class Settings:
         self.app_config = json.loads(self.app_config_path.read_text())
 
     def ensure_dirs(self) -> None:
-        for sub in ("", "builds", "uploads", "signing", "profiles", "work"):
+        for sub in ("", "builds", "uploads", "signing", "profiles", "work", "backups"):
             d = self.data_dir / sub
             d.mkdir(parents=True, exist_ok=True)
         os.chmod(self.data_dir / "signing", 0o700)

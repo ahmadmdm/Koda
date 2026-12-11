@@ -26,7 +26,8 @@ IPA="${3:-$REPO/build/ota/A.ipa}"
 echo "-> Uploading $(du -h "$IPA" | cut -f1) ($IPA) via ${MODE#--} to $DEST"
 
 if [[ "$MODE" == "--ssh" ]]; then
-  ssh "$DEST" "cd '$REMOTE_DIR' && sudo docker compose exec -T app python -m ota.cli upload -" < "$IPA"
+  NOTES_B64="$(printf '%s' "${OTA_NOTES:-}" | base64 | tr -d '\n')"
+  ssh "$DEST" "cd '$REMOTE_DIR' && sudo docker compose exec -T -e OTA_NOTES=\"\$(echo '$NOTES_B64' | base64 -d)\" app python -m ota.cli upload -" < "$IPA"
   exit $?
 fi
 

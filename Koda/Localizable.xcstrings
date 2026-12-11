@@ -2,6 +2,96 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "New update available (%@ · %@)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديث جديد متاح (‎%1$@ · %2$@‎)"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديث"
+          }
+        }
+      }
+    },
+    "Dismiss update": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء التحديث"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التحديثات"
+          }
+        }
+      }
+    },
+    "Version %@, build %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإصدار %1$@، البناء %2$@"
+          }
+        }
+      }
+    },
+    "Update checks run only in builds installed from the install link.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التحقق من التحديثات يعمل فقط في النسخ المثبّتة من رابط التثبيت."
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التحقق…"
+          }
+        }
+      }
+    },
+    "Check now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التحقق الآن"
+          }
+        }
+      }
+    },
+    "Up to date · checked %@ ago": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أحدث إصدار · آخر تحقق قبل %@"
+          }
+        }
+      }
+    },
     "Send what's playing to a device": {
       "localizations": {
         "ar": {

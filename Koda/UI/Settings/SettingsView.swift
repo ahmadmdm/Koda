@@ -168,6 +168,7 @@ struct SettingsView: View {
             if matches(.about) {
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    UpdateSettingsRow()
                     NavigationLink { DiagnosticsView() } label: { Text("Diagnostics") }
                     Link("Koda on GitHub", destination: URL(string: "https://github.com/Ivorisnoob/Koda")!)
                     Link("Lyrics by LRCLIB", destination: URL(string: "https://lrclib.net")!)

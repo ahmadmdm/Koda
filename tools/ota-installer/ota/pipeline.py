@@ -39,8 +39,15 @@ class Pipeline:
         self.dirty = False
         self.thread: threading.Thread | None = None
         self._log: list[str] = []
+        self.renew_profiles = False  # set by maintenance: make new profiles even if the stored ones look fine
 
     # --- scheduling ---------------------------------------------------------------------------
+    def request_renewal(self, reason: str = "") -> None:
+        """A job that must create new profiles (expiring/invalid in App Store Connect)."""
+        with self.lock:
+            self.renew_profiles = True
+        self.request(reason)
+
     def request(self, reason: str = "") -> None:
         with self.lock:
             self.dirty = True
@@ -191,7 +198,11 @@ class Pipeline:
                 "udids": udids, "profiles": {k: {kk: v[kk] for kk in ("id", "name", "expires")}
                                              for k, v in profiles.items()},
                 "size": (out / "A.ipa").stat().st_size, "warnings": warnings, "cert_id": ident.cert_id,
+                "notes": str((db.get("base_ipa") or {}).get("notes") or ""),
             }
+            previous = db.get("current_build")
+            if previous:
+                db.put("previous_build", {k: previous.get(k) for k in ("id", "version", "build", "created")})
             db.put("current_build", build)
             self._note(f"published build {build['version']} ({build['build']}) for {len(udids)} devices")
         finally:
@@ -227,7 +238,7 @@ class Pipeline:
         reusable = all(
             b in current and current[b]["cert_id"] == ident.cert_id and current[b]["udids"] == udids
             and (s.data_dir / "profiles" / current[b]["file"]).exists() and current[b].get("expires", "") > soon
-            for b in bundle_ids)
+            for b in bundle_ids) and not self.renew_profiles
         if reusable:
             self._note("profiles unchanged; reusing them")
             return {b: current[b] for b in bundle_ids}, False
@@ -248,6 +259,7 @@ class Pipeline:
                       "udids": udids, "expires": expires}
             self._note(f"created profile {name}")
         db.put("profiles", new)
+        self.renew_profiles = False
         return new, True
 
     def _prune_builds(self, current_id: str) -> None:

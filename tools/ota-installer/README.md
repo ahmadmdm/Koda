@@ -85,4 +85,11 @@ with `rcodesign` (Linux), and serves an `itms-services://` install page.
 - **Upload:** `scripts/upload-ipa.sh` (SSH into the container, default) or `--https https://tube.clo0.net`.
 - **Pinned tools:** rcodesign (apple-codesign) 0.29.0, SHA-256 checked in the Dockerfile; Python deps in
   `requirements.txt`.
+- **Update check (public):** `GET /api/latest` -> `{version, build, manifest_url, itms_url, published_at, notes}`
+  of the published build (404 when none; `Cache-Control: no-cache`). Release notes are set at upload:
+  the admin form, `POST /admin/api/upload?notes=...`, or header `X-OTA-Notes` (percent-encoded UTF-8).
+- **Maintenance (in the app process, every 6 h, first run ~1 min after start; `OTA_MAINTENANCE=0` disables):**
+  renews certificate/profiles 14 days before expiry or when revoked/invalid/missing in App Store Connect,
+  re-syncs devices (disabled/deleted there -> dropped from the next build), daily SQLite backup to
+  `<data>/backups/` (newest 14 kept), deletes build folders except current + previous. Status on `/admin`.
 - **If the app's targets or entitlements change:** run `scripts/sync_project_config.py` and redeploy.

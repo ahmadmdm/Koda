@@ -166,7 +166,9 @@ class FakeASC:
         content = cms.sign_der(plistlib.dumps(body), ca_pem, ca_key_pem)
         with self.lock:
             s = self._load()
-            s["profiles"].append({"id": pid, "attributes": {"name": name, "profileType": "IOS_APP_ADHOC"}})
+            s["profiles"].append({"id": pid, "attributes": {
+                "name": name, "profileType": "IOS_APP_ADHOC", "profileState": "ACTIVE",
+                "expirationDate": (now + dt.timedelta(days=365)).isoformat()}})
             self._save(s)
         return Profile(id=pid, name=name, bundle_id=bundle_id, content=content,
                        expires=(now + dt.timedelta(days=365)).isoformat())

@@ -40,6 +40,7 @@ struct MusicHomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
+                UpdateBanner()
                 Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
                 RegionalCategoryChips(region: region)
                 OfflineBanner(date: cachedAt)

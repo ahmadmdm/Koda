@@ -54,7 +54,7 @@ if ! OTA_XCODE_SETTINGS="CURRENT_PROJECT_VERSION=$BUILD" tools/ota-installer/scr
   notify "A! – فشل البناء" "البناء $BUILD لم ينجح. السجل: Library/Logs/A-autopublish.log"
   exit 1
 fi
-if ! tools/ota-installer/scripts/upload-ipa.sh --ssh "$TARGET" "$CLONE/build/ota/A.ipa"; then
+if ! OTA_NOTES="$SUBJECT" tools/ota-installer/scripts/upload-ipa.sh --ssh "$TARGET" "$CLONE/build/ota/A.ipa"; then
   log "upload failed for ${SHA:0:8}"
   notify "A! – فشل الرفع" "تعذّر رفع البناء $BUILD إلى الخادم"
   exit 1

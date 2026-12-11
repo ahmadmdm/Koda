@@ -33,7 +33,12 @@ def upload(path: str) -> int:
         while chunk := src.read(1 << 20):
             yield chunk
 
-    r = httpx.post(f"{LOCAL}/admin/api/upload", content=chunks(), headers=_headers(), timeout=600)
+    headers = _headers()
+    notes = merged_env().get("OTA_NOTES", "") or __import__("os").environ.get("OTA_NOTES", "")
+    if notes:
+        from urllib.parse import quote
+        headers["X-OTA-Notes"] = quote(notes[:500])
+    r = httpx.post(f"{LOCAL}/admin/api/upload", content=chunks(), headers=headers, timeout=600)
     print(r.text)
     if r.status_code != 200:
         return 1
