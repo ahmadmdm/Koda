@@ -40,7 +40,7 @@ if ! xcodebuild archive \
     -project Koda.xcodeproj -scheme Koda -configuration Release \
     -destination generic/platform=iOS \
     -archivePath "$ARCHIVE" \
-    -allowProvisioningUpdates > "$OUT/archive.log" 2>&1; then
+    -allowProvisioningUpdates ${OTA_XCODE_SETTINGS:-} > "$OUT/archive.log" 2>&1; then
   grep -E "error:" "$OUT/archive.log" | sort -u | head -20 || true
   echo "Archive failed. Full log: $OUT/archive.log" >&2
   exit 1
