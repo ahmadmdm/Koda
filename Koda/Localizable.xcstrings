@@ -2,6 +2,4156 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Send what's playing to a device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أرسل ما يُشغَّل الآن إلى جهاز"
+          }
+        }
+      }
+    },
+    "Koda Cloud": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koda Cloud"
+          }
+        }
+      }
+    },
+    "Syncing…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجري المزامنة…"
+          }
+        }
+      }
+    },
+    "Your likes, playlists and history on all your devices, end-to-end encrypted, and play across them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعجاباتك وقوائمك وسجلك على كل أجهزتك، مشفّرة من طرف إلى طرف، وتشغيل عبرها."
+          }
+        }
+      }
+    },
+    "Devices": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأجهزة"
+          }
+        }
+      }
+    },
+    "Couldn't finish": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الإكمال"
+          }
+        }
+      }
+    },
+    "Rename device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تسمية الجهاز"
+          }
+        }
+      }
+    },
+    "Remove this device?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة هذا الجهاز؟"
+          }
+        }
+      }
+    },
+    "It stops syncing and can't read anything written after this. The account moves to new keys.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف عن المزامنة ولن يستطيع قراءة أي شيء يُكتب بعد ذلك. ينتقل الحساب إلى مفاتيح جديدة."
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخادم"
+          }
+        }
+      }
+    },
+    "Koda Cloud is end-to-end encrypted: the server keeps your library sealed and can't read it. The default server is %@.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koda Cloud مشفّر من طرف إلى طرف: يحفظ الخادم مكتبتك مختومة ولا يستطيع قراءتها. الخادم الافتراضي هو %@."
+          }
+        }
+      }
+    },
+    "Join from another device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الانضمام من جهاز آخر"
+          }
+        }
+      }
+    },
+    "Create an account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء حساب"
+          }
+        }
+      }
+    },
+    "Recover with your 24 words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستعادة بكلماتك الأربع والعشرين"
+          }
+        }
+      }
+    },
+    "To join, open Koda Cloud on a device that's already in your account, choose Add a device, and scan the code it shows.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "للانضمام، افتح Koda Cloud على جهاز موجود في حسابك، واختر «إضافة جهاز»، ثم امسح الرمز الذي يعرضه."
+          }
+        }
+      }
+    },
+    "Create a Koda Cloud account?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء حساب في Koda Cloud؟"
+          }
+        }
+      }
+    },
+    "You'll see 24 recovery words once. Write them down: they're the only way back in if you lose every device.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سترى 24 كلمة استعادة مرة واحدة فقط. اكتبها: إنها الطريقة الوحيدة للعودة إن فقدت كل أجهزتك."
+          }
+        }
+      }
+    },
+    "This device was removed from your Koda Cloud account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُزيل هذا الجهاز من حسابك في Koda Cloud."
+          }
+        }
+      }
+    },
+    "Last synced": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر مزامنة"
+          }
+        }
+      }
+    },
+    "Not yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ليس بعد"
+          }
+        }
+      }
+    },
+    "Sync now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زامن الآن"
+          }
+        }
+      }
+    },
+    "Likes, saved albums and playlists, your playlists, history, your profile's name and what's kept offline sync, sealed so only your devices read them.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتزامن الإعجابات والألبومات وقوائم التشغيل المحفوظة وقوائمك والسجل واسم ملفك الشخصي وما يُحفظ دون اتصال، مختومة بحيث لا تقرؤها إلا أجهزتك."
+          }
+        }
+      }
+    },
+    "Not seen for a long time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُرَ منذ مدة طويلة"
+          }
+        }
+      }
+    },
+    "Unnamed device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جهاز بلا اسم"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ليس الآن"
+          }
+        }
+      }
+    },
+    "New recovery words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلمات استعادة جديدة"
+          }
+        }
+      }
+    },
+    "Leave on this device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخروج على هذا الجهاز"
+          }
+        }
+      }
+    },
+    "Delete the account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف الحساب"
+          }
+        }
+      }
+    },
+    "New words replace the old ones, which stop working. Leaving keeps the account and your other devices.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الكلمات الجديدة تحل محل القديمة التي تتوقف عن العمل. الخروج يُبقي الحساب وأجهزتك الأخرى."
+          }
+        }
+      }
+    },
+    "Leave Koda Cloud on this device?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخروج من Koda Cloud على هذا الجهاز؟"
+          }
+        }
+      }
+    },
+    "Leave": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خروج"
+          }
+        }
+      }
+    },
+    "Delete your Koda Cloud account?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف حسابك في Koda Cloud؟"
+          }
+        }
+      }
+    },
+    "Delete for good": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف نهائي"
+          }
+        }
+      }
+    },
+    "Everything the server holds for it goes now, on every device. Your library on each device stays.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُحذف الآن كل ما يحفظه الخادم له، على كل الأجهزة. تبقى مكتبتك على كل جهاز."
+          }
+        }
+      }
+    },
+    "Plan": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخطة"
+          }
+        }
+      }
+    },
+    "%@ of %@ MB": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ من %2$@ ميغابايت"
+          }
+        }
+      }
+    },
+    "Restore history": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجل الاستعادة"
+          }
+        }
+      }
+    },
+    "%llu days": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llu يومًا"
+          }
+        }
+      }
+    },
+    "This device is past the plan's device limit, so it only receives changes.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الجهاز تجاوز حد الأجهزة في الخطة، لذا يستقبل التغييرات فقط."
+          }
+        }
+      }
+    },
+    "Your plan": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خطتك"
+          }
+        }
+      }
+    },
+    "Another install of this device took over. Reconnect": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تولّى تثبيت آخر لهذا الجهاز الاتصال. أعد الاتصال"
+          }
+        }
+      }
+    },
+    "No other device is on now.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد جهاز آخر متصل الآن."
+          }
+        }
+      }
+    },
+    "Idle": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خامل"
+          }
+        }
+      }
+    },
+    "On now": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتصلة الآن"
+          }
+        }
+      }
+    },
+    "Add a device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة جهاز"
+          }
+        }
+      }
+    },
+    "Your plan's device limit is reached. Remove a device you no longer use to add another.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وصلت إلى حد الأجهزة في خطتك. أزل جهازًا لم تعد تستخدمه لتضيف آخر."
+          }
+        }
+      }
+    },
+    "Adding a device shows a QR code here. Scan it with the other device, then check that both screens show the same six digits.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة جهاز تعرض رمز QR هنا. امسحه بالجهاز الآخر، ثم تأكد أن الشاشتين تعرضان الأرقام الستة نفسها."
+          }
+        }
+      }
+    },
+    "Sent from your devices": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مُرسلة من أجهزتك"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجاهل"
+          }
+        }
+      }
+    },
+    "Keep offline everywhere": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحفظ دون اتصال في كل مكان"
+          }
+        }
+      }
+    },
+    "Keep offline": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحفظ دون اتصال"
+          }
+        }
+      }
+    },
+    "Waiting for Wi-Fi": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بانتظار Wi-Fi"
+          }
+        }
+      }
+    },
+    "Kept songs download on each of your devices, and new songs added later download too. Marks from another device wait for Wi-Fi.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُنزَّل الأغاني المحفوظة على كل جهاز من أجهزتك، وكذلك الأغاني المضافة لاحقًا. ما يُحدَّد من جهاز آخر ينتظر Wi-Fi."
+          }
+        }
+      }
+    },
+    "This device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الجهاز"
+          }
+        }
+      }
+    },
+    "Not seen yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُرَ بعد"
+          }
+        }
+      }
+    },
+    "Last seen %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر ظهور %@"
+          }
+        }
+      }
+    },
+    "Write these words down, in order, and keep them somewhere safe. They're shown only now. Anyone with them can open your account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اكتب هذه الكلمات بالترتيب واحفظها في مكان آمن. لن تُعرض إلا الآن. من يملكها يستطيع فتح حسابك."
+          }
+        }
+      }
+    },
+    "Recovery words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلمات الاستعادة"
+          }
+        }
+      }
+    },
+    "I wrote them down": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كتبتها"
+          }
+        }
+      }
+    },
+    "On the other device, open Koda Cloud and choose Add a device, then point the camera at the code it shows.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "على الجهاز الآخر، افتح Koda Cloud واختر «إضافة جهاز»، ثم وجّه الكاميرا إلى الرمز الذي يعرضه."
+          }
+        }
+      }
+    },
+    "8-character code": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز من 8 خانات"
+          }
+        }
+      }
+    },
+    "Join": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انضمام"
+          }
+        }
+      }
+    },
+    "No camera? Type the code": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد كاميرا؟ اكتب الرمز"
+          }
+        }
+      }
+    },
+    "A typed code joins on %@.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرمز المكتوب ينضم عبر %@."
+          }
+        }
+      }
+    },
+    "Your 24 words": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلماتك الأربع والعشرون"
+          }
+        }
+      }
+    },
+    "This device joins the account and the account moves to new keys. Then remove the devices you lost.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينضم هذا الجهاز إلى الحساب وينتقل الحساب إلى مفاتيح جديدة. ثم أزل الأجهزة التي فقدتها."
+          }
+        }
+      }
+    },
+    "Recover": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استعادة"
+          }
+        }
+      }
+    },
+    "Starting…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ البدء…"
+          }
+        }
+      }
+    },
+    "Scan this with the new device's camera in Koda Cloud, Join from another device, or type the code there.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "امسح هذا بكاميرا الجهاز الجديد من Koda Cloud، «الانضمام من جهاز آخر»، أو اكتب الرمز هناك."
+          }
+        }
+      }
+    },
+    "Add the device showing these digits?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة الجهاز الذي يعرض هذه الأرقام؟"
+          }
+        }
+      }
+    },
+    "Do both screens show the same digits?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل تعرض الشاشتان الأرقام نفسها؟"
+          }
+        }
+      }
+    },
+    "They don't match": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير متطابقة"
+          }
+        }
+      }
+    },
+    "They match": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متطابقة"
+          }
+        }
+      }
+    },
+    "Waiting for the other device…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بانتظار الجهاز الآخر…"
+          }
+        }
+      }
+    },
+    "Finishing…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الإنهاء…"
+          }
+        }
+      }
+    },
+    "The device was added.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُضيف الجهاز."
+          }
+        }
+      }
+    },
+    "This device is in your Koda Cloud account now.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أصبح هذا الجهاز في حسابك في Koda Cloud."
+          }
+        }
+      }
+    },
+    "Join Koda Cloud": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الانضمام إلى Koda Cloud"
+          }
+        }
+      }
+    },
+    "Play here": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل هنا"
+          }
+        }
+      }
+    },
+    "Nothing is playing there.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء يُشغَّل هناك."
+          }
+        }
+      }
+    },
+    "Play there": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل هناك"
+          }
+        }
+      }
+    },
+    "Open there": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح هناك"
+          }
+        }
+      }
+    },
+    "Send to a device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال إلى جهاز"
+          }
+        }
+      }
+    },
+    "It's on its way: %@ takes it when it next connects.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في الطريق: سيستلمه %@ عند اتصاله التالي."
+          }
+        }
+      }
+    },
+    "%@ can't be reached now.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن الوصول إلى %@ الآن."
+          }
+        }
+      }
+    },
+    "Pairing QR code": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز QR للإقران"
+          }
+        }
+      }
+    },
+    "Koda needs the camera to scan the code. Allow it in Settings, or type the code below.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج Koda إلى الكاميرا لمسح الرمز. اسمح بها في الإعدادات، أو اكتب الرمز أدناه."
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح الإعدادات"
+          }
+        }
+      }
+    },
+    "Couldn't reach the Koda Cloud server. Check your connection and the server address.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الوصول إلى خادم Koda Cloud. تحقق من اتصالك وعنوان الخادم."
+          }
+        }
+      }
+    },
+    "This device's Koda Cloud session ended. It signs in again by itself.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهت جلسة Koda Cloud على هذا الجهاز. سيسجّل الدخول مجددًا تلقائيًا."
+          }
+        }
+      }
+    },
+    "That code isn't valid any more. Start again with a new one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يعد هذا الرمز صالحًا. ابدأ من جديد برمز جديد."
+          }
+        }
+      }
+    },
+    "This server isn't taking new accounts.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الخادم لا يقبل حسابات جديدة."
+          }
+        }
+      }
+    },
+    "Too many tries. Wait a minute and try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محاولات كثيرة. انتظر دقيقة وحاول مجددًا."
+          }
+        }
+      }
+    },
+    "Your Koda Cloud plan's device limit is reached. Remove a device you no longer use.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وصلت إلى حد الأجهزة في خطة Koda Cloud. أزل جهازًا لم تعد تستخدمه."
+          }
+        }
+      }
+    },
+    "Your Koda Cloud storage is full, so changes wait on this device until there's room.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخزين Koda Cloud ممتلئ، لذا تنتظر التغييرات على هذا الجهاز حتى تتوفر مساحة."
+          }
+        }
+      }
+    },
+    "This account has reached its limit on this server.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلغ هذا الحساب حده على هذا الخادم."
+          }
+        }
+      }
+    },
+    "The server is down for maintenance. Try again later.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخادم متوقف للصيانة. حاول لاحقًا."
+          }
+        }
+      }
+    },
+    "The server refused the request (%@).": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رفض الخادم الطلب (%@)."
+          }
+        }
+      }
+    },
+    "Koda Cloud servers need an https:// address.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحتاج خوادم Koda Cloud إلى عنوان يبدأ بـ https://."
+          }
+        }
+      }
+    },
+    "This device is waiting for the account's new keys. Try again in a moment.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ينتظر هذا الجهاز مفاتيح الحساب الجديدة. حاول بعد لحظة."
+          }
+        }
+      }
+    },
+    "These words don't open an account on this server. Check each word, and that the server is the one the account was made on.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذه الكلمات لا تفتح حسابًا على هذا الخادم. تحقق من كل كلمة، ومن أن الخادم هو الذي أُنشئ عليه الحساب."
+          }
+        }
+      }
+    },
+    "This device isn't in a Koda Cloud account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الجهاز ليس في حساب Koda Cloud."
+          }
+        }
+      }
+    },
+    "That isn't a Koda Cloud pairing code.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا ليس رمز إقران من Koda Cloud."
+          }
+        }
+      }
+    },
+    "This profile already has a Koda Cloud account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لهذا الملف الشخصي حساب في Koda Cloud بالفعل."
+          }
+        }
+      }
+    },
+    "The server joined a different pairing. Start again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انضم الخادم إلى عملية إقران مختلفة. ابدأ من جديد."
+          }
+        }
+      }
+    },
+    "Pairing was cancelled.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُلغي الإقران."
+          }
+        }
+      }
+    },
+    "The code expired. Start again with a new one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهت صلاحية الرمز. ابدأ من جديد برمز جديد."
+          }
+        }
+      }
+    },
+    "The account changed while pairing. Start again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّر الحساب أثناء الإقران. ابدأ من جديد."
+          }
+        }
+      }
+    },
+    "The other device's answer didn't check out. Start again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يجتز رد الجهاز الآخر التحقق. ابدأ من جديد."
+          }
+        }
+      }
+    },
+    "Pairing stopped unexpectedly.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف الإقران بشكل غير متوقع."
+          }
+        }
+      }
+    },
+    "Couldn't reach %@.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الوصول إلى %@."
+          }
+        }
+      }
+    },
+    "another device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جهاز آخر"
+          }
+        }
+      }
+    },
+    "Lossless audio": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صوت بلا فقد"
+          }
+        }
+      }
+    },
+    "Play and download songs as FLAC from lossless servers you run or have access to. Koda has no server of its own, so nothing changes until you add one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الأغاني ونزّلها بصيغة FLAC من خوادم بلا فقد تديرها أو لديك وصول إليها. لا يملك Koda خادمًا خاصًا به، لذا لن يتغير شيء حتى تضيف خادمك."
+          }
+        }
+      }
+    },
+    "Off. Add a lossless server to use it": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف. أضف خادمًا بلا فقد لاستخدامه"
+          }
+        }
+      }
+    },
+    "Off. Every server is switched off": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف. كل الخوادم معطّلة"
+          }
+        }
+      }
+    },
+    "%@ and %lld more": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ و%2$lld غيره"
+          }
+        }
+      }
+    },
+    "Streaming and downloads from %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البث والتنزيلات من %@"
+          }
+        }
+      }
+    },
+    "Streaming from %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البث من %@"
+          }
+        }
+      }
+    },
+    "Downloads from %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التنزيلات من %@"
+          }
+        }
+      }
+    },
+    "%@, not in use": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@، غير مستخدم"
+          }
+        }
+      }
+    },
+    "What's a lossless server?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما خادم الصوت بلا فقد؟"
+          }
+        }
+      }
+    },
+    "Songs come from your servers when one has them, and from YouTube when none does.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تأتي الأغاني من خوادمك حين تتوفر لدى أحدها، ومن يوتيوب حين لا تتوفر."
+          }
+        }
+      }
+    },
+    "Play and save songs as FLAC from lossless servers you run or have access to. Koda has no server of its own: add yours below. Songs your servers don't have keep coming from YouTube.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شغّل الأغاني واحفظها بصيغة FLAC من خوادم بلا فقد تديرها أو لديك وصول إليها. لا يملك Koda خادمًا خاصًا به: أضف خادمك أدناه. الأغاني غير المتوفرة في خوادمك تبقى من يوتيوب."
+          }
+        }
+      }
+    },
+    "How to ask": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طريقة السؤال"
+          }
+        }
+      }
+    },
+    "One at a time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "واحدًا تلو الآخر"
+          }
+        }
+      }
+    },
+    "All at once": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كلها معًا"
+          }
+        }
+      }
+    },
+    "The next server is asked only when the one above doesn't have the song. Lightest on your servers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يُسأل الخادم التالي إلا حين لا تتوفر الأغنية في الذي فوقه. الأخف على خوادمك"
+          }
+        }
+      }
+    },
+    "Every server is searched together, and the highest one with the song plays it. Faster when your first server often misses": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُبحث في كل الخوادم معًا، ويشغّل الأغنيةَ أعلى خادم يملكها. أسرع حين يفتقد خادمك الأول الأغاني كثيرًا"
+          }
+        }
+      }
+    },
+    "Stream in lossless": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البث بلا فقد"
+          }
+        }
+      }
+    },
+    "Only on Wi-Fi": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "على Wi-Fi فقط"
+          }
+        }
+      }
+    },
+    "Streaming": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البث"
+          }
+        }
+      }
+    },
+    "Before asking YouTube for a song, Koda asks your servers, from the top of your list. If one has the song, it plays in lossless; if none does, or they're slow, YouTube plays it as usual. On mobile data with Only on Wi-Fi, songs come from YouTube. Hi-Res can use 20 MB a minute.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قبل أن يطلب Koda الأغنية من يوتيوب يسأل خوادمك من أعلى القائمة. إن وُجدت لدى أحدها تُشغَّل بلا فقد؛ وإن لم توجد أو كانت الخوادم بطيئة يشغّلها يوتيوب كالمعتاد. على بيانات الجوال مع خيار «على Wi-Fi فقط» تأتي الأغاني من يوتيوب. قد تستهلك الدقة العالية 20 ميغابايت في الدقيقة."
+          }
+        }
+      }
+    },
+    "Lossless downloads": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنزيلات بلا فقد"
+          }
+        }
+      }
+    },
+    "Save from YouTube when missing": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحفظ من يوتيوب عند عدم التوفر"
+          }
+        }
+      }
+    },
+    "Songs none of your servers have are saved from YouTube": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأغاني غير المتوفرة في أي من خوادمك تُحفظ من يوتيوب"
+          }
+        }
+      }
+    },
+    "Songs none of your servers have aren't downloaded": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأغاني غير المتوفرة في أي من خوادمك لا تُنزَّل"
+          }
+        }
+      }
+    },
+    "Keep played songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاحتفاظ بالأغاني المشغَّلة"
+          }
+        }
+      }
+    },
+    "Space for kept songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المساحة للأغاني المحفوظة"
+          }
+        }
+      }
+    },
+    "Clear kept songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح الأغاني المحفوظة"
+          }
+        }
+      }
+    },
+    "Kept on this device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظة على هذا الجهاز"
+          }
+        }
+      }
+    },
+    "Lossless songs are 30 to 150 MB each, so Koda keeps the ones you play and never fetches them twice. When the space is full, the songs you haven't played for longest make room.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجم الأغنية بلا فقد بين 30 و150 ميغابايت، لذا يحتفظ Koda بما تشغّله ولا يجلبه مرتين. حين تمتلئ المساحة تُفسح الأغاني الأقدم تشغيلًا المجال."
+          }
+        }
+      }
+    },
+    "Now playing": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قيد التشغيل"
+          }
+        }
+      }
+    },
+    "Check audio quality": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فحص جودة الصوت"
+          }
+        }
+      }
+    },
+    "Forget all servers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسيان كل الخوادم"
+          }
+        }
+      }
+    },
+    "Addresses and secrets are stored in the Keychain on this iPhone and never go into backups. A server sees which songs you ask for and your internet address, never your YouTube account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُخزَّن العناوين والمفاتيح السرية في سلسلة مفاتيح هذا الآيفون ولا تدخل النسخ الاحتياطية أبدًا. يرى الخادم الأغاني التي تطلبها وعنوانك على الإنترنت، ولا يرى حسابك في يوتيوب أبدًا."
+          }
+        }
+      }
+    },
+    "Forget all servers?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسيان كل الخوادم؟"
+          }
+        }
+      }
+    },
+    "Forget": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسيان"
+          }
+        }
+      }
+    },
+    "Lossless streaming and downloads turn off. Songs you already downloaded in lossless stay where they are.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف البث والتنزيل بلا فقد. الأغاني التي نزّلتها بلا فقد تبقى في مكانها."
+          }
+        }
+      }
+    },
+    "Songs play from your servers again next time.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُشغَّل الأغاني من خوادمك مجددًا في المرة القادمة."
+          }
+        }
+      }
+    },
+    "No servers yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا خوادم بعد"
+          }
+        }
+      }
+    },
+    "Add the address a lossless server gave you. Until then, every song comes from YouTube as usual.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف العنوان الذي أعطاك إياه خادم بلا فقد. حتى ذلك الحين تأتي كل الأغاني من يوتيوب كالمعتاد."
+          }
+        }
+      }
+    },
+    "Add server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة خادم"
+          }
+        }
+      }
+    },
+    "Test all servers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختبار كل الخوادم"
+          }
+        }
+      }
+    },
+    "Servers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخوادم"
+          }
+        }
+      }
+    },
+    "You've added %lld, the most Koda asks": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضفت %lld، وهو أقصى ما يسأله Koda"
+          }
+        }
+      }
+    },
+    "Koda asks them from the top. Tap Edit to change the order, and switch one off to skip it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يسألها Koda من الأعلى. اضغط «تعديل» لتغيير الترتيب، وعطّل أيًّا منها لتخطّيه."
+          }
+        }
+      }
+    },
+    "Tap a server to edit it, or add another as a backup.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اضغط خادمًا لتعديله، أو أضف آخر احتياطيًا."
+          }
+        }
+      }
+    },
+    "Signed with a secret": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موقّع بمفتاح سري"
+          }
+        }
+      }
+    },
+    "Test": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختبار"
+          }
+        }
+      }
+    },
+    "Move %@ up": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل %@ للأعلى"
+          }
+        }
+      }
+    },
+    "Move %@ down": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نقل %@ للأسفل"
+          }
+        }
+      }
+    },
+    "Remove server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة الخادم"
+          }
+        }
+      }
+    },
+    "The address isn't valid. Tap to fix it": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العنوان غير صالح. اضغط لإصلاحه"
+          }
+        }
+      }
+    },
+    "Off. Koda skips it": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معطّل. يتخطاه Koda"
+          }
+        }
+      }
+    },
+    "Asked first. Not checked yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُسأل أولًا. لم يُفحص بعد"
+          }
+        }
+      }
+    },
+    "Not checked yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُفحص بعد"
+          }
+        }
+      }
+    },
+    "Working · %lld ms": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل · %lld ms"
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يعمل"
+          }
+        }
+      }
+    },
+    "Refused, check the address and secret": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رُفض الوصول، تحقق من العنوان والمفتاح السري"
+          }
+        }
+      }
+    },
+    "Couldn't be reached": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الوصول إليه"
+          }
+        }
+      }
+    },
+    "Too slow to answer": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بطيء جدًا في الرد"
+          }
+        }
+      }
+    },
+    "Answered with an error": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردّ بخطأ"
+          }
+        }
+      }
+    },
+    "Hi-Res": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دقة عالية"
+          }
+        }
+      }
+    },
+    "CD quality": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جودة CD"
+          }
+        }
+      }
+    },
+    "Home server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخادم المنزلي"
+          }
+        }
+      }
+    },
+    "Shown in Koda instead of the address": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يظهر في Koda بدل العنوان"
+          }
+        }
+      }
+    },
+    "Server address": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عنوان الخادم"
+          }
+        }
+      }
+    },
+    "Signing secret (optional)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفتاح التوقيع السري (اختياري)"
+          }
+        }
+      }
+    },
+    "Hide secret": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء المفتاح السري"
+          }
+        }
+      }
+    },
+    "Show secret": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار المفتاح السري"
+          }
+        }
+      }
+    },
+    "Enter a full address starting with https://": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل عنوانًا كاملًا يبدأ بـ https://"
+          }
+        }
+      }
+    },
+    "Already in your list as %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موجود في قائمتك باسم %@"
+          }
+        }
+      }
+    },
+    "Paste the address the server gave you, usually ending in /a/ and an access token. The secret is only needed if your server gave you one. Both stay in the Keychain on this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصق العنوان الذي أعطاك إياه الخادم، وغالبًا ينتهي بـ /a/ ورمز وصول. المفتاح السري مطلوب فقط إن أعطاك الخادم واحدًا. يبقى كلاهما في سلسلة مفاتيح هذا الآيفون."
+          }
+        }
+      }
+    },
+    "Test connection": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختبار الاتصال"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة %@؟"
+          }
+        }
+      }
+    },
+    "Koda stops asking it. Songs you downloaded or kept from it stay on your phone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيتوقف Koda عن سؤاله. الأغاني التي نزّلتها أو حفظتها منه تبقى على هاتفك."
+          }
+        }
+      }
+    },
+    "Edit server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعديل الخادم"
+          }
+        }
+      }
+    },
+    "Connected in %lld ms": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اتصل في %lld ms"
+          }
+        }
+      }
+    },
+    "Refused. Check the address and secret": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رُفض الوصول. تحقق من العنوان والمفتاح السري"
+          }
+        }
+      }
+    },
+    "Couldn't reach the server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الوصول إلى الخادم"
+          }
+        }
+      }
+    },
+    "No answer in time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا رد في الوقت المحدد"
+          }
+        }
+      }
+    },
+    "The server answered with an error": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردّ الخادم بخطأ"
+          }
+        }
+      }
+    },
+    "Lossless, in a sentence": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصوت بلا فقد في جملة"
+          }
+        }
+      }
+    },
+    "YouTube sends music compressed, which throws away some of the sound to save data. A lossless file keeps every bit: CD quality is 16-bit at 44.1 kHz, and Hi-Res goes up to 24-bit at 192 kHz.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يرسل يوتيوب الموسيقى مضغوطة، فيتخلص من بعض الصوت لتوفير البيانات. أما الملف بلا فقد فيحتفظ بكل بت: جودة CD هي 16 بت عند 44.1 كيلوهرتز، والدقة العالية تصل إلى 24 بت عند 192 كيلوهرتز."
+          }
+        }
+      }
+    },
+    "What a lossless server does": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما يفعله خادم الصوت بلا فقد"
+          }
+        }
+      }
+    },
+    "It's a small web service that can find songs in lossless and hand them over as FLAC. Koda sends it a song's title, artist and length, and plays or saves the file it gets back.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خدمة ويب صغيرة تستطيع إيجاد الأغاني بلا فقد وتسليمها بصيغة FLAC. يرسل لها Koda اسم الأغنية والفنان والمدة، ثم يشغّل الملف الذي يصله أو يحفظه."
+          }
+        }
+      }
+    },
+    "Koda doesn't come with one": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koda لا يأتي بخادم"
+          }
+        }
+      }
+    },
+    "Koda has no server of its own and doesn't point you to any. You need an address from someone who runs one, usually ending in /a/ and an access token, sometimes with a signing secret.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يملك Koda خادمًا خاصًا به ولا يرشدك إلى أي خادم. تحتاج عنوانًا ممن يدير خادمًا، وغالبًا ينتهي بـ /a/ ورمز وصول، وأحيانًا مع مفتاح توقيع سري."
+          }
+        }
+      }
+    },
+    "Several servers, in your order": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدة خوادم بترتيبك"
+          }
+        }
+      }
+    },
+    "Add more than one and name each. Koda asks them from the top of your list and plays from the first that has the song, so a backup fills in when your main server is down or missing something. When none has it, YouTube plays it as usual.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف أكثر من خادم وسمِّ كلًّا منها. يسألها Koda من أعلى قائمتك ويشغّل من أول خادم يملك الأغنية، فيسدّ الاحتياطي الفراغ حين يتعطل خادمك الرئيسي أو تنقصه أغنية. وحين لا يملكها أي منها يشغّلها يوتيوب كالمعتاد."
+          }
+        }
+      }
+    },
+    "Data and storage": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البيانات والتخزين"
+          }
+        }
+      }
+    },
+    "Lossless is big: about 7 MB a minute in CD quality and 15 to 35 MB in Hi-Res. Streaming stays on Wi-Fi unless you change it, and songs you've played are kept on your phone so they're never fetched twice.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصوت بلا فقد كبير: نحو 7 ميغابايت في الدقيقة بجودة CD، ومن 15 إلى 35 ميغابايت بالدقة العالية. يبقى البث على Wi-Fi ما لم تغيّر ذلك، والأغاني التي شغّلتها تُحفظ على هاتفك فلا تُجلب مرتين."
+          }
+        }
+      }
+    },
+    "What stays private": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما يبقى خاصًا"
+          }
+        }
+      }
+    },
+    "Is it really lossless?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هل هو بلا فقد حقًا؟"
+          }
+        }
+      }
+    },
+    "Open Check audio quality. Koda shows which server the song came from, reads the file, and tells you if it was made from a compressed copy.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افتح «فحص جودة الصوت». يعرض Koda الخادم الذي جاءت منه الأغنية، ويقرأ الملف، ويخبرك إن كان مصنوعًا من نسخة مضغوطة."
+          }
+        }
+      }
+    },
+    "A way to hear songs the way they were mastered, from a server you choose. Here's what it is and how Koda uses it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طريقة لسماع الأغاني كما أُتقنت في الاستوديو، من خادم تختاره. إليك ما هو وكيف يستخدمه Koda."
+          }
+        }
+      }
+    },
+    "Lossless": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلا فقد"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المصدر"
+          }
+        }
+      }
+    },
+    "Codec": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترميز"
+          }
+        }
+      }
+    },
+    "Sample rate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معدل العينات"
+          }
+        }
+      }
+    },
+    "Bit depth": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عمق البت"
+          }
+        }
+      }
+    },
+    "%lld-bit (%lld used)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld بت (%2$lld مستخدمة)"
+          }
+        }
+      }
+    },
+    "%lld-bit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld بت"
+          }
+        }
+      }
+    },
+    "Stereo": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستيريو"
+          }
+        }
+      }
+    },
+    "%lld channels": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld قنوات"
+          }
+        }
+      }
+    },
+    "Frequency check": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فحص الترددات"
+          }
+        }
+      }
+    },
+    "Files on this device are checked whole, including how many bits carry sound. The check looks at where the sound stops, how sharply, and whether the highest notes cut out, which is how lossy and upsampled files give themselves away.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُفحص الملفات على هذا الجهاز كاملة، بما في ذلك عدد البتات التي تحمل صوتًا. ينظر الفحص إلى أين يتوقف الصوت، وبأي حدّة، وهل تنقطع النغمات الأعلى، فبهذا تنكشف الملفات المضغوطة والمرفوعة الدقة."
+          }
+        }
+      }
+    },
+    "Audio quality": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جودة الصوت"
+          }
+        }
+      }
+    },
+    "File on this device": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملف على هذا الجهاز"
+          }
+        }
+      }
+    },
+    "Lossless download": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنزيل بلا فقد"
+          }
+        }
+      }
+    },
+    "YouTube": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوتيوب"
+          }
+        }
+      }
+    },
+    "From %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "من %@"
+          }
+        }
+      }
+    },
+    "From your lossless server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "من خادمك بلا فقد"
+          }
+        }
+      }
+    },
+    "Kept on this device from %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظة على هذا الجهاز من %@"
+          }
+        }
+      }
+    },
+    "Kept on this device from your server": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظة على هذا الجهاز من خادمك"
+          }
+        }
+      }
+    },
+    "Checking the whole file…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ فحص الملف كاملًا…"
+          }
+        }
+      }
+    },
+    "Not kept on this device yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تُحفظ على هذا الجهاز بعد"
+          }
+        }
+      }
+    },
+    "The check reads the whole file. Songs playing from your server are kept on this iPhone as they play; check again in a minute.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يقرأ الفحص الملف كاملًا. الأغاني التي تُشغَّل من خادمك تُحفظ على هذا الآيفون أثناء تشغيلها؛ افحص مجددًا بعد دقيقة."
+          }
+        }
+      }
+    },
+    "Can't tell from this song": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن الحكم من هذه الأغنية"
+          }
+        }
+      }
+    },
+    "This file couldn't be decoded for the check.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر فك ترميز هذا الملف للفحص."
+          }
+        }
+      }
+    },
+    "Likely": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرجّح"
+          }
+        }
+      }
+    },
+    "Genuine hi-res": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دقة عالية حقيقية"
+          }
+        }
+      }
+    },
+    "There's sound above 24 kHz that moves with the music, which a CD can't hold. This is a real high-resolution recording.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوجد صوت فوق 24 كيلوهرتز يتحرك مع الموسيقى، وهذا ما لا يتسع له CD. إنه تسجيل عالي الدقة حقيقي."
+          }
+        }
+      }
+    },
+    "Full CD quality": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جودة CD كاملة"
+          }
+        }
+      }
+    },
+    "The sound reaches the top of the CD range with nothing cut off, as lossless audio should.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يصل الصوت إلى أعلى نطاق CD دون أي قطع، كما ينبغي للصوت بلا فقد."
+          }
+        }
+      }
+    },
+    "Probably upsampled": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرفوع الدقة على الأرجح"
+          }
+        }
+      }
+    },
+    "The file is hi-res, but there's no real sound past where a CD stops. It was most likely made from a CD-quality master, so it sounds like CD quality.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف عالي الدقة، لكن لا صوت حقيقيًا بعد حيث يتوقف CD. صُنع على الأرجح من نسخة بجودة CD، فيبدو صوته بجودة CD."
+          }
+        }
+      }
+    },
+    "Made from a lossy file": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصنوع من ملف مضغوط"
+          }
+        }
+      }
+    },
+    "The sound carries the marks AAC or MP3 encoders leave. The file is lossless, but what's in it isn't.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحمل الصوت آثار مرمّزات AAC أو MP3. الملف بلا فقد، لكن ما بداخله ليس كذلك."
+          }
+        }
+      }
+    },
+    "Compressed stream": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بث مضغوط"
+          }
+        }
+      }
+    },
+    "This is YouTube's compressed audio. Turn on lossless streaming in Settings to hear it from a lossless server.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا صوت يوتيوب المضغوط. فعّل البث بلا فقد في الإعدادات لسماعه من خادم بلا فقد."
+          }
+        }
+      }
+    },
+    "There's very little treble in the music, which is common in older or quiet recordings. Try a brighter song.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترددات العالية في هذه الموسيقى قليلة جدًا، وهذا شائع في التسجيلات القديمة أو الهادئة. جرّب أغنية أكثر سطوعًا."
+          }
+        }
+      }
+    },
+    "The sound reaches the top of the range": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يصل الصوت إلى أعلى النطاق"
+          }
+        }
+      }
+    },
+    "The sound stops sharply at %@, where lossy encoders cut": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف الصوت فجأة عند %@، حيث تقطع المرمّزات المضغوطة"
+          }
+        }
+      }
+    },
+    "The sound stops sharply at %@, the CD-quality limit": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف الصوت فجأة عند %@، حدّ جودة CD"
+          }
+        }
+      }
+    },
+    "The sound fades out gently by %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتلاشى الصوت تدريجيًا عند %@"
+          }
+        }
+      }
+    },
+    "The highest notes keep cutting out (%lld%% of the time)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنقطع النغمات الأعلى باستمرار (%lld%% من الوقت)"
+          }
+        }
+      }
+    },
+    "The highest notes stay steady": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبقى النغمات الأعلى ثابتة"
+          }
+        }
+      }
+    },
+    "Sound above 24 kHz moves with the music": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الصوت فوق 24 كيلوهرتز يتحرك مع الموسيقى"
+          }
+        }
+      }
+    },
+    "Above 24 kHz there's only steady noise": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فوق 24 كيلوهرتز لا يوجد إلا ضجيج ثابت"
+          }
+        }
+      }
+    },
+    "All %lld bits carry sound": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كل البتات الـ%lld تحمل صوتًا"
+          }
+        }
+      }
+    },
+    "Only %lld of %lld bits carry sound, so it's a %lld-bit recording padded out": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld فقط من %2$lld بت تحمل صوتًا، فهو تسجيل %3$lld بت مُكمَّل بالأصفار"
+          }
+        }
+      }
+    },
+    "The whole song was checked": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فُحصت الأغنية كاملة"
+          }
+        }
+      }
+    },
+    "Spectrum of the song, from low to high frequencies": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طيف الأغنية من الترددات المنخفضة إلى العالية"
+          }
+        }
+      }
+    },
+    "Not on any of your servers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير متوفرة في أي من خوادمك"
+          }
+        }
+      }
+    },
+    "A tap on it": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عند النقر عليه"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة"
+          }
+        }
+      }
+    },
+    "Add Play": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف زر التشغيل"
+          }
+        }
+      }
+    },
+    "Add %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أضف %@"
+          }
+        }
+      }
+    },
+    "Advanced": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متقدّم"
+          }
+        }
+      }
+    },
+    "Album art": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صورة الألبوم"
+          }
+        }
+      }
+    },
+    "Alignment": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المحاذاة"
+          }
+        }
+      }
+    },
+    "Ambient": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محيطي"
+          }
+        }
+      }
+    },
+    "Arch": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قوس"
+          }
+        }
+      }
+    },
+    "Blank": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فارغ"
+          }
+        }
+      }
+    },
+    "Board": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لوح"
+          }
+        }
+      }
+    },
+    "Bring to Front": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إحضار إلى الأمام"
+          }
+        }
+      }
+    },
+    "Burst": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انفجار"
+          }
+        }
+      }
+    },
+    "Button": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زر"
+          }
+        }
+      }
+    },
+    "Buttons": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأزرار"
+          }
+        }
+      }
+    },
+    "Card": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بطاقة"
+          }
+        }
+      }
+    },
+    "Centre": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوسط"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيير"
+          }
+        }
+      }
+    },
+    "Clover": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برسيم"
+          }
+        }
+      }
+    },
+    "Controls": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أزرار التحكم"
+          }
+        }
+      }
+    },
+    "Cookie": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كعكة"
+          }
+        }
+      }
+    },
+    "Copy Layout": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ التخطيط"
+          }
+        }
+      }
+    },
+    "Copy a layout first: Copy Layout in a layout's menu puts it on the clipboard.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انسخ تخطيطًا أولًا: «نسخ التخطيط» في قائمة التخطيط يضعه في الحافظة."
+          }
+        }
+      }
+    },
+    "Customize": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخصيص"
+          }
+        }
+      }
+    },
+    "Customize Player…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخصيص المشغّل…"
+          }
+        }
+      }
+    },
+    "Customize…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخصيص…"
+          }
+        }
+      }
+    },
+    "Deep tone": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لون عميق"
+          }
+        }
+      }
+    },
+    "Delete this layout?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف هذا التخطيط؟"
+          }
+        }
+      }
+    },
+    "Double-tap to change it. Drag to move it.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقر مرتين لتغييره، واسحبه لتحريكه."
+          }
+        }
+      }
+    },
+    "Drawn like %@: its player decides its look.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرسوم على طريقة %@: مشغّله يحدد مظهره."
+          }
+        }
+      }
+    },
+    "Duplicate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تكرار"
+          }
+        }
+      }
+    },
+    "End": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النهاية"
+          }
+        }
+      }
+    },
+    "Essentials": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأساسيات"
+          }
+        }
+      }
+    },
+    "Extra buttons": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أزرار إضافية"
+          }
+        }
+      }
+    },
+    "Extras": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافات"
+          }
+        }
+      }
+    },
+    "Fade at the foot": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تلاشٍ في الأسفل"
+          }
+        }
+      }
+    },
+    "Filled": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ممتلئ"
+          }
+        }
+      }
+    },
+    "Flat tone": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لون مسطّح"
+          }
+        }
+      }
+    },
+    "Flower": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زهرة"
+          }
+        }
+      }
+    },
+    "Gem": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جوهرة"
+          }
+        }
+      }
+    },
+    "Glass": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زجاج"
+          }
+        }
+      }
+    },
+    "Huge": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ضخم"
+          }
+        }
+      }
+    },
+    "Layouts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التخطيطات"
+          }
+        }
+      }
+    },
+    "Look": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المظهر"
+          }
+        }
+      }
+    },
+    "Main colour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللون الرئيسي"
+          }
+        }
+      }
+    },
+    "Moving colours": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألوان متحركة"
+          }
+        }
+      }
+    },
+    "Neutral": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محايد"
+          }
+        }
+      }
+    },
+    "New Layout": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطيط جديد"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء"
+          }
+        }
+      }
+    },
+    "Nothing on this screen plays or pauses.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء في هذه الشاشة يشغّل أو يوقف مؤقتًا."
+          }
+        }
+      }
+    },
+    "Nothing to paste": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء للصق"
+          }
+        }
+      }
+    },
+    "Outlined": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محدَّد"
+          }
+        }
+      }
+    },
+    "Paste Layout": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لصق تخطيط"
+          }
+        }
+      }
+    },
+    "Plain": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بسيط"
+          }
+        }
+      }
+    },
+    "Play controls": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أزرار التشغيل"
+          }
+        }
+      }
+    },
+    "Player Layouts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطيطات المشغّل"
+          }
+        }
+      }
+    },
+    "Player Layouts…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطيطات المشغّل…"
+          }
+        }
+      }
+    },
+    "Playing from": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التشغيل من"
+          }
+        }
+      }
+    },
+    "Redo": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة %@"
+          }
+        }
+      }
+    },
+    "Rename Layout": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعادة تسمية التخطيط"
+          }
+        }
+      }
+    },
+    "Round": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دائري"
+          }
+        }
+      }
+    },
+    "Rounded": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستدير الزوايا"
+          }
+        }
+      }
+    },
+    "Second colour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللون الثاني"
+          }
+        }
+      }
+    },
+    "Seek bar": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شريط التقدّم"
+          }
+        }
+      }
+    },
+    "Send to Back": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال إلى الخلف"
+          }
+        }
+      }
+    },
+    "Show the artist": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار الفنان"
+          }
+        }
+      }
+    },
+    "Show the times": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار الأوقات"
+          }
+        }
+      }
+    },
+    "Song info": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معلومات الأغنية"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البداية"
+          }
+        }
+      }
+    },
+    "Start From": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ابدأ من"
+          }
+        }
+      }
+    },
+    "Sunny": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشمس"
+          }
+        }
+      }
+    },
+    "Swipe the card to change the song.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسحب البطاقة لتغيير الأغنية."
+          }
+        }
+      }
+    },
+    "Swipe to change the song": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اسحب لتغيير الأغنية"
+          }
+        }
+      }
+    },
+    "Tap a part of the player to swap it for another player's.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقر جزءًا من المشغّل لتستبدله بجزء من مشغّل آخر."
+          }
+        }
+      }
+    },
+    "Tap to add, or hold and drag onto the player.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقر للإضافة، أو اضغط مطولًا واسحب إلى المشغّل."
+          }
+        }
+      }
+    },
+    "Templates": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القوالب"
+          }
+        }
+      }
+    },
+    "Text size": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حجم النص"
+          }
+        }
+      }
+    },
+    "Third colour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللون الثالث"
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الوقت"
+          }
+        }
+      }
+    },
+    "Top bar": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الشريط العلوي"
+          }
+        }
+      }
+    },
+    "Turn while playing": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يدور أثناء التشغيل"
+          }
+        }
+      }
+    },
+    "Two tones": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لونان"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تراجع"
+          }
+        }
+      }
+    },
+    "Use A!'s look": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم مظهر A!"
+          }
+        }
+      }
+    },
+    "Uses this layout.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستخدم هذا التخطيط."
+          }
+        }
+      }
+    },
+    "Volume": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستوى الصوت"
+          }
+        }
+      }
+    },
+    "What it does": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "وظيفته"
+          }
+        }
+      }
+    },
+    "%@ copy": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخة من %@"
+          }
+        }
+      }
+    },
+    "%@ will be removed from this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سيُزال «%@» من هذا الآيفون."
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@، %2$@"
+          }
+        }
+      }
+    },
+    "Gesture": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيماءة"
+          }
+        }
+      }
+    },
+    "Sticker": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملصق"
+          }
+        }
+      }
+    },
+    "Morph": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحوّل"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رجوع"
+          }
+        }
+      }
+    },
+    "Me": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنا"
+          }
+        }
+      }
+    },
+    "Profile %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف %lld"
+          }
+        }
+      }
+    },
+    "Active profile": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف النشط"
+          }
+        }
+      }
+    },
+    "Add profile": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة ملف شخصي"
+          }
+        }
+      }
+    },
+    "Profiles": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملفات الشخصية"
+          }
+        }
+      }
+    },
+    "Each profile keeps its own likes, playlists, history, follows and downloads list, and can be signed into its own YouTube account. Settings and downloaded files are shared.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لكل ملف شخصي إعجاباته وقوائم تشغيله وسجله ومتابعاته وقائمة تنزيلاته، ويمكن ربطه بحساب يوتيوب خاص به. الإعدادات والملفات المنزّلة مشتركة."
+          }
+        }
+      }
+    },
+    "Import subscriptions…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استيراد الاشتراكات…"
+          }
+        }
+      }
+    },
+    "Follow channels without an account, or bring them over from NewPipe: a NewPipe, PipePipe or Tubular export or backup (.json or .zip), or a Google Takeout subscriptions.csv.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تابع القنوات بلا حساب، أو انقلها من NewPipe: ملف تصدير أو نسخة احتياطية من NewPipe أو PipePipe أو Tubular (‎.json أو ‎.zip)، أو ملف subscriptions.csv من Google Takeout."
+          }
+        }
+      }
+    },
+    "Delete this profile?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أتريد حذف هذا الملف الشخصي؟"
+          }
+        }
+      }
+    },
+    "Delete %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف %@"
+          }
+        }
+      }
+    },
+    "Its likes, playlists, history and follows leave this iPhone's list of profiles. Downloaded files other profiles use stay.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُزال إعجاباته وقوائم تشغيله وسجله ومتابعاته من ملفات هذا الآيفون. تبقى الملفات المنزّلة التي تستخدمها ملفات أخرى."
+          }
+        }
+      }
+    },
+    "Import finished": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اكتمل الاستيراد"
+          }
+        }
+      }
+    },
+    "No YouTube account": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بلا حساب يوتيوب"
+          }
+        }
+      }
+    },
+    "Emoji": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرمز التعبيري"
+          }
+        }
+      }
+    },
+    "Colour": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللون"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا شيء"
+          }
+        }
+      }
+    },
+    "Switching to this profile signs into this account, or signs out with None. Add accounts in Settings › Account.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التبديل إلى هذا الملف يسجّل الدخول بهذا الحساب، أو يسجّل الخروج عند اختيار «لا شيء». أضف الحسابات من الإعدادات › الحساب."
+          }
+        }
+      }
+    },
+    "New profile": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملف شخصي جديد"
+          }
+        }
+      }
+    },
+    "Edit profile": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعديل الملف الشخصي"
+          }
+        }
+      }
+    },
+    "Profile: %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الملف الشخصي: %@"
+          }
+        }
+      }
+    },
+    "Added %lld channels, %lld already followed.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أُضيفت %1$lld قناة، %2$lld موجودة مسبقًا."
+          }
+        }
+      }
+    },
+    "%lld channels couldn't be found.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر العثور على %lld قناة."
+          }
+        }
+      }
+    },
+    "Channels from other services were skipped: A! only plays YouTube.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُخطّيت قنوات الخدمات الأخرى: A! يشغّل يوتيوب فقط."
+          }
+        }
+      }
+    },
+    "No channels were found in that file. Pick a NewPipe export or backup, or a Google Takeout subscriptions.csv.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُعثر على قنوات في هذا الملف. اختر ملف تصدير أو نسخة احتياطية من NewPipe، أو ملف subscriptions.csv من Google Takeout."
+          }
+        }
+      }
+    },
+    "That file is too large to be a subscriptions export.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا الملف أكبر من أن يكون ملف تصدير للاشتراكات."
+          }
+        }
+      }
+    },
+    "Private": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مخفي"
+          }
+        }
+      }
+    },
+    "Smooth motion": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحركة الناعمة"
+          }
+        }
+      }
+    },
+    "Off. Turn on to smooth out 24 and 30 fps video": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقفة. فعّلها لتنعيم فيديوهات 24 و30 إطارًا في الثانية"
+          }
+        }
+      }
+    },
+    "Not supported on this iPhone": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير مدعومة على هذا الآيفون"
+          }
+        }
+      }
+    },
+    "Paused by Low Power Mode": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقفة مؤقتًا بسبب وضع الطاقة المنخفضة"
+          }
+        }
+      }
+    },
+    "Paused while the phone is hot": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقفة مؤقتًا لأن الهاتف ساخن"
+          }
+        }
+      }
+    },
+    "Paused while the video plays elsewhere": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقفة مؤقتًا أثناء عرض الفيديو في مكان آخر"
+          }
+        }
+      }
+    },
+    "Ready for when the video plays": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاهزة عند تشغيل الفيديو"
+          }
+        }
+      }
+    },
+    "Checking this video's frame rate": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجري التحقق من معدل إطارات هذا الفيديو"
+          }
+        }
+      }
+    },
+    "Not needed: this video already plays at %lld fps": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير لازمة: هذا الفيديو يُعرض أصلًا بـ %lld إطارًا في الثانية"
+          }
+        }
+      }
+    },
+    "Off for this video: your iPhone couldn't keep up. A lower quality may work.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقفة لهذا الفيديو: لم يستطع الآيفون مجاراتها. قد تنجح جودة أقل."
+          }
+        }
+      }
+    },
+    "On: %lld fps shown as %lld fps": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفعّلة: %1$lld إطارًا في الثانية تُعرض بـ %2$lld"
+          }
+        }
+      }
+    },
+    "Experimental. Adds in-between frames so 24 and 30 fps videos play smoothly at your screen's rate, up to 120 fps. Uses more battery, and pauses in Low Power Mode and when the phone is hot. Also in the video player's menu.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجريبية. تضيف إطارات وسيطة لتُعرض فيديوهات 24 و30 إطارًا في الثانية بسلاسة بمعدل شاشتك، حتى 120 إطارًا في الثانية. تستهلك بطارية أكثر، وتتوقف مؤقتًا في وضع الطاقة المنخفضة وعندما يسخن الهاتف. موجودة أيضًا في قائمة مشغّل الفيديو."
+          }
+        }
+      }
+    },
+    "Incognito": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التصفح المخفي"
+          }
+        }
+      }
+    },
+    "Incognito is on": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التصفح المخفي مفعّل"
+          }
+        }
+      }
+    },
+    "Turn Off Incognito": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف التصفح المخفي"
+          }
+        }
+      }
+    },
+    "Turn On Incognito": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشغيل التصفح المخفي"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الخصوصية"
+          }
+        }
+      }
+    },
+    "Pause watch, search and listening history, Recap, scrobbling and suggestions. Downloads, playlists and likes still save. Stays on until you turn it off.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوقف تسجيل سجل المشاهدة والبحث والاستماع والملخّص والتسجيل في Last.fm وListenBrainz والاقتراحات. التنزيلات وقوائم التشغيل والإعجابات تُحفظ كالمعتاد. يبقى مفعّلًا حتى توقفه."
+          }
+        }
+      }
+    },
+    "Share lyrics": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة الكلمات"
+          }
+        }
+      }
+    },
+    "Lyrics card": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بطاقة الكلمات"
+          }
+        }
+      }
+    },
+    "Back to lines": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "العودة إلى الأسطر"
+          }
+        }
+      }
+    },
+    "Up to %lld lines fit on a card": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتسع البطاقة لـ %lld أسطر كحد أقصى"
+          }
+        }
+      }
+    },
+    "Tap the lines you want to share": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اضغط على الأسطر التي تريد مشاركتها"
+          }
+        }
+      }
+    },
+    "%lld of %lld lines": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld من %2$lld أسطر"
+          }
+        }
+      }
+    },
+    "Card size": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مقاس البطاقة"
+          }
+        }
+      }
+    },
+    "Style": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النمط"
+          }
+        }
+      }
+    },
+    "Shape": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أشكال"
+          }
+        }
+      }
+    },
+    "Square": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مربّع"
+          }
+        }
+      }
+    },
+    "Story": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قصة"
+          }
+        }
+      }
+    },
+    "Album": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألبوم"
+          }
+        }
+      }
+    },
+    "Glow": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توهّج"
+          }
+        }
+      }
+    },
+    "Poster": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملصق"
+          }
+        }
+      }
+    },
+    "Card color %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لون البطاقة %lld"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم النسخ"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ"
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم الحفظ"
+          }
+        }
+      }
+    },
+    "Could not save": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر الحفظ"
+          }
+        }
+      }
+    },
+    "Could not make the image. Try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر إنشاء الصورة. حاول مرة أخرى."
+          }
+        }
+      }
+    },
     "Play My Smart Mix": {
       "localizations": {
         "ar": {

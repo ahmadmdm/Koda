@@ -23,6 +23,7 @@ struct MiniPlayer: View {
                 }
             }
             Spacer(minLength: 4)
+            IncognitoBadge(compact: true)
             if player.isLoading {
                 ProgressView().controlSize(.small).frame(width: 32)
             } else {

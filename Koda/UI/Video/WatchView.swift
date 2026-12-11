@@ -23,6 +23,13 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
         vc.exitsFullScreenWhenPlaybackEnds = true
         // Captions live in the content overlay so they show inline, in fullscreen and on rotation.
         if let overlay = vc.contentOverlayView {
+            // Smooth motion's frames sit at the bottom of the overlay, under the captions. Hidden (and
+            // drawing nothing) unless it is on and running.
+            let smooth = SmoothMotionController(player: player, playerController: vc)
+            smooth.view.frame = overlay.bounds
+            smooth.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            overlay.insertSubview(smooth.view, at: 0)
+            context.coordinator.smoothMotion = smooth
             let host = UIHostingController(rootView: CaptionOverlay().environment(VideoPlayerModel.shared))
             host.view.backgroundColor = .clear
             host.view.isUserInteractionEnabled = false
@@ -53,6 +60,7 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
         // SwiftUI can update the view while the app is in the background.
         context.coordinator.watchAppState(vc, player: player)
         if !context.coordinator.isDetached, vc.player !== player { vc.player = player }
+        if let smooth = context.coordinator.smoothMotion, smooth.player !== player { smooth.player = player }
         let pip = UserDefaults.standard.object(forKey: "pictureInPicture") as? Bool ?? true
         if vc.allowsPictureInPicturePlayback != pip {
             vc.allowsPictureInPicturePlayback = pip
@@ -63,6 +71,7 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
         var host: UIViewController?
+        var smoothMotion: SmoothMotionController?
         var onPullDown: ((CGFloat) -> Void)?
         var onPullDownEnded: ((CGFloat, CGFloat) -> Void)?
         private var isFullScreen = false
@@ -106,6 +115,7 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
                           !VideoPlayerModel.shared.isPictureInPictureActive else { return }
                     vc.player = nil
                     self.isDetached = true
+                    self.smoothMotion?.setSuspended(true)
                 }
             })
             for name in [UIScene.willEnterForegroundNotification, UIScene.didActivateNotification] {
@@ -132,6 +142,7 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
             // Control Center or notification pull-down: reattach and seek once, after a real detach.
             guard isDetached, let vc = controller, let player else { return }
             isDetached = false
+            smoothMotion?.setSuspended(false)
             if vc.player !== player { vc.player = player }
             guard let item = player.currentItem, item.status == .readyToPlay else { return }
             let now = player.currentTime()
@@ -389,6 +400,7 @@ struct WatchView: View {
             }
             Menu {
                 Picker("Quality", selection: $model.quality) { ForEach(VideoQualityCap.allCases) { Text($0.title).tag($0) } }
+                SmoothMotionMenuToggle()
                 Section {
                     Button("Search transcript", systemImage: "text.magnifyingglass") { showTranscript = true }
                 }

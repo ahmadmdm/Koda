@@ -494,7 +494,7 @@ struct VideoSearchView: View {
         searchFocused = false
         let q = raw.decodingHTMLEntities
         query = q; submitted = q; suggestions = []
-        library.addSearch(q, mode: .video)
+        if !IncognitoMode.isOn { library.addSearch(q, mode: .video) }
         startSearch()
     }
 

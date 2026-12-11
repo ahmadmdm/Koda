@@ -69,6 +69,8 @@ struct LyricsPanel: View {
     /// The line being sung, set by `LyricsClock`, so the lyrics redraw when it changes rather than on
     /// every one of the player's four time updates a second.
     @State private var active = -1
+    /// Set to open the lyric card screen ("Share lyrics").
+    @State private var shareRequest: LyricsShareRequest?
 
     var body: some View {
         Group {
@@ -87,11 +89,23 @@ struct LyricsPanel: View {
                     Text("Lyrics from \(lyrics?.source ?? "")").font(KodaFont.caption).foregroundStyle(.secondary).padding(.bottom, Spacing.xxl)
                 }
                 .lyricsEdgeFade()
+                .overlay(alignment: .topTrailing) {
+                    Button { share(tapped: nil) } label: {
+                        Image(systemName: "quote.bubble").frame(width: 40, height: 40)
+                    }
+                    .glassIconButton()
+                    .accessibilityLabel("Share lyrics")
+                    .padding(.trailing, 16)
+                }
             } else {
                 ContentUnavailableView("No lyrics", systemImage: "quote.bubble", description: Text("No provider has lyrics for this song yet."))
             }
         }
         .frame(maxHeight: .infinity)
+        .sheet(item: $shareRequest) { request in
+            LyricsShareSheet(request: request)
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: shareRequest?.id) { _, new in new != nil }
         .task(id: player.current?.id) {
             translations = [:]
             translationError = nil
@@ -142,6 +156,15 @@ struct LyricsPanel: View {
         guard translate, lyrics?.isSynced == true else { translations = [:]; return }
         translationConfig = nil
         translationConfig = TranslationSession.Configuration(source: nil, target: targetLanguage)
+    }
+
+    /// Opens "Share lyrics" with the lines shown now, `tapped` (an index into the synced lines) picked.
+    private func share(tapped: Int?) {
+        guard let song = player.current, let lyrics else { return }
+        let raw = lyrics.isSynced ? lyrics.synced.map(\.text) : (lyrics.plain ?? "").components(separatedBy: .newlines)
+        let request = LyricsShareRequest.make(song: song, rawLines: raw, tapped: tapped)
+        guard !request.lines.isEmpty else { return }
+        shareRequest = request
     }
 
     private func alignment(for text: String) -> TextAlignment {
@@ -196,6 +219,9 @@ struct LyricsPanel: View {
                         .animation(.spring(duration: 0.4), value: active)
                         .id(line.id)
                         .onTapGesture { player.seek(to: line.time - offset) }
+                        // Long press: "Share lyrics" with this line picked.
+                        .onLongPressGesture(minimumDuration: 0.45) { share(tapped: index) }
+                        .accessibilityAction(named: Text("Share lyrics")) { share(tapped: index) }
                     }
                     Text("Lyrics from \(source)").font(KodaFont.caption).foregroundStyle(.secondary)
                     Color.clear.frame(height: 200)
@@ -220,6 +246,9 @@ struct LyricsPanel: View {
                     }
                     Section("Words") {
                         Toggle("Karaoke words", isOn: $karaoke)
+                    }
+                    Section {
+                        Button("Share lyrics", systemImage: "quote.bubble") { share(tapped: active >= 0 ? active : nil) }
                     }
                     Section("Translation") {
                         Toggle("Translate lyrics", isOn: $translate)

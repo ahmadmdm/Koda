@@ -24,6 +24,7 @@ struct KodaApp: App {
         Task {
             try? await Task.sleep(for: .seconds(1))
             Scrobbler.shared.start()
+            KodaCloud.shared.start()
             await LocalMusicLibrary.shared.rescan()
         }
         Task.detached(priority: .utility) { Diagnostics.shared.start() }

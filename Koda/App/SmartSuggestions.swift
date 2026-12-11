@@ -12,6 +12,7 @@ enum SmartSuggestions {
     /// A play the listener started: an INPlayMediaIntent interaction, which iOS learns from for
     /// "Play … in A!" suggestions. Tapping one goes through `KodaPlayMediaHandler`'s search.
     static func donatePlay(_ song: Song) {
+        guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
         guard !song.isLocal, lastDonated != song.id else { return }
         lastDonated = song.id
         let item = INMediaItem(identifier: song.id, title: song.title, type: .song, artwork: nil, artist: song.artist)
@@ -26,6 +27,7 @@ enum SmartSuggestions {
 
     /// The smart mix was played: iOS learns when, and suggests it around that time.
     static func donateSmartMix() {
+        guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
         Task { _ = try? await IntentDonationManager.shared.donate(intent: PlaySmartMixIntent()) }
     }
 }

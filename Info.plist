@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>CFBundleSpokenName</key>
 	<string>A</string>
 	<key>CFBundleURLTypes</key>
@@ -37,6 +39,8 @@
 		<string>_googlecast._tcp</string>
 		<string>_CC1AD845._googlecast._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>A! uses the camera to scan the QR code another of your devices shows, to add this device to your Koda Cloud account.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>A! looks for Chromecast and other Google Cast devices on your Wi-Fi, so you can play music and videos on them.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

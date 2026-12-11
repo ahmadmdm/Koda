@@ -121,20 +121,24 @@ nonisolated final class LibraryWriter: Sendable {
 @MainActor
 @Observable
 final class LibraryStore {
-    static let shared = LibraryStore()
+    static let shared = LibraryStore(profiles: .shared, linksAccounts: true)
 
-    var data: LibraryData { didSet { derived = Derived(); scheduleSave() } }
+    var data: LibraryData { didSet { derived = Derived(); if !loading { scheduleSave() } } }
 
-    private static let fileURL: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("library.json")
-    }()
+    /// The device's profiles; this store holds the active one's library.
+    @ObservationIgnored let profiles: ProfileStore
+    /// Posted on the main actor after the library of another profile has been loaded.
+    static let didSwitchProfile = Notification.Name("KodaLibraryDidSwitchProfile")
+
     @ObservationIgnored private var saveTask: Task<Void, Never>?
-    @ObservationIgnored private let writer = LibraryWriter(url: LibraryStore.fileURL)
+    @ObservationIgnored private var writer: LibraryWriter?
     @ObservationIgnored private var generation = 0
     /// The file is there but couldn't be read (still locked, say): saving would replace it.
     @ObservationIgnored private var savingBlocked = false
+    /// Set while a profile's library is put in place: loading is not an edit to save.
+    @ObservationIgnored private var loading = false
+    /// The app's store moves the YouTube account along with the profile; a test's doesn't.
+    @ObservationIgnored private let linksAccounts: Bool
     @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
 
     /// Values worked out from `plays`, kept until `data` next changes: Home, Speed dial and CarPlay
@@ -146,23 +150,11 @@ final class LibraryStore {
     }
     @ObservationIgnored private var derived = Derived()
 
-    init() {
-        let raw = try? Data(contentsOf: Self.fileURL)
-        if let raw, let decoded = try? JSONDecoder().decode(LibraryData.self, from: raw) {
-            data = decoded
-            data.videoSearches = data.videoSearches.map(\.decodingHTMLEntities)
-            data.musicSearches = data.musicSearches.map(\.decodingHTMLEntities)
-        } else {
-            data = LibraryData()
-            let url = Self.fileURL
-            if raw != nil {
-                // A file that doesn't decode is kept aside rather than overwritten by the first save.
-                let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
-                try? FileManager.default.moveItem(at: url, to: aside)
-            } else if FileManager.default.fileExists(atPath: url.path) {
-                savingBlocked = true
-            }
-        }
+    init(profiles: ProfileStore, linksAccounts: Bool = false) {
+        self.profiles = profiles
+        self.linksAccounts = linksAccounts
+        data = LibraryData()
+        loadActiveProfile()
         // The debounced save may not get its 400 ms before iOS suspends the app: a like, a playlist
         // edit or a hide made just before the phone locks would otherwise be lost.
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
@@ -170,6 +162,130 @@ final class LibraryStore {
                 MainActor.assumeIsolated { self?.flush() }
             })
         }
+        // Launched in the background before the first unlock: the files were unreadable. Read them now.
+        lifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.retryBlockedLoad() }
+        })
+        if linksAccounts {
+            // Signing in, switching or signing out in Settings changes the active profile's account.
+            lifecycleObservers.append(NotificationCenter.default.addObserver(forName: AccountSession.didChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.followActiveAccount() }
+            })
+        }
+    }
+
+    /// Reads the active profile's library into `data`, with the rules the single library had: a
+    /// file that doesn't decode is kept aside, and one that can't be read blocks saving over it.
+    private func loadActiveProfile() {
+        savingBlocked = false
+        guard let id = profiles.activeId else {
+            // No roster yet (locked): nothing may be written until it can be read.
+            writer = nil
+            savingBlocked = true
+            setLoaded(LibraryData())
+            return
+        }
+        let url = profiles.libraryURL(for: id)
+        // A profile with nothing saved yet may have no folder: the first save would fail without one.
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        writer = LibraryWriter(url: url)
+        let raw = try? Data(contentsOf: url)
+        if let raw, var decoded = try? JSONDecoder().decode(LibraryData.self, from: raw) {
+            decoded.videoSearches = decoded.videoSearches.map(\.decodingHTMLEntities)
+            decoded.musicSearches = decoded.musicSearches.map(\.decodingHTMLEntities)
+            setLoaded(decoded)
+        } else {
+            if raw != nil {
+                // A file that doesn't decode is kept aside rather than overwritten by the first save.
+                let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
+                try? FileManager.default.moveItem(at: url, to: aside)
+            } else if FileManager.default.fileExists(atPath: url.path) {
+                savingBlocked = true
+            }
+            setLoaded(LibraryData())
+        }
+    }
+
+    private func setLoaded(_ new: LibraryData) {
+        loading = true
+        data = new
+        loading = false
+    }
+
+    private func retryBlockedLoad() {
+        guard savingBlocked else { return }
+        profiles.reloadIfNeeded()
+        loadActiveProfile()
+        if !savingBlocked { NotificationCenter.default.post(name: Self.didSwitchProfile, object: nil) }
+    }
+
+    // MARK: Profiles
+
+    /// The profile whose library this is.
+    var activeProfile: KodaProfile? {
+        access(keyPath: \.data)
+        return profiles.active
+    }
+
+    /// Saves this profile's library, loads `id`'s, and signs into its YouTube account (or out).
+    /// Everything reading `data` redraws with the other library; no restart.
+    func switchProfile(to id: UUID) {
+        guard profiles.activeId != id, profiles.profile(id) != nil else { return }
+        flush()
+        // A library still blocked (unreadable) is not this profile's real one: never save it.
+        profiles.setActive(id)
+        loadActiveProfile()
+        if linksAccounts { applyLinkedAccount() }
+        NotificationCenter.default.post(name: Self.didSwitchProfile, object: nil)
+    }
+
+    /// Creates a profile and switches to it.
+    @discardableResult
+    func createProfile(name: String, emoji: String, colour: Int, accountId: UUID? = nil, switchTo: Bool = true) -> KodaProfile? {
+        guard let p = profiles.create(name: name, emoji: emoji, colour: colour, accountId: accountId) else { return nil }
+        if switchTo { switchProfile(to: p.id) }
+        return p
+    }
+
+    /// Removes a profile (its folder goes to Profiles/Deleted). The active one is left first, for
+    /// the oldest other profile. The last profile can't be removed.
+    @discardableResult
+    func deleteProfile(_ id: UUID) -> Bool {
+        guard profiles.profiles.count > 1, profiles.profile(id) != nil else { return false }
+        if profiles.activeId == id, let next = profiles.profiles.first(where: { $0.id != id }) {
+            switchProfile(to: next.id)
+        }
+        return profiles.remove(id)
+    }
+
+    /// Whether a downloaded file is still listed by another profile, so deleting it from this
+    /// profile's downloads must leave the file on disk.
+    func downloadFileIsKeptByAnotherProfile(_ fileName: String) -> Bool {
+        profiles.otherLibraryURLs(than: profiles.activeId).contains { url in
+            guard let raw = try? Data(contentsOf: url) else {
+                // Unreadable (locked) but there: assume it may list the file.
+                return FileManager.default.fileExists(atPath: url.path)
+            }
+            guard let other = try? JSONDecoder().decode(LibraryData.self, from: raw) else { return false }
+            return other.downloads.contains { $0.fileName == fileName }
+        }
+    }
+
+    private func applyLinkedAccount() {
+        guard let profile = profiles.active else { return }
+        let session = AccountSession.shared
+        let target = profile.accountId.flatMap { id in session.all.contains { $0.id == id } ? id : nil }
+        if session.active?.id != target { session.switchTo(target) }
+        if profile.accountId != target { var p = profile; p.accountId = target; profiles.update(p) }
+    }
+
+    private func followActiveAccount() {
+        guard var profile = profiles.active else { return }
+        let current = AccountSession.shared.active?.id
+        guard profile.accountId != current else { return }
+        profile.accountId = current
+        profiles.update(profile)
     }
 
     /// Writes the library now, for when the app leaves the screen or quits: the scheduled
@@ -177,16 +293,16 @@ final class LibraryStore {
     func flush() {
         saveTask?.cancel()
         saveTask = nil
-        guard !savingBlocked else { return }
+        guard !savingBlocked, let writer else { return }
         generation += 1
         writer.write(data, generation: generation)
     }
 
     private func scheduleSave() {
         saveTask?.cancel()
-        guard !savingBlocked else { return }
+        guard !savingBlocked, let writer else { return }
         generation += 1
-        let snapshot = data, writer = writer, generation = generation
+        let snapshot = data, generation = generation
         saveTask = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
@@ -433,6 +549,24 @@ final class LibraryStore {
     func forgetSubscriptions(of accounts: Set<UUID>) {
         let updated = FollowedChannels.forgetting(accounts: Set(accounts.map(\.uuidString)), in: data.subscriptions)
         if updated != data.subscriptions { data.subscriptions = updated }
+    }
+
+    /// Follows channels from an imported list on the device, without an account, skipping those
+    /// already followed. Returns the ids followed now and how many were there already.
+    @discardableResult
+    func followOnDevice(_ channels: [ChannelSummary]) -> (added: [String], existing: Int) {
+        let outcome = FollowedChannels.followingOnDevice(channels, account: accountKey, into: data.subscriptions)
+        if outcome.result != data.subscriptions { data.subscriptions = outcome.result }
+        return (outcome.added, outcome.existing)
+    }
+
+    /// Fills in a followed channel's picture and name once they are known (after an import).
+    func updateFollowedChannel(_ id: String, name: String?, avatar: String?) {
+        guard let i = data.subscriptions.firstIndex(where: { $0.id == id }) else { return }
+        var c = data.subscriptions[i]
+        if let avatar, c.avatar == nil { c.avatar = avatar }
+        if let name, !name.isEmpty, c.name.isEmpty || c.name == c.id { c.name = name }
+        if c != data.subscriptions[i] { data.subscriptions[i] = c }
     }
 
     func hideChannel(_ channel: ChannelSummary) {

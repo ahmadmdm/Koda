@@ -91,4 +91,32 @@ nonisolated enum FollowedChannels {
             return c.accounts!.isEmpty && c.onDevice != true ? nil : c
         }
     }
+    /// Follows imported channels on the device (a NewPipe or Takeout list), in the file's order,
+    /// after the ones already followed. A channel the viewer already follows (on the device or
+    /// through `account`) is left as it is and counted as existing; one only another account has
+    /// becomes the device's too. Repeats inside the file count once.
+    static func followingOnDevice(_ channels: [ChannelSummary], account: String?,
+                                  into all: [ChannelSummary]) -> (result: [ChannelSummary], added: [String], existing: Int) {
+        var result = all
+        var index = Dictionary(result.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        var added: [String] = []
+        var existing = 0
+        for channel in channels where !channel.id.isEmpty && seen.insert(channel.id).inserted {
+            if let i = index[channel.id] {
+                if result[i].isFollowed(by: account) { existing += 1; continue }
+                result[i].onDevice = true
+                if result[i].name.isEmpty { result[i].name = channel.name }
+                if result[i].avatar == nil { result[i].avatar = channel.avatar }
+            } else {
+                var c = channel
+                c.accounts = []
+                c.onDevice = true
+                index[c.id] = result.count
+                result.append(c)
+            }
+            added.append(channel.id)
+        }
+        return (result, added, existing)
+    }
 }

@@ -558,6 +558,7 @@ final class MusicPlayer {
 
     private func handleFailure(_ song: Song, error: Error?) {
         playbackLog.error("item failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
+        LosslessStreamSource.shared.playbackFailed(song.id)
         guard current?.id == song.id else { return }
         let attempts = failureCounts[song.id, default: 0]
         // A refused URL is usually an expired link or visitor token. Cars lose and regain the
@@ -599,6 +600,7 @@ final class MusicPlayer {
             return (file, nil)
         }
         if let local = DownloadManager.shared.localURL(for: song.id) { return (local, nil) }
+        if !isCasting, let lossless = await LosslessStreamSource.shared.url(for: song) { return (lossless, nil) }
         // A song played before: its copy survives a dead connection.
         if let cached = PlaybackCache.shared.localURL(for: song.id) { return (cached, nil) }
         if let cached = resolved[song.id], cached.expires > .now { return (cached.url, cached.loudness) }
@@ -913,6 +915,7 @@ final class MusicPlayer {
     /// library file and redraws every view of the library, so it happens every 30 seconds (and when
     /// the app goes to the background), not every few.
     private func updatePlayRecord() {
+        guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
         guard let song = current, listenedSeconds >= 10 else { return }
         if let i = playRecordIndex, library.data.plays.indices.contains(i), library.data.plays[i].song.id == song.id {
             guard listenedSeconds - lastRecordedSeconds >= 30 else { return }

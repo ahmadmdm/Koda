@@ -64,7 +64,7 @@ final class DownloadManager {
     /// leaves that song alone instead of fetching it again.
     func delete(_ id: String, bySmartDownloads: Bool = false) {
         if !bySmartDownloads { SmartDownloads.shared.userRemoved(id) }
-        if let d = library.data.downloads.first(where: { $0.song.id == id }) {
+        if let d = library.data.downloads.first(where: { $0.song.id == id }), !library.downloadFileIsKeptByAnotherProfile(d.fileName) {
             try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(d.fileName))
         }
         library.data.downloads.removeAll { $0.song.id == id }
@@ -75,6 +75,7 @@ final class DownloadManager {
     var totalBytes: Int64 { library.data.downloads.reduce(0) { $0 + $1.bytes } }
 
     private func run(_ song: Song, token: UUID) async {
+        if await LosslessDownloads.handled(song, by: self) { if tasks[song.id]?.token == token { tasks[song.id] = nil }; return }
         let fileName = "\(song.id).m4a"
         let target = Self.directory.appendingPathComponent(fileName)
         do {

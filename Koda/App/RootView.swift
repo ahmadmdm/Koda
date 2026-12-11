@@ -31,6 +31,7 @@ struct RootView: View {
                     Group {
                         if app.mode == .music { MusicLibraryView() } else { VideoLibraryView() }
                     }
+                    .profileSwitcherToolbar()
                     .kodaDestinations()
                 }
             }

@@ -94,6 +94,7 @@ struct MusicHomeView: View {
         .regionalCategoryDestination()
         .toolbar {
             ToolbarItem(placement: .principal) { ModeSwitcher() }
+            if IncognitoMode.shared.enabled { ToolbarItem(placement: .topBarLeading) { IncognitoBadge() } }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.recap) { Image(systemName: "chart.bar.xaxis") }
                     .accessibilityLabel("Recap")

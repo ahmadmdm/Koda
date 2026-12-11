@@ -2,6 +2,24 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "NSCameraUsageDescription": {
+      "comment": "Why the app uses the camera: scanning a Koda Cloud pairing QR code.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستخدم A! الكاميرا لمسح رمز QR الذي يعرضه جهاز آخر من أجهزتك، لإضافة هذا الجهاز إلى حسابك في Koda Cloud."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A! uses the camera to scan the QR code another of your devices shows, to add this device to your Koda Cloud account."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription": {
       "comment": "Why the app looks for Cast devices on the local network.",
       "extractionState": "manual",

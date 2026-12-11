@@ -170,7 +170,7 @@ struct MusicSearchView: View {
         submitted = q
         suggestions = []
         suggestedResults = []
-        library.addSearch(q, mode: .music)
+        if !IncognitoMode.isOn { library.addSearch(q, mode: .music) }
         startSearch()
     }
 

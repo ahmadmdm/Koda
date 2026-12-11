@@ -270,6 +270,7 @@ final class Scrobbler {
     }
 
     private func sample() {
+        guard !IncognitoMode.isOn else { resetTracking(); return } // Incognito: no now playing, no scrobble, no sending.
         let player = MusicPlayer.shared
         guard active, let song = player.current, !song.isVideo else { resetTracking(); return }
         let artist = song.artist.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -53,7 +53,7 @@ struct MusicLibraryView: View {
         }
         .readableContentWidth()
         .navigationTitle("Library")
-        .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() }; ToolbarItem(placement: .topBarTrailing) { EditButton() } }
+        .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() }; ToolbarItem(placement: .topBarLeading) { IncognitoToggleButton() }; ToolbarItem(placement: .topBarTrailing) { EditButton() } }
         .alert("New Playlist", isPresented: $showNewPlaylist) {
             TextField("Name", text: $newName)
             Button("Create") { library.createPlaylist(newName.isEmpty ? String(localized: "My Playlist") : newName); newName = "" }

@@ -8,13 +8,19 @@ struct PlayerView: View {
     @Environment(ArtworkTint.self) private var tint
     @Environment(CastManager.self) private var cast
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.layoutDirection) private var layoutDirection
     @AppStorage("playerStyle") private var styleRaw = PlayerStyle.classic.rawValue
     @State private var showQueue = false
     @State private var showLyrics = false
     @State private var showStylePicker = false
     @State private var dragOffset: CGFloat = 0
     @State private var sidePanel = SidePanel.lyrics
+    @State private var editorRequest: LayoutEditorRequest?
+    @State private var showLayouts = false
+    /// This phone's safe area, width over height, which a new layout's square pieces are kept square on.
+    @State private var areaAspect = 393.0 / 759.0
     @Environment(\.horizontalSizeClass) private var sizeClass
+    private var layouts: PlayerLayoutStore { .shared }
 
     enum SidePanel: Hashable { case lyrics, queue }
 
@@ -24,27 +30,33 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            PlayerBackground(style: style)
-            VStack(spacing: 0) {
-                header
-                if isWide {
-                    wideBody
-                } else {
-                    if showLyrics {
-                        LyricsPanel().transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        PlayerControls(compact: true).padding(.horizontal, 24).padding(.bottom, 8)
+            if style == .custom {
+                customBody
+            } else {
+                PlayerBackground(style: style)
+                VStack(spacing: 0) {
+                    header
+                    if isWide {
+                        wideBody
                     } else {
-                        styleBody.transition(.opacity)
+                        if showLyrics {
+                            LyricsPanel().transition(.opacity.combined(with: .scale(scale: 0.96)))
+                            PlayerControls(compact: true).padding(.horizontal, 24).padding(.bottom, 8)
+                        } else {
+                            styleBody.transition(.opacity)
+                        }
+                        CastingLabel().padding(.bottom, Spacing.xs)
+                        bottomBar
                     }
-                    CastingLabel().padding(.bottom, Spacing.xs)
-                    bottomBar
                 }
             }
         }
         // On a wide layout lyrics and the queue are always beside the artwork, so the Bento tiles pick the panel instead.
-        .onChange(of: showLyrics) { _, on in if on && isWide { sidePanel = .lyrics; showLyrics = false } }
-        .onChange(of: showQueue) { _, on in if on && isWide { sidePanel = .queue; showQueue = false } }
+        .onChange(of: showLyrics) { _, on in if on && isWide && style != .custom { sidePanel = .lyrics; showLyrics = false } }
+        .onChange(of: showQueue) { _, on in if on && isWide && style != .custom { sidePanel = .queue; showQueue = false } }
         .animation(.smooth, value: cast.isConnected)
+        .environment(\.layoutActions, layoutActions)
+        .onGeometryChange(for: Double.self) { $0.size.width / max(1, $0.size.height) } action: { areaAspect = $0 }
         .toastOverlay()
         .offset(y: dragOffset)
         .gesture(DragGesture().onChanged { v in if v.translation.height > 0 { dragOffset = v.translation.height } }
@@ -58,10 +70,93 @@ struct PlayerView: View {
         // While the queue sheet is up it presents the playlist sheet itself.
         .addToPlaylistPresenter(isActive: !showQueue)
         .sheet(isPresented: $showQueue) { QueueView(presentsAddToPlaylist: true).presentationDetents([.medium, .large]).presentationBackground(.thinMaterial) }
-        .sheet(isPresented: $showStylePicker) { StylePicker(selection: $styleRaw).presentationDetents([.height(330)]) }
+        .sheet(isPresented: $showStylePicker) {
+            StylePicker(selection: $styleRaw,
+                        // After the sheet has gone: a cover cannot be presented while it is still leaving.
+                        onCustomize: { Task { try? await Task.sleep(for: .milliseconds(450)); openCustomize() } },
+                        onLayouts: { Task { try? await Task.sleep(for: .milliseconds(450)); showLayouts = true } })
+                .presentationDetents([.height(500)])
+        }
+        .fullScreenCover(item: $editorRequest) { request in
+            LayoutEditorView(request: request) { saved in useLayout(saved) }
+        }
+        .fullScreenCover(isPresented: $showLayouts) {
+            LayoutGalleryView { chosen in useLayout(chosen) }
+        }
+        .sheet(isPresented: Bindable(SleepEndTimePresenter.shared).isPresented) { SleepEndTimePicker().presentationDetents([.height(360)]) }
         .alert("Playback", isPresented: Binding(get: { player.errorMessage != nil }, set: { if !$0 { player.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(player.errorMessage ?? "") }
+    }
+
+    private var layoutActions: LayoutActions {
+        LayoutActions(collapse: { dismiss() },
+                      openQueue: { showQueue = true },
+                      toggleLyrics: { showLyrics.toggle() },
+                      openStylePicker: { showStylePicker = true },
+                      openCustomize: openCustomize,
+                      openLayouts: { showLayouts = true },
+                      lyricsShown: showLyrics)
+    }
+
+    /// Saved (or chosen) in the editor or the gallery: it becomes the layout in use and the player Custom.
+    private func useLayout(_ layout: PlayerLayout) {
+        layouts.save(layout)
+        layouts.setActive(layout.id)
+        styleRaw = PlayerStyle.custom.rawValue
+    }
+
+    /// The simple editor: on the layout in use from Custom, or on a new layout started from the player
+    /// on screen from any other style.
+    private func openCustomize() {
+        if style == .custom, let active = layouts.active {
+            editorRequest = LayoutEditorRequest(layout: active, isNew: false)
+        } else {
+            let aspect = areaAspect
+            let preset = PlayerLayoutPresets.forStyle(style == .custom ? PlayerStyle.classic.rawValue : styleRaw)
+            let name = (style == .custom ? PlayerStyle.classic : style).title
+            editorRequest = LayoutEditorRequest(layout: PlayerLayoutPresets.build(preset, name: name, aspect: aspect, mirrored: layoutDirection == .rightToLeft), isNew: true)
+        }
+    }
+
+    /// The Custom style: the layout in use over its background, with nothing of the built-in chrome. With
+    /// nothing saved it draws the Classic preset, so choosing Custom never opens onto an empty screen.
+    private var customBody: some View {
+        // Read inside the safe area (a reader that ignores it reports no insets), then drawn over the whole screen.
+        GeometryReader { safe in
+            let insets = AreaInsets(left: safe.safeAreaInsets.leading, top: safe.safeAreaInsets.top,
+                                    right: safe.safeAreaInsets.trailing, bottom: safe.safeAreaInsets.bottom)
+            let full = CGSize(width: safe.size.width + insets.left + insets.right, height: safe.size.height + insets.top + insets.bottom)
+            let areaW = safe.size.width
+            let areaH = safe.size.height
+            let layout = layouts.active ?? PlayerLayoutPresets.build(.classic, name: PlayerStyle.classic.title,
+                                                                    aspect: areaW / max(1, areaH), mirrored: layoutDirection == .rightToLeft)
+            ZStack(alignment: .topLeading) {
+                LayoutBackgroundView(background: layout.background)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 0.5) { showLayouts = true }
+                    .accessibilityAction(named: Text("Player Layouts")) { showLayouts = true }
+                CustomPlayerCanvas(layout: layout, size: full, insets: insets, showsBackground: false)
+                if showLyrics {
+                    let top = insets.top + 8
+                    let bottom = insets.top + LayoutGeometry.controlsTop(layout) * areaH - 8
+                    LyricsPanel()
+                        .frame(width: max(0, full.width - 24), height: max(160, bottom - top))
+                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 28))
+                        .overlay(alignment: .topTrailing) {
+                            Button { showLyrics = false } label: { Image(systemName: "xmark").font(KodaFont.headline).frame(width: 36, height: 36) }
+                                .glassIconButton()
+                                .padding(10)
+                                .accessibilityLabel("Close")
+                        }
+                        .offset(x: 12, y: top)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
+            .overlay(alignment: .bottom) { CastingLabel().padding(.bottom, insets.bottom + 2) }
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
+            .offset(x: -insets.left, y: -insets.top)
+        }
     }
 
     @ViewBuilder private var styleBody: some View {
@@ -72,6 +167,10 @@ struct PlayerView: View {
         case .canvas: CanvasStyle(onLongPress: { showStylePicker = true })
         case .bento: BentoStyle(onLongPress: { showStylePicker = true }, showLyrics: $showLyrics, showQueue: $showQueue)
         case .dial: DialStyle(onLongPress: { showStylePicker = true })
+        case .gesture: GestureStyle(onLongPress: { showStylePicker = true })
+        case .sticker: StickerStyle(onLongPress: { showStylePicker = true })
+        case .morph: MorphStyle(onLongPress: { showStylePicker = true })
+        case .custom: EmptyView()
         }
     }
 
@@ -81,13 +180,11 @@ struct PlayerView: View {
                 .glassIconButton()
                 .accessibilityLabel("Close")
             Spacer()
-            VStack(spacing: 0) {
-                Text("PLAYING FROM").font(KodaFont.sans(11, .bold, .caption2)).foregroundStyle(.secondary)
-                Text(player.current?.album ?? (player.radioEnabled ? String(localized: "Radio") : String(localized: "Queue"))).font(KodaFont.sans(13, .bold, .footnote)).lineLimit(1)
-            }
-            .padding(.horizontal, Spacing.xs)
+            PlayingFromLabel()
             Spacer()
-            PlayerMenu(showStylePicker: $showStylePicker)
+            PlayerMenu(onStyle: { showStylePicker = true }, onCustomize: openCustomize, onLayouts: { showLayouts = true })
+                .glassIconButton()
+                .accessibilityLabel("More")
         }
         .padding(.horizontal, Spacing.l).padding(.top, Spacing.xs)
     }
@@ -155,6 +252,8 @@ struct PlayerView: View {
 
 struct PlayerBackground: View {
     var style: PlayerStyle
+    /// Draws the ambient field even when the Ambient Background setting is off (a custom layout chose it).
+    var forced = false
     @Environment(MusicPlayer.self) private var player
     @Environment(ArtworkTint.self) private var tint
     @AppStorage("ambientBackground") private var ambient = true
@@ -162,7 +261,7 @@ struct PlayerBackground: View {
     var body: some View {
         ZStack {
             Color(.systemBackground)
-            if ambient || style == .canvas {
+            if ambient || forced || style == .canvas {
                 Artwork(url: player.current?.largeArtwork ?? player.current?.artwork, cornerRadius: 0)
                     .scaleEffect(style == .canvas ? 1.1 : 1.6)
                     .blur(radius: style == .canvas ? 18 : 70)
@@ -194,6 +293,9 @@ struct ArtworkGestures: ViewModifier {
 struct TitleBlock: View {
     var alignment: HorizontalAlignment = .leading
     var titleFont: Font = KodaFont.title2
+    /// Off where Like is a block of its own (the Custom player).
+    var showsLike = true
+    var showsArtist = true
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
@@ -202,15 +304,17 @@ struct TitleBlock: View {
         HStack(alignment: .center) {
             VStack(alignment: alignment, spacing: 4) {
                 Text(player.current?.title ?? "").font(titleFont).lineLimit(2)
+                if showsArtist {
                 Button {
                     if let id = player.current?.artistId { app.navigate(.artist(id)) }
                 } label: {
                     Text(player.current?.artist ?? "").font(KodaFont.title3).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .buttonStyle(.plain)
+                }
             }
             .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
-            if let song = player.current {
+            if showsLike, let song = player.current {
                 Button { library.toggleLike(song) } label: {
                     Image(systemName: library.isLiked(song) ? "heart.fill" : "heart")
                         .font(KodaFont.title2).foregroundStyle(library.isLiked(song) ? .pink : .primary)
@@ -225,6 +329,7 @@ struct TitleBlock: View {
 }
 
 struct SeekBar: View {
+    var showsTimes = true
     @Environment(MusicPlayer.self) private var player
     @State private var dragging: Double?
 
@@ -249,12 +354,14 @@ struct SeekBar: View {
                 .animation(.spring(duration: 0.25), value: dragging == nil)
             }
             .frame(height: 22)
+            if showsTimes {
             HStack {
                 Text(value.formattedDuration)
                 Spacer()
                 Text("-" + max(0, duration - value).formattedDuration)
             }
             .font(KodaFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
         }
         .environment(\.layoutDirection, .leftToRight)
         .onChange(of: player.current?.id) { _, _ in dragging = nil }
@@ -338,12 +445,30 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-struct PlayerMenu: View {
-    @Binding var showStylePicker: Bool
+/// "Playing from" and the album or the queue, over the middle of the player's top bar.
+struct PlayingFromLabel: View {
+    @Environment(MusicPlayer.self) private var player
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("PLAYING FROM").font(KodaFont.sans(11, .bold, .caption2)).foregroundStyle(.secondary)
+            Text(player.current?.album ?? (player.radioEnabled ? String(localized: "Radio") : String(localized: "Queue"))).font(KodaFont.sans(13, .bold, .footnote)).lineLimit(1)
+        }
+        .padding(.horizontal, Spacing.xs)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The player's menu. The label is the round glass button of the built-in players unless a custom
+/// layout's Options button draws its own.
+struct PlayerMenu<MenuLabel: View>: View {
+    var onStyle: () -> Void
+    var onCustomize: () -> Void = {}
+    var onLayouts: () -> Void = {}
+    @ViewBuilder var label: () -> MenuLabel
     @Environment(MusicPlayer.self) private var player
     @Environment(AppState.self) private var app
     @Environment(DownloadManager.self) private var downloads
-    @State private var pickEndTime = false
 
     var body: some View {
         Menu {
@@ -368,22 +493,48 @@ struct PlayerMenu: View {
                 }
             }
             Menu("Sleep Timer", systemImage: player.sleepTimerEnd != nil || player.sleepAtEndOfTrack ? "moon.zzz.fill" : "moon.zzz") {
-                ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) minutes") { player.setSleepTimer(minutes: m) } }
-                Button("End of track") { player.sleepAtEnd() }
-                Button("At a Time…", systemImage: "clock") { pickEndTime = true }
-                if let end = player.sleepTimerEnd {
-                    Text("Stops at \(end.formatted(date: .omitted, time: .shortened))")
-                }
-                if player.sleepTimerEnd != nil || player.sleepAtEndOfTrack { Button("Turn Off", role: .destructive) { player.setSleepTimer(minutes: nil) } }
+                SleepTimerItems()
             }
-            Button("Player Style…", systemImage: "paintbrush") { showStylePicker = true }
+            Button("Player Style…", systemImage: "paintbrush") { onStyle() }
+            Button("Customize Player…", systemImage: "square.on.square.dashed") { onCustomize() }
+            Button("Player Layouts…", systemImage: "rectangle.stack") { onLayouts() }
         } label: {
-            Image(systemName: "ellipsis").font(KodaFont.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
+            label()
         }
-        .glassIconButton()
-        .accessibilityLabel("More")
-        .sheet(isPresented: $pickEndTime) { SleepEndTimePicker().presentationDetents([.height(360)]) }
     }
+}
+
+extension PlayerMenu where MenuLabel == AnyView {
+    init(onStyle: @escaping () -> Void, onCustomize: @escaping () -> Void = {}, onLayouts: @escaping () -> Void = {}) {
+        self.onStyle = onStyle
+        self.onCustomize = onCustomize
+        self.onLayouts = onLayouts
+        self.label = {
+            AnyView(Image(systemName: "ellipsis").font(KodaFont.headline).frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon))
+        }
+    }
+}
+
+/// The sleep timer's choices, in the player's menu and behind a custom layout's Sleep Timer button.
+struct SleepTimerItems: View {
+    @Environment(MusicPlayer.self) private var player
+
+    var body: some View {
+        ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) minutes") { player.setSleepTimer(minutes: m) } }
+        Button("End of track") { player.sleepAtEnd() }
+        Button("At a Time…", systemImage: "clock") { SleepEndTimePresenter.shared.isPresented = true }
+        if let end = player.sleepTimerEnd {
+            Text("Stops at \(end.formatted(date: .omitted, time: .shortened))")
+        }
+        if player.sleepTimerEnd != nil || player.sleepAtEndOfTrack { Button("Turn Off", role: .destructive) { player.setSleepTimer(minutes: nil) } }
+    }
+}
+
+/// Opens "At a Time…" from a menu, whose own views go away with it: the player screen hosts the sheet.
+@MainActor @Observable
+final class SleepEndTimePresenter {
+    static let shared = SleepEndTimePresenter()
+    var isPresented = false
 }
 
 /// Sleep Timer › At a Time…: the music stops the next time the clock shows the chosen time.
@@ -423,6 +574,8 @@ struct SleepEndTimePicker: View {
 
 struct StylePicker: View {
     @Binding var selection: String
+    var onCustomize: () -> Void = {}
+    var onLayouts: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -435,7 +588,7 @@ struct StylePicker: View {
                             Image(systemName: s.icon).font(KodaFont.title).frame(height: 32)
                             Text(s.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 90)
+                        .frame(maxWidth: .infinity, minHeight: 76)
                         .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                         .contentShape(.rect(cornerRadius: Radius.large))
                     }
@@ -445,6 +598,13 @@ struct StylePicker: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+            HStack(spacing: Spacing.s) {
+                Button("Customize…", systemImage: "square.on.square.dashed") { dismiss(); onCustomize() }
+                    .buttonStyle(.glassProminent)
+                Button("Layouts", systemImage: "rectangle.stack") { dismiss(); onLayouts() }
+                    .buttonStyle(.glass)
+            }
+            .font(KodaFont.headline)
         }
         .padding(Spacing.xl)
     }
@@ -629,7 +789,7 @@ struct DialStyle: View {
 
 /// The dial's ring and times read the play position on their own, so the rest of the Dial style
 /// (the spinning artwork, the title, the controls) doesn't redraw four times a second.
-private struct DialProgress: View {
+struct DialProgress: View {
     @Environment(MusicPlayer.self) private var player
     var body: some View {
         Circle().trim(from: 0, to: player.duration > 0 ? player.currentTime / player.duration : 0)
@@ -639,7 +799,7 @@ private struct DialProgress: View {
     }
 }
 
-private struct DialTimes: View {
+struct DialTimes: View {
     @Environment(MusicPlayer.self) private var player
     var body: some View {
         HStack {
@@ -648,5 +808,64 @@ private struct DialTimes: View {
             Text(player.duration.formattedDuration)
         }
         .font(KodaFont.callout.monospacedDigit()).foregroundStyle(.secondary)
+    }
+}
+
+// MARK: Gesture, Sticker, Morph
+
+/// A big card to swipe through the queue, and little else in the way of it.
+struct GestureStyle: View {
+    var onLongPress: () -> Void
+    @Environment(MusicPlayer.self) private var player
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 4)
+            GestureCardArtwork()
+                .onLongPressGesture(minimumDuration: 0.5) { onLongPress() }
+                .padding(.horizontal, 24)
+            TitleBlock(alignment: .center, showsLike: false)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+            SeekBar().padding(.horizontal, 28)
+            SoloTransport(height: 80).frame(height: 84).padding(.horizontal, 24).padding(.bottom, 12)
+        }
+    }
+}
+
+/// A die-cut cover, a big rounded title and toy-like controls.
+struct StickerStyle: View {
+    var onLongPress: () -> Void
+    @Environment(MusicPlayer.self) private var player
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 4)
+            StickerArtwork()
+                .modifier(ArtworkGestures(onLongPress: onLongPress))
+                .padding(.horizontal, 40)
+            LayoutTitleView(block: { var b = LayoutBlock(kind: .title, x: 0, y: 0, width: 1, height: 0.1); b.skin = .sticker; b.align = .center; b.textSize = .large; return b }())
+                .padding(.horizontal, 24)
+            SeekBar().padding(.horizontal, 28)
+            StickerTransport(height: 92).frame(height: 96).padding(.horizontal, 24).padding(.bottom, 12)
+        }
+    }
+}
+
+/// A living shape that turns while the song plays.
+struct MorphStyle: View {
+    var onLongPress: () -> Void
+    @Environment(MusicPlayer.self) private var player
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer(minLength: 4)
+            MorphArtwork()
+                .modifier(ArtworkGestures(onLongPress: onLongPress))
+                .padding(.horizontal, 44)
+            Spacer(minLength: 4)
+            TitleBlock(alignment: .center)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 28)
+            SeekBar().padding(.horizontal, 36)
+            SoloTransport(height: 88).frame(height: 92).padding(.horizontal, 24).padding(.bottom, 12)
+        }
     }
 }

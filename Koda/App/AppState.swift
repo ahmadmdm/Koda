@@ -180,7 +180,7 @@ enum Palette: String, CaseIterable, Identifiable {
 }
 
 enum PlayerStyle: String, CaseIterable, Identifiable {
-    case classic, hero, editorial, canvas, bento, dial
+    case classic, hero, editorial, canvas, bento, dial, gesture, sticker, morph, custom
     var id: String { rawValue }
     var title: String { String(localized: String.LocalizationValue(rawValue.capitalized)) }
     var icon: String {
@@ -191,6 +191,10 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
         case .canvas: "paintpalette.fill"
         case .bento: "square.grid.2x2.fill"
         case .dial: "dial.medium.fill"
+        case .gesture: "hand.draw.fill"
+        case .sticker: "seal.fill"
+        case .morph: "seal"
+        case .custom: "square.on.square.dashed"
         }
     }
 }

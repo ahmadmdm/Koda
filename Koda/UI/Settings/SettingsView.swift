@@ -36,6 +36,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             if matches(.account) { AccountSection() }
+            ProfilesSettingsSection(query: query)
+            if CloudSettingsSection.matches(query) { CloudSettingsSection() }
+            if PrivacySettingsSection.matches(query) { PrivacySettingsSection() }
             if matches(.lastFm) { LastFmSection() }
             if matches(.listenBrainz) { ListenBrainzSection() }
             if matches(.language) {
@@ -115,6 +118,7 @@ struct SettingsView: View {
                 } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song. Skip songs you just heard keeps songs played in the last day out of radio.") }
             }
             SmartSection(query: query)
+            if LosslessSettingsSection.matches(query) { LosslessSettingsSection() }
             if matches(.video) {
                 Section {
                     Toggle("Autoplay next video", isOn: $videoAutoplay)
@@ -127,6 +131,7 @@ struct SettingsView: View {
                 } header: { Text("Video") } footer: { Text("SponsorBlock skips sponsored segments using the community database at sponsor.ajay.app.") }
             }
             if matches(.video) || ShortsSettingsSection.matches(query) { ShortsSettingsSection() }
+            if matches(.video) || SmoothMotionSettingsSection.matches(query) { SmoothMotionSettingsSection() }
             if matches(.content) {
                 Section("Content") {
                     Picker("Region", selection: $region) {

@@ -287,7 +287,7 @@ final class VideoPlayerModel {
         self.queue = queue.filter { $0.id != video.id }
         isPresented = true
         resumeAt = library.data.videoHistory.first { $0.video.id == video.id }?.position ?? 0
-        library.recordWatch(video)
+        if !IncognitoMode.isOn { library.recordWatch(video) } // Incognito: no watch history.
         load(video)
         updateNowPlaying()
     }
@@ -598,7 +598,7 @@ final class VideoPlayerModel {
         if attempts < 2, !isCasting {
             failureCounts[video.id] = attempts + 1
             let position = elapsed
-            if position.isFinite, position > 0 {
+            if position.isFinite, position > 0, !IncognitoMode.isOn {
                 library.savePosition(video.id, position, duration: duration)
             }
             player.pause()
@@ -1096,6 +1096,7 @@ final class VideoPlayerModel {
 
     /// Keeps where the current video is. A finished video starts over next time.
     func saveProgress(finished: Bool = false) {
+        guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
         guard let video = current else { return }
         if finished || stoppedAtEnd { library.savePosition(video.id, 0); return }
         // Before the video has started where it was, its position is 0 and says nothing.
@@ -1241,7 +1242,7 @@ extension VideoPlayerModel {
     func castEnded(id: String, at position: Double, wasPlaying: Bool) {
         guard id == current?.id else { return }
         castPosition = 0
-        if position > 0, trackingId == id { library.savePosition(id, position, duration: duration) }
+        if position > 0, trackingId == id, !IncognitoMode.isOn { library.savePosition(id, position, duration: duration) }
         if position > 0 { player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
         if wasPlaying, NowPlayingOwner.isVideo { player.play() } else { isPlaying = false }
         updateNowPlaying()

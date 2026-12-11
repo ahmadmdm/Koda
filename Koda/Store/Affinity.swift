@@ -190,6 +190,7 @@ final class AffinityStore {
     }
 
     func record(_ outcome: ListenOutcome, for song: Song, now: Date = .now) {
+        guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
         AffinityMath.record(outcome, for: song, in: &data, now: now)
     }
 

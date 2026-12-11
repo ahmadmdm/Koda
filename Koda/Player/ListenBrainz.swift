@@ -255,6 +255,7 @@ final class ListenBrainzScrobbler {
 
     /// Called once a second by `Scrobbler`'s loop.
     func sample() {
+        guard !IncognitoMode.isOn else { clock.reset(); announced = nil; return } // Incognito: no listens, no sending.
         let player = MusicPlayer.shared
         guard active, let song = player.current, !song.isVideo else { clock.reset(); announced = nil; return }
         let artist = song.artist.trimmingCharacters(in: .whitespacesAndNewlines)
