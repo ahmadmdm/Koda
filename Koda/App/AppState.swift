@@ -18,6 +18,12 @@ final class AppState {
     var paths: [AppTab: NavigationPath] = [.home: NavigationPath(), .library: NavigationPath(), .subscriptions: NavigationPath(), .settings: NavigationPath(), .search: NavigationPath()]
     var showPlayer = false
     var addToPlaylist: [Song]?
+    /// The song whose links the share sheet shows (`SongShareSheet`).
+    var shareSong: Song?
+    /// A downloaded song waiting for the listener to confirm removing its download.
+    var confirmDeleteDownload: Song?
+    /// Bumped by ⌘F, so the search tab puts the cursor in its field.
+    var focusSearch = 0
     var shorts: ShortsLaunch?
     var toast: String?
     /// A search asked for from outside the view, for example by Siri; the search tab runs it.

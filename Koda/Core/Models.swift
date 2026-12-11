@@ -298,6 +298,11 @@ nonisolated struct LyricLine: Identifiable, Hashable, Sendable {
     var id: Int
     var time: Double
     var text: String
+    /// Word (or syllable) timing, when the provider sends it (LRCLIB's `lyricsfile`).
+    var words: [LyricWord] = []
+    /// Background vocals sung over this line, drawn smaller under it with their own timing.
+    var background: [LyricWord] = []
+    var backgroundText: String = ""
 }
 
 nonisolated struct Lyrics: Sendable {

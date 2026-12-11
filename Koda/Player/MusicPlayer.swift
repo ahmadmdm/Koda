@@ -408,13 +408,28 @@ final class MusicPlayer {
     // MARK: Sleep timer
 
     func setSleepTimer(minutes: Int?) {
+        guard let minutes else {
+            sleepTask?.cancel()
+            sleepAtEndOfTrack = false
+            sleepTimerEnd = nil
+            return
+        }
+        setSleepTimer(until: Date().addingTimeInterval(Double(minutes) * 60))
+    }
+
+    /// Stops the music at a clock time: the next time the clock shows `hour:minute`, today or
+    /// tomorrow (see `SleepTimerMath.nextEnd`).
+    func setSleepTimer(atHour hour: Int, minute: Int) {
+        setSleepTimer(until: SleepTimerMath.nextEnd(hour: hour, minute: minute, after: Date()))
+    }
+
+    func setSleepTimer(until end: Date) {
         sleepTask?.cancel()
         sleepAtEndOfTrack = false
-        guard let minutes else { sleepTimerEnd = nil; return }
-        let end = Date().addingTimeInterval(Double(minutes) * 60)
         sleepTimerEnd = end
+        let seconds = max(0, end.timeIntervalSinceNow)
         sleepTask = Task {
-            try? await Task.sleep(until: .now + .seconds(Double(minutes) * 60))
+            try? await Task.sleep(until: .now + .seconds(seconds))
             guard !Task.isCancelled else { return }
             self.pause()
             self.sleepTimerEnd = nil
@@ -679,7 +694,14 @@ final class MusicPlayer {
         guard generation == queueGeneration, current?.id == seed else { return false }
         if thenAdvance, index != queue.count - 1 { return false }
         let existing = Set(queue.map(\.id))
-        let fresh = songs.filter { !existing.contains($0.id) }
+        var fresh = songs.filter { !existing.contains($0.id) }
+        // "Skip songs you just heard": radio leaves out what played in the last day. If that leaves
+        // nothing, the radio keeps them rather than ending the music.
+        if UserDefaults.standard.bool(forKey: RecentlyHeard.settingKey) {
+            let heard = RecentlyHeard.ids(in: library.data.plays, now: .now)
+            let unheard = fresh.filter { !heard.contains($0.id) }
+            if !unheard.isEmpty { fresh = unheard }
+        }
         guard !fresh.isEmpty else { return false }
         queue += fresh
         if thenAdvance {
@@ -1295,3 +1317,30 @@ extension MusicPlayer {
     }
 }
 
+/// The clock-time sleep timer's arithmetic, apart from the player so it can be tested.
+nonisolated enum SleepTimerMath {
+    /// The next moment the clock shows `hour:minute` after `now`: today if that is still ahead,
+    /// otherwise tomorrow. Built from calendar components, so a daylight-saving change in between
+    /// still lands on the wall-clock time.
+    static func nextEnd(hour: Int, minute: Int, after now: Date, calendar: Calendar = .current) -> Date {
+        let match = DateComponents(hour: hour, minute: minute, second: 0)
+        return calendar.nextDate(after: now, matching: match, matchingPolicy: .nextTime, direction: .forward)
+            ?? now.addingTimeInterval(24 * 3600)
+    }
+}
+
+/// Songs played in the last day, for radio to leave out when "Skip songs you just heard" is on.
+nonisolated enum RecentlyHeard {
+    static let settingKey = "queueSkipRecent"
+    static let window: TimeInterval = 24 * 3600
+
+    static func ids(in plays: [PlayRecord], now: Date) -> Set<String> {
+        let since = now.addingTimeInterval(-window)
+        var ids = Set<String>()
+        for play in plays.reversed() {
+            guard play.date >= since else { break }
+            ids.insert(play.song.id)
+        }
+        return ids
+    }
+}

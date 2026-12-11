@@ -343,6 +343,7 @@ struct PlayerMenu: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(AppState.self) private var app
     @Environment(DownloadManager.self) private var downloads
+    @State private var pickEndTime = false
 
     var body: some View {
         Menu {
@@ -357,9 +358,7 @@ struct PlayerMenu: View {
                 }
                 if let id = song.artistId { Button("Go to Artist", systemImage: "music.microphone") { app.navigate(.artist(id)) } }
                 if let id = song.albumId { Button("Go to Album", systemImage: "square.stack") { app.navigate(.album(id)) } }
-                if !song.isLocal, let url = URL(string: "https://music.youtube.com/watch?v=\(song.id)") {
-                    ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
-                }
+                if !song.isLocal { SongShareMenu(song: song) }
             }
             Divider()
             Menu("Playback Speed", systemImage: "gauge.with.dots.needle.67percent") {
@@ -370,6 +369,10 @@ struct PlayerMenu: View {
             Menu("Sleep Timer", systemImage: player.sleepTimerEnd != nil || player.sleepAtEndOfTrack ? "moon.zzz.fill" : "moon.zzz") {
                 ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) minutes") { player.setSleepTimer(minutes: m) } }
                 Button("End of track") { player.sleepAtEnd() }
+                Button("At a Time…", systemImage: "clock") { pickEndTime = true }
+                if let end = player.sleepTimerEnd {
+                    Text("Stops at \(end.formatted(date: .omitted, time: .shortened))")
+                }
                 if player.sleepTimerEnd != nil || player.sleepAtEndOfTrack { Button("Turn Off", role: .destructive) { player.setSleepTimer(minutes: nil) } }
             }
             Button("Player Style…", systemImage: "paintbrush") { showStylePicker = true }
@@ -378,7 +381,43 @@ struct PlayerMenu: View {
         }
         .glassIconButton()
         .accessibilityLabel("More")
+        .sheet(isPresented: $pickEndTime) { SleepEndTimePicker().presentationDetents([.height(360)]) }
     }
+}
+
+/// Sleep Timer › At a Time…: the music stops the next time the clock shows the chosen time.
+struct SleepEndTimePicker: View {
+    @Environment(MusicPlayer.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var time = Date().addingTimeInterval(3600)
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: Spacing.m) {
+                DatePicker("Stop playing at", selection: $time, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                let end = SleepTimerMath.nextEnd(hour: hour, minute: minute, after: Date())
+                Text("Music stops \(end.formatted(.relative(presentation: .named)))")
+                    .font(KodaFont.footnote).foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("Stop playing at")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Set", systemImage: "checkmark") {
+                        player.setSleepTimer(atHour: hour, minute: minute)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private var hour: Int { Calendar.current.component(.hour, from: time) }
+    private var minute: Int { Calendar.current.component(.minute, from: time) }
 }
 
 struct StylePicker: View {

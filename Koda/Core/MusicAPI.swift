@@ -23,6 +23,11 @@ nonisolated enum MusicSearchFilter: String, CaseIterable, Identifiable, Sendable
     }
 }
 
+nonisolated struct MusicSuggestions: Sendable {
+    var queries: [String] = []
+    var results: [MusicCard] = []
+}
+
 /// YouTube Music (WEB_REMIX) calls and their parsers.
 nonisolated enum MusicAPI {
     static var api: InnerTube { .shared }
@@ -47,8 +52,31 @@ nonisolated enum MusicAPI {
     }
 
     @concurrent static func suggestions(_ query: String) async -> [String] {
-        guard let root = try? await api.music("music/get_search_suggestions", ["input": query]) else { return [] }
-        return root.findAll("searchSuggestionRenderer").compactMap { $0["suggestion"].text }
+        await suggestionsAndResults(query).queries
+    }
+
+    /// What YouTube Music suggests for a partly typed query: searches to finish it with, and a few
+    /// rows (an artist, songs, videos) to open straight away. Empty on any failure.
+    @concurrent static func suggestionsAndResults(_ query: String) async -> MusicSuggestions {
+        guard let root = try? await api.music("music/get_search_suggestions", ["input": query]) else { return MusicSuggestions() }
+        return parseSuggestions(root)
+    }
+
+    static func parseSuggestions(_ root: J) -> MusicSuggestions {
+        MusicSuggestions(queries: root.findAll("searchSuggestionRenderer").compactMap { $0["suggestion"].text },
+                         results: root.findAll("musicResponsiveListItemRenderer").compactMap(parseListItem))
+    }
+
+    /// The best match when it is an artist: YouTube Music ranks what it suggests, so when the first
+    /// row it offers is an artist named by what was typed (accents, case and word order ignored),
+    /// that artist is who the search was for.
+    static func bestArtist(_ suggestions: MusicSuggestions, query: String) -> MusicCard? {
+        guard let first = suggestions.results.first, first.kind == .artist else { return nil }
+        let terms = SongText.normalize(query).split(separator: " ")
+        guard !terms.isEmpty else { return nil }
+        let name = SongText.normalize(first.title)
+        let words = Set(name.split(separator: " "))
+        return terms.allSatisfy({ words.contains($0) || name.replacingOccurrences(of: " ", with: "").contains($0) }) ? first : nil
     }
 
     // MARK: Home

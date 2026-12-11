@@ -175,9 +175,12 @@ final class Scrobbler {
             while !Task.isCancelled {
                 guard let self else { return }
                 self.sample()
-                // Without a Last.fm session (most listeners) there is nothing to measure: look again
-                // every 10 seconds instead of waking the app every second, in the background too.
-                let interval: Duration = self.active ? .seconds(1) : .seconds(10)
+                // ListenBrainz keeps its own switch, account and queue; it is only sampled from here.
+                let listenBrainz = ListenBrainzScrobbler.shared
+                listenBrainz.sample()
+                // Without a Last.fm or ListenBrainz account (most listeners) there is nothing to
+                // measure: look again every 10 seconds instead of waking the app every second.
+                let interval: Duration = self.active || listenBrainz.active ? .seconds(1) : .seconds(10)
                 try? await Task.sleep(for: interval)
             }
         }

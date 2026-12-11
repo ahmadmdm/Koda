@@ -227,7 +227,7 @@ struct SongMenuItems: View {
                     .disabled(MediaExporter.shared.isBusy)
             }
             if downloads.isDownloaded(song.id) {
-                Button("Remove Download", systemImage: "trash", role: .destructive) { downloads.delete(song.id) }
+                Button("Remove Download", systemImage: "trash", role: .destructive) { app.confirmDeleteDownload = song }
             } else if !song.isLocal {
                 Button("Download", systemImage: "arrow.down.circle") { downloads.download([song]) }
             }
@@ -236,9 +236,7 @@ struct SongMenuItems: View {
             if let artistId = song.artistId { Button("Go to Artist", systemImage: "music.microphone") { app.navigate(.artist(artistId)) } }
             if let albumId = song.albumId { Button("Go to Album", systemImage: "square.stack") { app.navigate(.album(albumId)) } }
             if !song.isLocal {
-                if let url = URL(string: "https://music.youtube.com/watch?v=\(song.id)") {
-                    ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
-                }
+                SongShareMenu(song: song)
             }
         }
     }
@@ -355,14 +353,48 @@ struct ErrorView: View {
 /// Presents `AddToPlaylistSheet` for `app.addToPlaylist`. Attached to every view that can cover the
 /// root (the full-screen player, the queue sheet), with `isActive` false wherever something covers
 /// that view, so exactly one presenter shows the sheet.
+/// The same presenter also shows the song share sheet (`app.shareSong`) and the confirmation before a
+/// download is removed (`app.confirmDeleteDownload`).
 struct AddToPlaylistPresenter: ViewModifier {
     var isActive: Bool
     @Environment(AppState.self) private var app
+    @Environment(DownloadManager.self) private var downloads
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(get: { isActive && app.addToPlaylist != nil },
-                                           set: { if !$0 { app.addToPlaylist = nil } })) {
-            AddToPlaylistSheet(songs: app.addToPlaylist ?? [])
+        content
+            .sheet(isPresented: Binding(get: { isActive && app.addToPlaylist != nil },
+                                        set: { if !$0 { app.addToPlaylist = nil } })) {
+                AddToPlaylistSheet(songs: app.addToPlaylist ?? [])
+            }
+            .sheet(item: Binding(get: { isActive ? app.shareSong : nil },
+                                 set: { if $0 == nil { app.shareSong = nil } })) { song in
+                SongShareSheet(song: song)
+            }
+            .confirmationDialog("Remove this download?",
+                                isPresented: Binding(get: { isActive && app.confirmDeleteDownload != nil },
+                                                     set: { if !$0 { app.confirmDeleteDownload = nil } }),
+                                titleVisibility: .visible, presenting: app.confirmDeleteDownload) { song in
+                Button("Remove Download", role: .destructive) {
+                    downloads.delete(song.id)
+                    app.confirmDeleteDownload = nil
+                }
+            } message: { song in
+                Text("“\(song.title)” will need a connection to play again.")
+            }
+    }
+}
+
+/// Share: the YouTube Music link straight away, or the song's links on other services.
+struct SongShareMenu: View {
+    var song: Song
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        Menu("Share", systemImage: "square.and.arrow.up") {
+            if let url = URL(string: SongLinkQueries.youtubeMusic(song.id)) {
+                ShareLink(item: url) { Label("YouTube Music Link", systemImage: "link") }
+            }
+            Button("Spotify, Apple Music and More…", systemImage: "square.and.arrow.up.on.square") { app.shareSong = song }
         }
     }
 }

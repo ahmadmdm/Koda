@@ -82,6 +82,7 @@ struct RootView: View {
         // The full-screen player presents its own copy; this one only shows when nothing covers the root.
         .addToPlaylistPresenter(isActive: !app.showPlayer && !video.isPresented && app.shorts == nil)
         .toastOverlay()
+        .background { KeyboardShortcutsLayer() }
         .task(id: player.current?.id) { await artworkTint.update(from: player.current?.artwork) }
         .task {
             player.prepareRestoredSession()

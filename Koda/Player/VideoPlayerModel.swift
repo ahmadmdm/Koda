@@ -241,13 +241,22 @@ final class VideoPlayerModel {
     /// while the video is current, and a full close would dismiss and re-present the page).
     private func reload(_ video: Video, queue: [Video], fromUserQueue: Bool) {
         current = nil
-        open(video, queue: queue, fromUserQueue: fromUserQueue)
+        open(video, queue: queue, fromUserQueue: fromUserQueue, isReload: true)
     }
 
-    private func open(_ video: Video, queue: [Video], fromUserQueue: Bool) {
+    private func open(_ video: Video, queue: [Video], fromUserQueue: Bool, isReload: Bool = false) {
         NowPlayingOwner.claim(.video)
         MusicPlayer.shared.pause()
         if current?.id == video.id { isPresented = true; return }
+        if !isReload {
+            // A video opened again starts with a clean slate: what failed the last time it played
+            // (the proxy already used, the MP4 already tried, the retries spent) must not make this
+            // load skip its recovery, or leave its spinner up when the stream can't be resolved.
+            failureCounts[video.id] = nil
+            failedCacheIds.remove(video.id)
+            failedProgressiveIds.remove(video.id)
+            usingProxyIds.remove(video.id)
+        }
         saveProgress()
         trackingId = nil
         playingFromUserQueue = fromUserQueue
@@ -379,10 +388,14 @@ final class VideoPlayerModel {
         loadTask = Task {
             async let detailsTask = try? VideoAPI.watch(video.id)
             async let segmentsTask = Self.sponsorSegments(video.id)
-            do {
+            // An item that failed is `itemFailed`'s to recover (cached copy, MP4, loopback proxy,
+            // retries): this load neither retries it too nor stops before the watch page's details.
+            var itemFailure = false
+            playback: do {
                 // A downloaded video plays from its file, without the network; subtitles still come
-                // from YouTube when there is a connection.
-                if let local = VideoDownloadManager.shared.localURL(for: video.id) ?? VideoPlaybackCache.shared.localURL(for: video.id) {
+                // from YouTube when there is a connection. A cached copy that already failed is skipped.
+                let cached = failedCacheIds.contains(video.id) ? nil : VideoPlaybackCache.shared.localURL(for: video.id)
+                if let local = VideoDownloadManager.shared.localURL(for: video.id) ?? cached {
                     let asset = AVURLAsset(url: local)
                     let item = AVPlayerItem(asset: asset)
                     item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
@@ -394,7 +407,8 @@ final class VideoPlayerModel {
                     if duration.isFinite, duration > 0 { knownDuration = duration }
                     let start = await resumePosition(item, videoId: video.id, isLive: false)
                     guard !Task.isCancelled, current?.id == video.id else { return }
-                    if item.status == .failed { throw item.error ?? InnerTubeError.noStream }
+                    guard player.currentItem === item else { break playback }
+                    if item.status == .failed { itemFailure = true; throw item.error ?? InnerTubeError.noStream }
                     // Music started while this loaded: it keeps playing, and the video waits.
                     startPlayback(at: start)
                     trackingId = video.id
@@ -407,7 +421,18 @@ final class VideoPlayerModel {
                 } else {
                     let info = try await InnerTube.shared.player(videoId: video.id)
                     guard !Task.isCancelled, current?.id == video.id else { return }
-                    guard let url = info.hlsURL else { throw InnerTubeError.noStream }
+                    guard let url = info.hlsURL else {
+                        // ANDROID_VR, the last client tried, resolves no HLS at all, only formats with
+                        // a muxed MP4: play that rather than report "No playable stream".
+                        guard let mp4 = info.progressiveURL, !failedProgressiveIds.contains(video.id) else { throw InnerTubeError.noStream }
+                        if info.duration > 0 { knownDuration = Double(info.duration) }
+                        fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
+                               duration: info.isLive ? nil : info.duration, isLive: info.isLive)
+                        applyCaptions(info.captions)
+                        let start = info.isLive ? 0 : WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0
+                        playProgressive(video, at: start, url: mp4)
+                        break playback
+                    }
                     castStream = (video.id, url, info.isLive)
                     progressive = info.progressiveURL.map { (video.id, $0) }
                     if !info.isLive { VideoPlaybackCache.shared.start(id: video.id, title: info.title, hlsURL: url) }
@@ -431,10 +456,11 @@ final class VideoPlayerModel {
                     applyCaptions(info.captions)
                     await loadAudioTracks(item, originalLanguage: info.originalAudioLanguage)
                     let start = await resumePosition(item, videoId: video.id, isLive: info.isLive || video.isLive)
-                    // The loopback fallback may have replaced this item while a seek was waiting;
-                    // its own path owns playback now.
-                    guard !Task.isCancelled, current?.id == video.id, player.currentItem === item else { return }
-                    if item.status == .failed { throw item.error ?? InnerTubeError.noStream }
+                    guard !Task.isCancelled, current?.id == video.id else { return }
+                    // A fallback (cached copy, MP4, loopback proxy) may have replaced this item while
+                    // a seek was waiting: its own path owns playback now, and the details still load.
+                    guard player.currentItem === item else { break playback }
+                    if item.status == .failed { itemFailure = true; throw item.error ?? InnerTubeError.noStream }
                     startPlayback(at: start)
                     trackingId = video.id
                     isLoading = false
@@ -447,7 +473,7 @@ final class VideoPlayerModel {
                 if cancelled { isLoading = false; return }
                 // The direct item failing is exactly what starts the proxy fallback; reloading here
                 // would stop that proxy before it can play.
-                if usingProxyIds.contains(video.id) { return }
+                if itemFailure { break playback }
                 // A stream URL that could not be resolved (a lost connection, an expired link) gets
                 // a fresh link before the watch page reports an error.
                 let attempts = failureCounts[video.id, default: 0]
@@ -531,9 +557,15 @@ final class VideoPlayerModel {
         isPlaying = false
         trackingId = nil
         // A completed offline copy plays even with the network gone.
-        if !failedCacheIds.contains(video.id), let local = VideoPlaybackCache.shared.localURL(for: video.id),
-           playCached(video, at: elapsed, url: local) {
-            return
+        if !failedCacheIds.contains(video.id), let local = VideoPlaybackCache.shared.localURL(for: video.id) {
+            if (player.currentItem?.asset as? AVURLAsset)?.url.standardizedFileURL == local.standardizedFileURL {
+                // The cached copy is what failed: replaying it would fail again, and every reload
+                // would pick it before the stream. Drop the damaged package and stream instead.
+                failedCacheIds.insert(video.id)
+                VideoPlaybackCache.shared.remove(video.id)
+            } else if playCached(video, at: elapsed, url: local) {
+                return
+            }
         }
         // Some networks/CDNs answer every HLS segment with HTTP 421. A muxed 360p MP4 uses one
         // URL on one host and still plays; use it before spending the HLS retries.

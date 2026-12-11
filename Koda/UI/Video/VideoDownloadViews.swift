@@ -130,6 +130,7 @@ struct VideoExportButtons: View {
         if !item.isAudioOnly {
             Button("Save to Photos", systemImage: "photo.on.rectangle") { exporter.save(item, to: .photos) }
                 .disabled(exporter.isBusy)
+            Button("Split into Clips…", systemImage: "scissors") { ClipPresenter.presentSplitSheet(for: item) }
         }
     }
 }
@@ -141,6 +142,22 @@ struct VideoDownloadsView: View {
     var body: some View {
         let videos = downloads.items.map(\.video)
         List {
+            if !ClipStore.shared.folders.isEmpty || ClipSplitter.shared.isRunning {
+                Section {
+                    NavigationLink { ClipsView() } label: {
+                        Label {
+                            HStack {
+                                Text("Clips")
+                                Spacer()
+                                if ClipSplitter.shared.isRunning { ProgressView().controlSize(.small) }
+                                else { Text("\(ClipStore.shared.folders.count)").monospacedDigit().foregroundStyle(.secondary) }
+                            }
+                        } icon: { Image(systemName: "scissors") }
+                    }
+                } footer: {
+                    Text("Videos split into short clips for sharing.")
+                }
+            }
             if !downloads.inProgress.isEmpty {
                 Section("In progress") {
                     ForEach(downloads.inProgress, id: \.video.id) { p in
@@ -177,6 +194,7 @@ struct VideoDownloadsView: View {
                         .swipeActions(edge: .leading) {
                             Button("Save to Files…", systemImage: "folder") { MediaExporter.shared.save(item, to: .files) }.tint(.blue)
                             if !item.isAudioOnly {
+                                Button("Split into Clips…", systemImage: "scissors") { ClipPresenter.presentSplitSheet(for: item) }.tint(.purple)
                                 Button("Save to Photos", systemImage: "photo.on.rectangle") { MediaExporter.shared.save(item, to: .photos) }.tint(.orange)
                             }
                         }
@@ -195,5 +213,10 @@ struct VideoDownloadsView: View {
             }
         }
         .navigationTitle("Downloaded videos")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink { ClipsView() } label: { Label("Clips", systemImage: "scissors") }
+            }
+        }
     }
 }

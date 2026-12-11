@@ -33,6 +33,9 @@ final class VideoPlaybackCache: NSObject {
     @ObservationIgnored private var locations: [String: URL] = [:]
     @ObservationIgnored private var taskTokens: [String: UUID] = [:]
     @ObservationIgnored private var titles: [String: String] = [:]
+    /// Videos removed (or cleared) while their copy was still downloading: their late completion
+    /// must not bring the entry back.
+    @ObservationIgnored private var removedIds: Set<String> = []
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     var limitMB: Int {
@@ -135,10 +138,13 @@ final class VideoPlaybackCache: NSObject {
 
     fileprivate func finished(id: String, error: Error?) {
         tasks[id] = nil
-        // The video was removed while its task was finishing: don't resurrect its entry.
-        if taskTokens[id] == nil {
+        // The video was removed while its task was finishing: don't resurrect its entry. (Not "no
+        // token": the session is a background one, so a copy started before the app was relaunched
+        // finishes with no token in this launch, and was deleted the moment it completed.)
+        if removedIds.remove(id) != nil {
             if let location = locations.removeValue(forKey: id) { try? FileManager.default.removeItem(at: location) }
             titles[id] = nil
+            taskTokens[id] = nil
             return
         }
         taskTokens[id] = nil
@@ -152,7 +158,9 @@ final class VideoPlaybackCache: NSObject {
         let relative = VideoDownloadManager.relative(location)
         let bytes = VideoDownloadManager.size(of: location)
         guard bytes > 0 else { try? FileManager.default.removeItem(at: location); return }
-        entries[id] = Entry(id: id, title: titles.removeValue(forKey: id) ?? id,
+        let title = titles.removeValue(forKey: id)
+            ?? LibraryStore.shared.data.videoHistory.first { $0.video.id == id }?.video.title
+        entries[id] = Entry(id: id, title: title ?? id,
                             relativePath: relative, bytes: bytes, date: .now)
         save()
         trim(protectedID: VideoPlayerModel.shared.current?.id)
@@ -173,6 +181,7 @@ final class VideoPlaybackCache: NSObject {
     }
 
     func remove(_ id: String) {
+        if tasks[id] != nil { removedIds.insert(id) }
         tasks[id]?.cancel()
         tasks[id] = nil
         taskTokens[id] = nil
@@ -185,6 +194,7 @@ final class VideoPlaybackCache: NSObject {
     func clear() {
         let protectedID = VideoPlayerModel.shared.current?.id
         for (id, task) in tasks where id != protectedID {
+            removedIds.insert(id)
             task.cancel()
             tasks[id] = nil
             taskTokens[id] = nil

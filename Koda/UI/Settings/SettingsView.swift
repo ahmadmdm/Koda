@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage("normalize") private var normalize = false
     @AppStorage("preload") private var preload = true
     @AppStorage("resumeOnBluetooth") private var resumeOnBluetooth = true
+    @AppStorage(RecentlyHeard.settingKey) private var skipRecent = false
     @AppStorage("crossfadeSeconds") private var crossfadeSeconds = 4.0
     @AppStorage("haptics") private var haptics = "balanced"
     @AppStorage("videoAutoplay") private var videoAutoplay = true
@@ -36,6 +37,7 @@ struct SettingsView: View {
         Form {
             if matches(.account) { AccountSection() }
             if matches(.lastFm) { LastFmSection() }
+            if matches(.listenBrainz) { ListenBrainzSection() }
             if matches(.language) {
                 Section {
                     LabeledContent("App language", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "en") ?? "")
@@ -103,13 +105,14 @@ struct SettingsView: View {
                     Toggle("Normalise volume", isOn: $normalize)
                     Toggle("Preload upcoming songs", isOn: $preload)
                     Toggle("Resume when Bluetooth connects", isOn: $resumeOnBluetooth)
+                    Toggle("Skip songs you just heard", isOn: $skipRecent)
                     Picker("Crossfade / AutoMix", selection: $crossfadeSeconds) {
                         Text("Off").tag(0.0)
                         Text("3 seconds").tag(3.0)
                         Text("6 seconds").tag(6.0)
                         Text("9 seconds").tag(9.0)
                     }
-                } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song.") }
+                } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song. Skip songs you just heard keeps songs played in the last day out of radio.") }
             }
             if matches(.video) {
                 Section {
@@ -202,16 +205,17 @@ struct SettingsView: View {
 
 /// The Settings sections, with what search looks at for each.
 private enum SettingsGroup: CaseIterable {
-    case account, lastFm, language, appearance, player, playback, video, content, storage, backup, about
+    case account, lastFm, listenBrainz, language, appearance, player, playback, video, content, storage, backup, about
 
     var keywords: String {
         switch self {
         case .account: "account sign in google youtube login حساب تسجيل"
         case .lastFm: "last.fm lastfm scrobble scrobbling"
+        case .listenBrainz: "listenbrainz listen brainz scrobble scrobbling token musicbrainz"
         case .language: "language arabic english اللغة العربية"
         case .appearance: "appearance theme dark light color palette accent"
         case .player: "player style ambient background live activity dynamic island lock screen bluetooth car resume"
-        case .playback: "playback quality normalise normalize volume preload stream download"
+        case .playback: "playback quality normalise normalize volume preload stream download radio recent skip heard"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
         case .content: "content region language country"
         case .storage: "storage downloads cache history clear"
@@ -225,10 +229,11 @@ private enum SettingsGroup: CaseIterable {
         switch self {
         case .account: ["Account", "Sign in with Google", "Sign out", "Add another account"]
         case .lastFm: ["Last.fm", "Scrobble songs"]
+        case .listenBrainz: ["ListenBrainz", "Send listens", "Connect ListenBrainz"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
         case .appearance: ["Appearance", "Theme", "Colour palette", "Home layout", "Haptics"]
         case .player: ["Player", "Player style", "Ambient artwork background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
-        case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs"]
+        case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]
         case .content: ["Content", "Region", "Content language", "Hidden & blocked"]
         case .storage: ["Storage", "Downloads", "Manage downloads", "Clear listening & watch history"]

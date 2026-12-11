@@ -76,24 +76,42 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
         /// loses its video output when the app leaves (audio keeps playing in the background), and AVKit
         /// doesn't always reconnect it. Detach the player while in the background (unless Picture in
         /// Picture holds it), reattach on return, and seek to the current time so a fresh frame draws.
+        ///
+        /// This follows the window scene that shows the video, not the app: with CarPlay connected the
+        /// app stays in the foreground on the car's screen when the iPhone locks (and on iPad another
+        /// window can keep it there), so the app-wide notifications never came and the picture was
+        /// black after unlocking.
         func watchAppState(_ vc: AVPlayerViewController, player: AVPlayer) {
             controller = vc
             self.player = player
             guard observers.isEmpty else { return }
             let center = NotificationCenter.default
-            observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            observers.append(center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] note in
+                let scene = (note.object as AnyObject?).map(ObjectIdentifier.init)
                 MainActor.assumeIsolated {
-                    guard let self, let vc = self.controller, !VideoPlayerModel.shared.isPictureInPictureActive else { return }
+                    guard let self, let vc = self.controller, self.isOwnScene(scene),
+                          !VideoPlayerModel.shared.isPictureInPictureActive else { return }
                     vc.player = nil
                     self.isDetached = true
                 }
             })
-            observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.reattach() }
-            })
-            observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.reattach() }
-            })
+            for name in [UIScene.willEnterForegroundNotification, UIScene.didActivateNotification] {
+                observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                    let scene = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                    MainActor.assumeIsolated {
+                        guard let self, self.isOwnScene(scene) else { return }
+                        self.reattach()
+                    }
+                })
+            }
+        }
+
+        /// The scene a notification is about is the window scene showing this player (or, before the
+        /// view is in a window, any window scene, never the CarPlay one).
+        @MainActor private func isOwnScene(_ scene: ObjectIdentifier?) -> Bool {
+            guard let scene else { return false }
+            if let own = controller?.viewIfLoaded?.window?.windowScene { return ObjectIdentifier(own) == scene }
+            return UIApplication.shared.connectedScenes.contains { ObjectIdentifier($0) == scene && $0 is UIWindowScene }
         }
 
         @MainActor private func reattach() {
@@ -152,6 +170,15 @@ struct SystemVideoPlayer: UIViewControllerRepresentable {
         }
 
         func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
+            VideoPlayerModel.shared.isPictureInPictureActive = false
+        }
+
+        /// "Will start" is followed by this instead of "did stop" when the floating window couldn't
+        /// open (another app's Picture in Picture, a call). Without it the flag stayed on for good:
+        /// the player was never detached in the background again, so the picture came back black
+        /// after the next lock and unlock, and the pull-down on the video stopped working.
+        func playerViewController(_ playerViewController: AVPlayerViewController,
+                                  failedToStartPictureInPictureWithError error: any Error) {
             VideoPlayerModel.shared.isPictureInPictureActive = false
         }
 

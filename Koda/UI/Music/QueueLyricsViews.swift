@@ -157,7 +157,7 @@ struct LyricsPanel: View {
                     ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                         VStack(alignment: alignment(for: line.text) == .leading ? .leading : .trailing, spacing: 4) {
                             if line.id == active, karaoke {
-                                KaraokeLine(text: line.text, start: line.time,
+                                KaraokeLine(text: line.text, words: line.words, start: line.time,
                                             end: index + 1 < lines.count ? lines[index + 1].time : line.time + 8,
                                             offset: offset, size: size, alignment: alignment(for: line.text))
                             } else {
@@ -166,6 +166,20 @@ struct LyricsPanel: View {
                                     .lineSpacing(size * 0.2)
                                     .multilineTextAlignment(alignment(for: line.text))
                                     .foregroundStyle(line.id == active ? .primary : .secondary)
+                            }
+                            // Background vocals: a smaller line under the main one, lit by their own timing.
+                            if !line.backgroundText.isEmpty {
+                                if line.id == active, karaoke, !line.background.isEmpty {
+                                    KaraokeLine(text: line.backgroundText, words: line.background,
+                                                start: line.background[0].time, end: line.background.last?.end ?? line.time,
+                                                offset: offset, size: size * 0.62, alignment: alignment(for: line.backgroundText))
+                                        .opacity(0.85)
+                                } else {
+                                    Text(line.backgroundText)
+                                        .font(KodaFont.text(size * 0.62, .bold, .body))
+                                        .multilineTextAlignment(alignment(for: line.backgroundText))
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             if translate, let translated = translations[line.id], !translated.isEmpty {
                                 Text(translated)
@@ -236,11 +250,13 @@ private extension View {
     }
 }
 
-/// The active lyric line with its words coloured by how much of the line has elapsed. LRCLIB gives
-/// line timings only, so each word gets a share of the interval proportional to its length; when a
-/// provider sends enhanced (word-timed) LRC later this view can take those timings directly.
+/// The active lyric line with its words coloured as they are sung. With the provider's word timing
+/// (LRCLIB's `lyricsfile`) each whole word lights at its own time; with line timing only, each word
+/// gets a share of the line proportional to its length. Words are coloured whole and drawn in one
+/// `Text`, so Arabic letters keep their joins and the line reads in its own direction.
 private struct KaraokeLine: View {
     var text: String
+    var words: [LyricWord] = []
     var start: Double
     var end: Double
     var offset: Double
@@ -258,6 +274,7 @@ private struct KaraokeLine: View {
     }
 
     private func styled(at current: Double) -> Text {
+        if !words.isEmpty { return timed(at: current) }
         let words = text.split(separator: " ", omittingEmptySubsequences: false)
         guard !words.isEmpty else { return Text("♪") }
         let span = max(0.6, end - start)
@@ -273,6 +290,19 @@ private struct KaraokeLine: View {
             result += piece
             if index < words.count - 1 { result += AttributedString(" ") }
             offset += word.count
+        }
+        return Text(result)
+    }
+}
+
+extension KaraokeLine {
+    /// Colours each whole word by the provider's timing: sung, being sung (accent) or still to come.
+    private func timed(at current: Double) -> Text {
+        var result = AttributedString()
+        for word in LyricWord.wholeWords(words) {
+            var piece = AttributedString(word.text)
+            piece.foregroundColor = current >= word.end ? .primary : (current >= word.time ? .accentColor : .secondary)
+            result += piece
         }
         return Text(result)
     }

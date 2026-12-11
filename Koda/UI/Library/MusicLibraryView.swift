@@ -230,6 +230,7 @@ struct DownloadsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @Environment(MusicPlayer.self) private var player
+    @Environment(AppState.self) private var app
 
     var body: some View {
         let songs = library.data.downloads.map(\.song)
@@ -278,7 +279,8 @@ struct DownloadsView: View {
                             Button("Save to Files…", systemImage: "folder") { MediaExporter.shared.saveToFiles(s) }.tint(.blue)
                         }
                 }
-                .onDelete { idx in idx.map { songs[$0].id }.forEach(downloads.delete) }
+                // Swipe asks first, like the menus: a removed download needs a connection to come back.
+                .onDelete { idx in if let i = idx.first { app.confirmDeleteDownload = songs[i] } }
             } footer: {
                 Text("\(songs.count) songs • \(ByteCountFormatter.string(fromByteCount: downloads.totalBytes, countStyle: .file)) on this iPhone")
             }

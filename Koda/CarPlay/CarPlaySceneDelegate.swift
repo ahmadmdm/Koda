@@ -3,46 +3,67 @@ import MediaPlayer
 import Observation
 import UIKit
 
-/// Koda in the car: an audio app with Home, Library, History and Explore tabs, and the system
-/// Now Playing screen with shuffle, like, radio, speed and a sleep-timer/repeat sheet.
+/// Koda in the car: an audio app with Home, Playlists, Library and Explore tabs, and the system
+/// Now Playing screen with shuffle, like, radio, speed and a sheet for the sleep timer, repeat and
+/// adding the song to a playlist.
 ///
-/// Home: Continue listening, For the Drive mixes, Your artists, Speed dial, Quick picks, Liked songs.
-/// Library: liked songs, downloads, songs on this iPhone, playlists, saved albums and artists.
+/// Home: Continue listening, For the Drive mixes, Your playlists, Your artists, Speed dial, Quick picks, Liked songs.
+/// Playlists: liked songs, downloads, playlists made in Koda, the account's YouTube Music playlists
+/// and saved ones (see `CarPlaySceneDelegate+Playlists.swift`).
+/// Library: recently played, songs on this iPhone, saved albums and artists.
 /// Explore: YouTube Music's Moods & genres, then its Home shelves.
 /// Every list respects `CPListTemplate.maximumItemCount` and `maximumSectionCount`, and rebuilds
-/// only when what it shows changes.
+/// only when what it shows changes; the song playing is marked in every list on screen.
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPNowPlayingTemplateObserver {
-    private var interfaceController: CPInterfaceController?
-    private var tabBar: CPTabBarTemplate?
-    private let home = CPListTemplate(title: String(localized: "Home"), sections: [])
-    private let libraryList = CPListTemplate(title: String(localized: "Library"), sections: [])
-    private let history = CPListTemplate(title: String(localized: "History"), sections: [])
-    private let explore = CPListTemplate(title: String(localized: "Explore"), sections: [])
+    var interfaceController: CPInterfaceController?
+    var tabBar: CPTabBarTemplate?
+    let home = CPListTemplate(title: String(localized: "Home"), sections: [])
+    let playlistsTab = CPListTemplate(title: String(localized: "Playlists"), sections: [])
+    let libraryList = CPListTemplate(title: String(localized: "Library"), sections: [])
+    let explore = CPListTemplate(title: String(localized: "Explore"), sections: [])
 
-    private var player: MusicPlayer { .shared }
-    private var library: LibraryStore { .shared }
+    var player: MusicPlayer { .shared }
+    var library: LibraryStore { .shared }
+    var accountPlaylists: CarPlayAccountPlaylists { .shared }
 
-    private enum Remote: Equatable { case loading, loaded, failed }
+    enum Remote: Equatable { case loading, loaded, failed }
 
     // Home: what comes from the network, kept so local changes rebuild Home without refetching.
-    private var homeRemote = Remote.loading
-    private var quickPicks: [Song] = []
-    private var homeFallback: [MusicShelf] = []
-    private var buildingMix = false
+    var homeRemote = Remote.loading
+    var quickPicks: [Song] = []
+    var homeFallback: [MusicShelf] = []
+    var buildingMix = false
 
     // Explore
-    private var exploreRemote = Remote.loading
-    private var moods: [MoodGroup] = []
-    private var exploreShelves: [MusicShelf] = []
+    var exploreRemote = Remote.loading
+    var moods: [MoodGroup] = []
+    var exploreShelves: [MusicShelf] = []
 
     // Signatures of what each screen last showed.
-    private var lastHomeState = ""
-    private var lastLibraryState = ""
-    private var lastButtonState = ""
+    var lastHomeState = ""
+    var lastLibraryState = ""
+    var lastPlaylistsState: Int?
+    var lastButtonState = ""
+    var lastMarkState = ""
+    /// The connection and account last seen, to reload what depends on them when they change.
+    var lastOnline: Bool?
+    var lastAccount: UUID?
+    var watchedEnvironment = false
     /// Bumped on every connect, so an observation loop from an earlier connection ends instead of
     /// running alongside the new one.
-    private var observation = 0
+    var observation = 0
+
+    /// Song rows on screen and the song each shows, so the playing mark moves without a rebuild.
+    let songMarks = NSMapTable<CPListItem, NSString>.weakToStrongObjects()
+    /// Playlist rows and the playlist each opens.
+    let playlistMarks = NSMapTable<CPListItem, NSString>.weakToStrongObjects()
+    /// The playlist the car started playing, and its songs.
+    var playingSource: (key: String, ids: Set<String>)?
+    /// Pushed pages that follow the library (a playlist's songs, the history).
+    var livePages: [LivePage] = []
+    /// Drawn covers, by name, so lists rebuilt every few seconds don't redraw them.
+    var tiles: [String: UIImage] = [:]
 
     // MARK: Connection
 
@@ -50,16 +71,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         self.interfaceController = interfaceController
         home.tabImage = UIImage(systemName: "house.fill")
         home.emptyViewTitleVariants = [String(localized: "Nothing here yet")]
+        playlistsTab.tabImage = UIImage(systemName: "music.note.list")
         libraryList.tabImage = UIImage(systemName: "music.note.square.stack.fill")
-        history.tabImage = UIImage(systemName: "clock.fill")
-        history.emptyViewTitleVariants = [String(localized: "No history")]
-        history.emptyViewSubtitleVariants = [String(localized: "Songs you play show up here.")]
+        libraryList.emptyViewTitleVariants = [String(localized: "Nothing here yet")]
         explore.tabImage = UIImage(systemName: "sparkles")
-        let templates = [home, libraryList, history, explore].prefix(max(1, CPTabBarTemplate.maximumTabCount))
+        let templates = [home, playlistsTab, libraryList, explore].prefix(max(1, CPTabBarTemplate.maximumTabCount))
         let tabs = CPTabBarTemplate(templates: Array(templates))
         tabBar = tabs
         interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
         configureNowPlaying()
+        accountPlaylists.onChange = { [weak self] in
+            self?.refreshPlaylists()
+            self?.refreshHome()
+        }
+        accountPlaylists.refresh(force: true)
         loadHomeRemote()
         loadExplore()
         observation += 1
@@ -68,9 +93,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         CPNowPlayingTemplate.shared.remove(self)
+        accountPlaylists.onChange = nil
         self.interfaceController = nil
         tabBar = nil
-        lastHomeState = ""; lastLibraryState = ""; lastButtonState = ""
+        livePages = []
+        songMarks.removeAllObjects()
+        playlistMarks.removeAllObjects()
+        lastHomeState = ""; lastLibraryState = ""; lastPlaylistsState = nil; lastButtonState = ""; lastMarkState = ""
+        watchedEnvironment = false
     }
 
     // MARK: Observation
@@ -80,11 +110,32 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func observe(_ generation: Int) {
         guard tabBar != nil, generation == observation else { return }
         withObservationTracking {
+            watchEnvironment()
             refreshHome()
-            refreshLibraryTabs()
+            refreshPlaylists()
+            refreshLibraryTab()
+            refreshLivePages()
+            refreshPlayingMarks()
             refreshNowPlayingButtons()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe(generation) }
+        }
+    }
+
+    /// Reloads what failed for want of a signal once it is back, and the account's playlists when
+    /// the account changes.
+    private func watchEnvironment() {
+        let online = NetworkStatus.shared.isOnline
+        let account = AccountModel.shared.active?.id
+        defer { lastOnline = online; lastAccount = account; watchedEnvironment = true }
+        guard watchedEnvironment else { return }
+        if account != lastAccount { accountPlaylists.refresh(force: true) }
+        if online != lastOnline {
+            accountPlaylists.refresh()
+            if online {
+                if homeRemote == .failed { loadHomeRemote() }
+                if exploreRemote == .failed { loadExplore() }
+            }
         }
     }
 
@@ -122,6 +173,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             data.tasteArtists.joined(separator: ","),
             "\(current?.id ?? "")|\(paused)|\(homeRemote)|\(quickPicks.count)|\(homeFallback.count)",
             Daypart(hour: Calendar.current.component(.hour, from: .now)).rawValue,
+            homePlaylists().map { "\($0.source.key)\($0.count ?? -1)\($0.title)" }.joined(separator: ","),
         ].joined(separator: "|")
         guard force || state != lastHomeState else { return }
         lastHomeState = state
@@ -136,6 +188,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let inputs = MixBuilder.inputs()
         let mixes = MixPlanner.mixes(for: inputs, hour: Calendar.current.component(.hour, from: .now), limit: 12)
         if !mixes.isEmpty { sections.append(Section(items: [mixRow(mixes)])) }
+        let playlists = homePlaylists()
+        if playlists.count >= 2 { sections.append(Section(items: [playlistShelfRow(playlists)])) }
         let artists = topArtists(limit: Int(CPMaximumNumberOfGridImages))
         if artists.count >= 3 { sections.append(Section(items: [artistRow(artists)])) }
         let top = inputs.top.prefix(Int(CPMaximumNumberOfGridImages)).map { $0 }
@@ -289,71 +343,70 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     // MARK: Library and History
 
-    private func refreshLibraryTabs() {
-        // The library changes every few seconds while a play is recorded: rebuild only for what the tabs show.
+    private func refreshLibraryTab() {
+        // The library changes every few seconds while a play is recorded: rebuild only for what the tab shows.
         let data = library.data
         let state = [
-            "\(data.plays.count)|\(data.plays.last?.song.id ?? "")",
-            "\(data.likedSongs.count)|\(data.downloads.count)|\(LocalMusicLibrary.shared.songs.count)",
-            data.playlists.map { "\($0.name)\($0.songs.count)" }.joined(separator: ","),
+            "\(data.plays.isEmpty)|\(LocalMusicLibrary.shared.songs.count)",
             (data.savedCollections + data.followedArtists).map(\.id).joined(separator: ","),
-            player.current?.id ?? "",
         ].joined(separator: "|")
         guard state != lastLibraryState else { return }
         lastLibraryState = state
         apply(librarySections(), to: libraryList)
-        let recent = Array(library.recentSongs.prefix(60))
-        var sections: [Section] = []
-        if recent.count > 1 {
-            let shuffle = CPListItem(text: String(localized: "Shuffle history"), detailText: nil, image: CarPlayArtwork.symbol("shuffle"))
-            shuffle.handler = { [weak self] _, completion in self?.shuffle(recent); completion() }
-            sections.append(Section(items: [shuffle]))
-        }
-        if !recent.isEmpty { sections.append(Section(header: String(localized: "Recently played"), items: songItems(recent))) }
-        apply(sections, to: history)
     }
 
     private func librarySections() -> [Section] {
         var rows: [CPListItem] = []
-        func folder(_ title: String, _ icon: String, count: Int, songs: @escaping () -> [Song]) {
-            let item = CPListItem(text: title, detailText: "\(count)", image: CarPlayArtwork.symbol(icon))
+        if !library.data.plays.isEmpty {
+            let item = CPListItem(text: String(localized: "Recently played"), detailText: nil, image: CarPlayArtwork.symbol("clock.fill"))
+            item.accessoryType = .disclosureIndicator
+            item.handler = { [weak self] _, completion in self?.openHistory(); completion() }
+            rows.append(item)
+        }
+        let local = LocalMusicLibrary.shared.songs
+        if !local.isEmpty {
+            let item = CPListItem(text: String(localized: "On this iPhone"), detailText: CarPlayPlaylistCatalog.songCount(local.count),
+                                  image: CarPlayArtwork.symbol("iphone"))
             item.accessoryType = .disclosureIndicator
             item.handler = { [weak self] _, completion in
-                self?.pushSongs(title) { SongPage(songs: songs()) }
+                self?.openSongs(String(localized: "On this iPhone"), source: "onThisiPhone") { LocalMusicLibrary.shared.songs }
                 completion()
             }
             rows.append(item)
         }
-        folder(String(localized: "Liked songs"), "heart.fill", count: library.data.likedSongs.count) { [weak self] in
-            self?.library.data.likedSongs.map(\.song) ?? []
-        }
-        folder(String(localized: "Downloads"), "arrow.down.circle.fill", count: library.data.downloads.count) { [weak self] in
-            self?.library.data.downloads.map(\.song) ?? []
-        }
-        let local = LocalMusicLibrary.shared.songs
-        if !local.isEmpty {
-            folder(String(localized: "On this iPhone"), "iphone", count: local.count) { LocalMusicLibrary.shared.songs }
-        }
         var sections = [Section(items: rows)]
-        let playlists = library.data.playlists.map { p -> CPListItem in
-            let item = CPListItem(text: p.name, detailText: String(localized: "\(p.songs.count) songs"), image: CarPlayArtwork.symbol("music.note.list"))
-            item.accessoryType = .disclosureIndicator
-            if let cover = p.songs.first?.artwork { loadImage(cover, into: item) }
-            item.handler = { [weak self] _, completion in
-                let id = p.id
-                self?.pushSongs(p.name) { SongPage(songs: LibraryStore.shared.playlist(id)?.songs ?? []) }
-                completion()
-            }
-            return item
-        }
-        if !playlists.isEmpty { sections.append(Section(header: String(localized: "Playlists"), items: playlists)) }
-        if !library.data.savedCollections.isEmpty {
-            sections.append(Section(header: String(localized: "Albums & playlists"), items: cardItems(library.data.savedCollections)))
-        }
+        // Playlists have their own tab; albums stay here.
+        let albums = library.data.savedCollections.filter { $0.kind != .playlist }
+        if !albums.isEmpty { sections.append(Section(header: String(localized: "Albums"), items: cardItems(albums))) }
         if !library.data.followedArtists.isEmpty {
             sections.append(Section(header: String(localized: "Artists"), items: cardItems(library.data.followedArtists)))
         }
         return sections
+    }
+
+    /// The songs played lately, newest first, with a row to shuffle them; follows new plays.
+    private func openHistory() {
+        let t = CPListTemplate(title: String(localized: "History"), sections: [])
+        t.emptyViewTitleVariants = [String(localized: "No history")]
+        t.emptyViewSubtitleVariants = [String(localized: "Songs you play show up here.")]
+        let render = { [weak self, weak t] in
+            guard let self, let t else { return }
+            let recent = Array(self.library.recentSongs.prefix(100))
+            var sections: [Section] = []
+            if recent.count > 1 {
+                let shuffle = CPListItem(text: String(localized: "Shuffle history"), detailText: nil, image: CarPlayArtwork.symbol("shuffle"))
+                shuffle.handler = { [weak self] _, completion in self?.shuffle(recent); completion() }
+                sections.append(Section(items: [shuffle]))
+            }
+            sections.append(Section(header: String(localized: "Recently played"), items: self.songItems(recent)))
+            self.apply(sections, to: t)
+        }
+        render()
+        livePages.append(LivePage(template: t, signature: { [weak self] in
+            let plays = self?.library.data.plays
+            return "\(plays?.count ?? 0)|\(plays?.last?.song.id ?? "")"
+        }, rebuild: render))
+        push(t)
     }
 
     // MARK: Explore
@@ -446,20 +499,45 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     // MARK: Pages
 
-    private struct Section {
+    struct Section {
         var header: String?
         var items: [any CPListTemplateItem]
     }
 
+    /// A pushed page that rebuilds when what it shows changes in the library.
+    final class LivePage {
+        weak var template: CPListTemplate?
+        let signature: () -> String
+        let rebuild: () -> Void
+        var last: String
+
+        init(template: CPListTemplate, signature: @escaping () -> String, rebuild: @escaping () -> Void) {
+            self.template = template
+            self.signature = signature
+            self.rebuild = rebuild
+            last = signature()
+        }
+    }
+
+    private func refreshLivePages() {
+        livePages.removeAll { $0.template == nil }
+        for page in livePages {
+            let now = page.signature()
+            guard now != page.last else { continue }
+            page.last = now
+            page.rebuild()
+        }
+    }
+
     /// What a page of songs shows: the songs, and for the header its artwork and a radio seed.
-    private struct SongPage {
+    struct SongPage {
         var songs: [Song]
         var subtitle: String?
         var artwork: URL?
     }
 
     /// Puts sections on a template, trimmed to the car's section and item limits.
-    private func apply(_ sections: [Section], to template: CPListTemplate) {
+    func apply(_ sections: [Section], to template: CPListTemplate) {
         var budget = Int(CPListTemplate.maximumItemCount)
         var out: [CPListSection] = []
         for section in sections.filter({ !$0.items.isEmpty }).prefix(Int(CPListTemplate.maximumSectionCount)) {
@@ -472,7 +550,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     /// Pushes a template showing "Loading…", then fills it; a failed load offers to try again.
-    private func push(_ template: CPListTemplate, load: @escaping () async -> [Section]?) {
+    func push(_ template: CPListTemplate, load: @escaping () async -> [Section]?) {
         template.emptyViewTitleVariants = [String(localized: "Nothing here yet")]
         push(template)
         fill(template, load: load)
@@ -504,12 +582,18 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func songPageSections(_ page: SongPage, title: String, in template: CPListTemplate) -> [Section] {
+    /// The songs of a page with Play and Shuffle (and Radio) on top; tapping a song plays the whole
+    /// page from it. `source` names the playlist, for the playing mark; `footer` follows the songs.
+    func songPageSections(_ page: SongPage, title: String, in template: CPListTemplate,
+                          source: String? = nil, footer: [CPListItem] = []) -> [Section] {
         let songs = page.songs
-        guard !songs.isEmpty else { return [] }
+        guard !songs.isEmpty else {
+            if #available(iOS 26.4, *) { template.listHeader = nil }
+            return footer.isEmpty ? [] : [Section(items: footer)]
+        }
         let actions: [(String, String, () -> Void)] = [
-            (String(localized: "Play"), "play.fill", { [weak self] in self?.play(songs, at: 0, radio: false) }),
-            (String(localized: "Shuffle"), "shuffle", { [weak self] in self?.shuffle(songs) }),
+            (String(localized: "Play"), "play.fill", { [weak self] in self?.play(songs, at: 0, radio: false, source: source) }),
+            (String(localized: "Shuffle"), "shuffle", { [weak self] in self?.shuffle(songs, source: source) }),
             (String(localized: "Radio"), "dot.radiowaves.left.and.right", { [weak self] in
                 guard let seed = songs.first(where: { !$0.isLocal }) else { return }
                 self?.player.startRadio(from: seed); self?.showNowPlaying()
@@ -528,20 +612,25 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                                      actionButtons: Array(buttons))
             header.wantsAdaptiveBackgroundStyle = true
             template.listHeader = header
-            Task { [weak header, weak template] in
-                guard let image = await CarPlayArtwork.image(artwork), let header, let template else { return }
-                header.thumbnail = CPThumbnailImage(image: image)
-                template.listHeader = header
+            if let artwork, CarPlayArtwork.cached(artwork) == nil {
+                Task { [weak header, weak template] in
+                    guard let image = await CarPlayArtwork.image(artwork), let header, let template else { return }
+                    header.thumbnail = CPThumbnailImage(image: image)
+                    template.listHeader = header
+                }
             }
-        } else if songs.count > 1 {
-            let rows = actions.dropFirst().map { action -> CPListItem in
+        } else {
+            // Play and Shuffle as the first rows; Radio stays on the song's own Now Playing screen.
+            let rows = actions.prefix(songs.count > 1 ? 2 : 1).map { action -> CPListItem in
                 let item = CPListItem(text: action.0, detailText: nil, image: CarPlayArtwork.symbol(action.1))
                 item.handler = { _, completion in action.2(); completion() }
                 return item
             }
             sections.append(Section(items: rows))
         }
-        sections.append(Section(items: songItems(songs)))
+        // Leave room for the footer (a "load more" row) within the car's item limit.
+        let room = Int(CPListTemplate.maximumItemCount) - sections.reduce(0) { $0 + $1.items.count } - footer.count
+        sections.append(Section(items: songItems(songs, limit: room, source: source) + footer))
         return sections
     }
 
@@ -552,8 +641,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func openCollection(_ card: MusicCard) {
+    func openCollection(_ card: MusicCard) {
         if card.kind == .artist { openArtist(id: card.id, name: card.title); return }
+        // Playlists can be long: they load page by page.
+        if card.kind == .playlist { openPlaylist(CarPlayPlaylistCatalog.remoteEntry(card, saved: true)); return }
         pushSongs(card.title) {
             guard let page = try? await MusicAPI.collection(card.id) else { return nil }
             return SongPage(songs: page.songs, subtitle: page.subtitle.isEmpty ? nil : page.subtitle,
@@ -563,21 +654,23 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     // MARK: Items
 
-    private func songItems(_ songs: [Song]) -> [CPListItem] {
-        let limited = Array(songs.prefix(Int(CPListTemplate.maximumItemCount)))
+    /// Rows for songs; a tap plays all of `songs` (not only the rows shown) from that song.
+    func songItems(_ songs: [Song], limit: Int? = nil, source: String? = nil) -> [CPListItem] {
+        let shown = songs.prefix(max(0, min(limit ?? .max, Int(CPListTemplate.maximumItemCount))))
         let currentId = player.current?.id
-        return limited.enumerated().map { i, song in
+        return shown.enumerated().map { i, song in
             let item = CPListItem(text: song.title, detailText: song.artist,
                                   image: CarPlayArtwork.cached(song.artwork) ?? CarPlayArtwork.placeholder)
             item.isPlaying = currentId == song.id
             item.playingIndicatorLocation = .trailing
-            item.handler = { [weak self] _, completion in self?.play(limited, at: i); completion() }
+            item.handler = { [weak self] _, completion in self?.play(songs, at: i, source: source); completion() }
+            songMarks.setObject(song.id as NSString, forKey: item)
             loadImage(song.artwork, into: item)
             return item
         }
     }
 
-    private func cardItems(_ cards: [MusicCard]) -> [CPListItem] {
+    func cardItems(_ cards: [MusicCard]) -> [CPListItem] {
         cards.prefix(Int(CPListTemplate.maximumItemCount)).map { card in
             let item = CPListItem(text: card.title, detailText: card.subtitle,
                                   image: CarPlayArtwork.cached(card.artwork) ?? CarPlayArtwork.placeholder)
@@ -592,14 +685,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func loadingItem() -> CPListItem {
+    func loadingItem() -> CPListItem {
         let item = CPListItem(text: String(localized: "Loading…"), detailText: nil)
         item.isEnabled = false
         return item
     }
 
     /// Shown when YouTube Music can't be reached: try again, or keep driving with the downloads.
-    private func offlineItems(retry: @escaping () -> Void) -> [CPListItem] {
+    func offlineItems(retry: @escaping () -> Void) -> [CPListItem] {
         let again = CPListItem(text: String(localized: "Can't reach YouTube Music"), detailText: String(localized: "Tap to try again"),
                                image: CarPlayArtwork.symbol("wifi.exclamationmark", tint: .systemOrange))
         again.handler = { _, completion in retry(); completion() }
@@ -614,12 +707,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         return items
     }
 
-    private func loadImage(_ url: URL?, into item: CPListItem) {
+    func loadImage(_ url: URL?, into item: CPListItem) {
         guard let url, CarPlayArtwork.cached(url) == nil else { return }
         Task { [weak item] in if let image = await CarPlayArtwork.image(url) { item?.setImage(image) } }
     }
 
-    private func loadImages(_ urls: [URL?], into row: CPListImageRowItem) {
+    func loadImages(_ urls: [URL?], into row: CPListImageRowItem) {
         guard urls.contains(where: { $0 != nil && CarPlayArtwork.cached($0) == nil }) else { return }
         let elements = row.elements
         Task { [weak row] in
@@ -635,19 +728,52 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     // MARK: Playback
 
-    private func play(_ songs: [Song], at index: Int, radio: Bool? = nil) {
+    func play(_ songs: [Song], at index: Int, radio: Bool? = nil, source: String? = nil) {
         guard songs.indices.contains(index) else { return }
+        remember(source, songs)
         player.play(songs, startAt: index, radio: radio ?? (songs.count == 1))
         showNowPlaying()
     }
 
-    private func shuffle(_ songs: [Song]) {
+    func shuffle(_ songs: [Song], source: String? = nil) {
         guard !songs.isEmpty else { return }
+        remember(source, songs)
         player.play(songs, startAt: Int.random(in: 0..<songs.count), shuffled: true)
         showNowPlaying()
     }
 
-    private func alert(_ title: String, message: String) {
+    /// Notes the playlist a queue came from: its row shows the playing mark, and Home lists it first.
+    private func remember(_ source: String?, _ songs: [Song]) {
+        guard let source else { playingSource = nil; return }
+        playingSource = (source, Set(songs.map(\.id)))
+        recentPlaylistKeys = CarPlayPlaylistCatalog.remember(source, in: recentPlaylistKeys)
+        refreshHome()
+    }
+
+    /// Moves the playing mark to the song now playing (and its playlist) in every list on screen.
+    private func refreshPlayingMarks() {
+        let current = player.current?.id ?? ""
+        let source = playingSource.flatMap { $0.ids.contains(current) ? $0.key : nil } ?? ""
+        let state = current + "|" + source
+        guard state != lastMarkState else { return }
+        lastMarkState = state
+        for case let item as CPListItem in songMarks.keyEnumerator().allObjects {
+            let playing = (songMarks.object(forKey: item) as String?) == current
+            if item.isPlaying != playing { item.isPlaying = playing }
+        }
+        for case let item as CPListItem in playlistMarks.keyEnumerator().allObjects {
+            let playing = !source.isEmpty && (playlistMarks.object(forKey: item) as String?) == source
+            if item.isPlaying != playing { item.isPlaying = playing }
+        }
+    }
+
+    /// Whether the song playing came from this playlist, for a row built now.
+    func isPlaying(source key: String) -> Bool {
+        guard let source = playingSource, source.key == key, let current = player.current?.id else { return false }
+        return source.ids.contains(current)
+    }
+
+    func alert(_ title: String, message: String) {
         let ok = CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
             self?.interfaceController?.dismissTemplate(animated: true, completion: nil)
         }
@@ -674,7 +800,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// Pushes a template, keeping the navigation stack within CarPlay's audio-app depth (the root
     /// plus four). A fifth push would be rejected, and without a completion block it throws.
-    private func push(_ template: CPTemplate) {
+    func push(_ template: CPTemplate) {
         guard let controller = interfaceController else { return }
         let show = {
             controller.pushTemplate(template, animated: true) { _, error in
@@ -778,7 +904,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             self?.dismissThen {}
         }
         let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.dismissThen {} }
-        let sheet = CPActionSheetTemplate(title: player.current?.title, message: nil, actions: [sleep, repeatAction, cancel])
+        var actions = [sleep, repeatAction]
+        if player.current != nil {
+            actions.insert(CPAlertAction(title: String(localized: "Add to playlist"), style: .default) { [weak self] _ in
+                self?.dismissThen { self?.openAddToPlaylist() }
+            }, at: 0)
+        }
+        let sheet = CPActionSheetTemplate(title: player.current?.title, message: nil, actions: actions + [cancel])
         present(sheet)
     }
 
@@ -804,14 +936,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         present(sheet)
     }
 
-    private func dismissThen(_ next: @escaping () -> Void) {
+    func dismissThen(_ next: @escaping () -> Void) {
         guard let controller = interfaceController, controller.presentedTemplate != nil else { next(); return }
         controller.dismissTemplate(animated: true) { _, _ in
             Task { @MainActor in next() }
         }
     }
 
-    private func showNowPlaying() {
+    func showNowPlaying() {
         let np = CPNowPlayingTemplate.shared
         guard let controller = interfaceController, controller.topTemplate !== np else { return }
         // Already in the stack (a page opened from Now Playing's album/artist button): go back to

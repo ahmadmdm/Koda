@@ -14,6 +14,10 @@ struct MusicSearchView: View {
     @State private var results: [MusicCard] = []
     @State private var continuation: String?
     @State private var suggestions: [String] = []
+    /// Rows YouTube Music offers to open straight away while typing.
+    @State private var suggestedResults: [MusicCard] = []
+    /// The best match when it is an artist named by the search; otherwise the first song leads.
+    @State private var bestArtist: MusicCard?
     @State private var loading = false
     @State private var error: String?
     @State private var voice = VoiceSearch()
@@ -22,10 +26,17 @@ struct MusicSearchView: View {
     var body: some View {
         List {
             if submitted.isEmpty {
-                if !suggestions.isEmpty {
+                if !suggestions.isEmpty || !suggestedResults.isEmpty {
                     Section {
                         ForEach(suggestions, id: \.self) { s in
                             Button { submit(s) } label: { Label(s, systemImage: "magnifyingglass").foregroundStyle(.primary) }
+                        }
+                    }
+                    if !suggestedResults.isEmpty {
+                        Section("Top results") {
+                            ForEach(Array(suggestedResults.enumerated()), id: \.element.id) { i, card in
+                                resultRow(card, index: i)
+                            }
                         }
                     }
                 } else if !library.data.musicSearches.isEmpty {
@@ -63,8 +74,14 @@ struct MusicSearchView: View {
                 }
                 if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 if let error, results.isEmpty { ErrorView(message: error) { startSearch() }.listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                if let lead = bestMatch {
+                    Section {
+                        BestMatchCard(card: lead) { if let song = lead.song { player.play([song], radio: true) } }
+                            .listRowSeparator(.hidden)
+                    } header: { Text("Best match") }
+                }
                 Section {
-                    ForEach(Array(results.enumerated()), id: \.element.id) { i, card in
+                    ForEach(Array(listedResults.enumerated()), id: \.element.id) { i, card in
                         resultRow(card, index: i)
                     }
                     if let continuation {
@@ -88,20 +105,23 @@ struct MusicSearchView: View {
         }
         .onSubmit(of: .search) { submit(query) }
         .onChange(of: query) { _, new in
-            if new.isEmpty { searchTask?.cancel(); submitted = ""; results = []; continuation = nil; error = nil; loading = false }
+            if new.isEmpty { searchTask?.cancel(); submitted = ""; results = []; bestArtist = nil; continuation = nil; error = nil; loading = false }
         }
         // Restarts (cancelling the previous one) on every keystroke, so a slow answer for an older
         // prefix can never replace the suggestions for what is typed now.
         .task(id: query) {
             let q = query
-            guard !q.isEmpty, q != submitted else { suggestions = []; return }
+            guard !q.isEmpty, q != submitted, network.isOnline else { suggestions = []; suggestedResults = []; return }
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let found = await MusicAPI.suggestions(q)
+            let found = await suggestionsFor(q)
             guard !Task.isCancelled, q == query, q != submitted else { return }
-            suggestions = found
+            suggestions = found.queries
+            suggestedResults = Array(found.results.prefix(4))
         }
         .onChange(of: filter) { startSearch() }
+        // ⌘F from a hardware keyboard.
+        .onChange(of: app.focusSearch) { searchFocused = true }
         .onChange(of: app.searchRequest, initial: true) { _, request in
             guard let request else { return }
             app.searchRequest = nil
@@ -149,6 +169,7 @@ struct MusicSearchView: View {
         query = q
         submitted = q
         suggestions = []
+        suggestedResults = []
         library.addSearch(q, mode: .music)
         startSearch()
     }
@@ -168,6 +189,15 @@ struct MusicSearchView: View {
         continuation = nil
         defer { if !Task.isCancelled { loading = false } }
         let key = "music|\(q)|\(f.rawValue)"
+        bestArtist = nil
+        if f == .songs, network.isOnline {
+            // Usually answered from what typing the query already fetched.
+            Task {
+                let found = await suggestionsFor(q)
+                guard q == submitted, f == filter else { return }
+                bestArtist = MusicAPI.bestArtist(found, query: q)
+            }
+        }
         guard network.isOnline else {
             if let saved = offline.search([MusicCard].self, key: key) {
                 results = saved; continuation = nil; error = nil
@@ -192,6 +222,28 @@ struct MusicSearchView: View {
         }
     }
 
+    /// Suggestions for a query, kept for the session so submitting a typed query reuses them.
+    private func suggestionsFor(_ q: String) async -> MusicSuggestions {
+        if let cached = Self.suggestionCache[q] { return cached }
+        let found = await MusicAPI.suggestionsAndResults(q)
+        if Self.suggestionCache.count > 100 { Self.suggestionCache.removeAll() }
+        if !found.queries.isEmpty || !found.results.isEmpty { Self.suggestionCache[q] = found }
+        return found
+    }
+
+    @MainActor private static var suggestionCache: [String: MusicSuggestions] = [:]
+
+    /// The card that leads the song results: the artist searched for, else the first song.
+    private var bestMatch: MusicCard? {
+        guard filter == .songs else { return nil }
+        return bestArtist ?? results.first { $0.song != nil }
+    }
+
+    private var listedResults: [MusicCard] {
+        guard let lead = bestMatch, bestArtist == nil else { return results }
+        return results.filter { $0.id != lead.id }
+    }
+
     private func loadMore() async {
         guard network.isOnline, let token = continuation else { return }
         let q = submitted, f = filter
@@ -205,6 +257,47 @@ struct MusicSearchView: View {
             // A page that adds nothing new would only bring the same spinner back.
             continuation = fresh.isEmpty ? nil : next
         } else { continuation = nil }
+    }
+}
+
+/// The best match at the top of the results: a song with a large cover and a play button, or the
+/// artist the search named, with a round photo.
+struct BestMatchCard: View {
+    var card: MusicCard
+    var play: () -> Void
+    @Environment(MusicPlayer.self) private var player
+
+    var body: some View {
+        if let route = card.route, card.song == nil {
+            NavigationLink(value: route) { content }
+        } else {
+            Button(action: play) { content }
+                .buttonStyle(.plain)
+                .contextMenu { if let song = card.song { SongMenuItems(song: song) } }
+        }
+    }
+
+    private var content: some View {
+        HStack(spacing: 16) {
+            Artwork(url: card.artwork, cornerRadius: card.kind == .artist ? 48 : Radius.medium,
+                    placeholderIcon: card.kind == .artist ? "person.fill" : "music.note")
+                .frame(width: 96, height: 96)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(card.title).font(KodaFont.title3).lineLimit(2)
+                Text(card.kind == .artist ? String(localized: "Artist") : card.subtitle)
+                    .font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            if card.song != nil {
+                Image(systemName: player.currentId == card.id && player.isPlaying ? "waveform" : "play.fill")
+                    .font(KodaFont.title3)
+                    .frame(width: 48, height: 48)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Play")
+            }
+        }
+        .padding(.vertical, Spacing.xs)
+        .contentShape(Rectangle())
     }
 }
 

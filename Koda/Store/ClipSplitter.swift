@@ -1,0 +1,420 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import Observation
+import os
+import UIKit
+
+nonisolated let clipLog = Logger(subsystem: "com.koda.ios", category: "clips")
+
+// MARK: Plan
+
+/// How a video of a given length is cut into parts of a fixed length: every part is `partLength` long
+/// except the last, which is what is left.
+nonisolated enum ClipPlan {
+    struct Part: Equatable, Sendable {
+        /// 1-based.
+        var number: Int
+        var start: Double
+        var duration: Double
+        var end: Double { start + duration }
+    }
+
+    /// A remainder shorter than this (a few frames of padding at the end) isn't made into its own part.
+    static let minimumRemainder = 0.5
+
+    static func parts(duration: Double, partLength: Double, startingAt start: Double = 0) -> [Part] {
+        guard duration.isFinite, partLength.isFinite, duration > 0, partLength > 0 else { return [] }
+        let from = min(max(start.isFinite ? start : 0, 0), duration)
+        let usable = duration - from
+        guard usable > 0 else { return [] }
+        // The tolerance keeps 120.0000001 s in 60 s parts at two parts rather than two and a sliver.
+        let whole = Int(((usable + 1e-6) / partLength).rounded(.down))
+        var parts = (0..<whole).map { Part(number: $0 + 1, start: from + Double($0) * partLength, duration: partLength) }
+        let remainder = usable - Double(whole) * partLength
+        if remainder >= minimumRemainder || (parts.isEmpty && remainder > 0) {
+            parts.append(Part(number: whole + 1, start: from + Double(whole) * partLength, duration: remainder))
+        }
+        // A sliver under `minimumRemainder` gets no part of its own (it would be a blank snap); the
+        // last part's export still runs to the asset's exact end (see `timeRange`), so nothing is lost.
+        return parts
+    }
+
+    static func count(duration: Double, partLength: Double, startingAt start: Double = 0) -> Int {
+        parts(duration: duration, partLength: partLength, startingAt: start).count
+    }
+
+    /// The asset time range of a part; the last one ends exactly at the asset's end.
+    static func timeRange(of part: Part, isLast: Bool, assetDuration: CMTime) -> CMTimeRange {
+        let start = CMTime(seconds: part.start, preferredTimescale: 600)
+        var end = isLast ? assetDuration : CMTime(seconds: part.end, preferredTimescale: 600)
+        if CMTimeCompare(end, assetDuration) > 0 { end = assetDuration }
+        return CMTimeRange(start: start, end: end)
+    }
+}
+
+// MARK: Store
+
+/// One part of a split video, a file in its folder.
+nonisolated struct ClipPart: Codable, Hashable, Identifiable, Sendable {
+    var id: String { fileName }
+    var number: Int
+    var fileName: String
+    var start: Double
+    var duration: Double
+    var bytes: Int64
+}
+
+/// A video split into parts: one folder in Documents/Clips.
+nonisolated struct ClipFolder: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID
+    var videoId: String
+    var title: String
+    var channel: String
+    var thumbnailURL: URL?
+    /// The folder's name in Documents/Clips.
+    var folderName: String
+    var partLength: Double
+    var date: Date
+    var parts: [ClipPart]
+
+    var url: URL { ClipStore.root.appendingPathComponent(folderName, isDirectory: true) }
+    func url(of part: ClipPart) -> URL { url.appendingPathComponent(part.fileName) }
+    var partURLs: [URL] { parts.map(url(of:)) }
+    var totalBytes: Int64 { parts.reduce(0) { $0 + $1.bytes } }
+}
+
+/// The split videos Koda knows about, kept as JSON in Application Support. The parts themselves live in
+/// Documents/Clips, so they also show in the Files app under A!.
+@MainActor
+@Observable
+final class ClipStore {
+    static let shared = ClipStore()
+
+    private(set) var folders: [ClipFolder] = [] { didSet { save() } }
+
+    nonisolated static var root: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Clips", isDirectory: true)
+    }
+
+    private static let storeURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("clips.json")
+    }()
+
+    @ObservationIgnored private var loading = true
+
+    private init() {
+        if let data = try? Data(contentsOf: Self.storeURL),
+           let stored = try? JSONDecoder().decode([ClipFolder].self, from: data) {
+            folders = stored
+        }
+        loading = false
+        reconcile()
+    }
+
+    /// Drops parts (and folders) deleted outside Koda, in the Files app say.
+    func reconcile() {
+        let fm = FileManager.default
+        let checked = folders.compactMap { folder -> ClipFolder? in
+            var folder = folder
+            folder.parts = folder.parts.filter { fm.fileExists(atPath: folder.url(of: $0).path) }
+            return folder.parts.isEmpty ? nil : folder
+        }
+        if checked != folders { folders = checked }
+    }
+
+    func folder(_ id: UUID) -> ClipFolder? { folders.first { $0.id == id } }
+
+    func add(_ folder: ClipFolder) { folders.insert(folder, at: 0) }
+
+    func delete(_ folder: ClipFolder) {
+        try? FileManager.default.removeItem(at: folder.url)
+        folders.removeAll { $0.id == folder.id }
+    }
+
+    func delete(_ parts: Set<String>, in folderID: UUID) {
+        guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        let folder = folders[index]
+        for part in folder.parts where parts.contains(part.id) {
+            try? FileManager.default.removeItem(at: folder.url(of: part))
+        }
+        let left = folder.parts.filter { !parts.contains($0.id) }
+        if left.isEmpty { delete(folder) } else { folders[index].parts = left }
+    }
+
+    /// A folder name from the title that isn't taken yet: "Title", "Title (2)", …
+    nonisolated static func uniqueFolderName(for title: String, in root: URL = root) -> String {
+        let base = sanitize(title, fallback: "Video")
+        var name = base
+        var n = 2
+        while FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) {
+            name = "\(base) (\(n))"; n += 1
+        }
+        return name
+    }
+
+    /// A name Files accepts: no path or reserved characters, no leading dot, not too long.
+    nonisolated static func sanitize(_ title: String, fallback: String, maxLength: Int = 80) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        var name = title.components(separatedBy: forbidden).joined(separator: " ")
+            .components(separatedBy: .whitespaces).filter { !$0.isEmpty }.joined(separator: " ")
+        while name.hasPrefix(".") { name.removeFirst() }
+        if name.count > maxLength { name = String(name.prefix(maxLength)).trimmingCharacters(in: .whitespaces) }
+        return name.isEmpty ? fallback : name
+    }
+
+    private func save() {
+        guard !loading else { return }
+        do {
+            try JSONEncoder().encode(folders).write(to: Self.storeURL, options: .atomic)
+        } catch {
+            clipLog.error("couldn't save clips: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+// MARK: Splitting
+
+/// Splits a downloaded video into parts of a chosen length, one at a time, off the main thread.
+@MainActor
+@Observable
+final class ClipSplitter {
+    static let shared = ClipSplitter()
+
+    struct Job: Equatable {
+        enum Phase: Equatable {
+            /// Writing the offline HLS package out as an `.mp4` first.
+            case preparing(Double)
+            case splitting
+            case done(UUID)
+            case failed(String)
+        }
+        var videoId: String
+        var title: String
+        var phase: Phase
+        var partCount = 0
+        /// 1-based, the part being written.
+        var currentPart = 0
+        var partProgress = 0.0
+        var needsPreparing: Bool
+
+        var isRunning: Bool {
+            switch phase { case .preparing, .splitting: true; default: false }
+        }
+
+        /// 0...1 across preparing and all the parts.
+        var overall: Double {
+            let split = partCount > 0 ? (Double(max(currentPart - 1, 0)) + partProgress) / Double(partCount) : 0
+            switch phase {
+            case .preparing(let p): return needsPreparing ? 0.35 * p : 0
+            case .splitting: return needsPreparing ? 0.35 + 0.65 * split : split
+            case .done: return 1
+            case .failed: return 0
+            }
+        }
+    }
+
+    enum SplitError: LocalizedError {
+        case noVideo, tooShort, badOutput(Int), backgroundExpired
+        var errorDescription: String? {
+            switch self {
+            case .noVideo: String(localized: "This download has no picture to split.")
+            case .tooShort: String(localized: "The video is too short to split.")
+            case .badOutput(let n): String(localized: "Part \(n) couldn't be written correctly.")
+            case .backgroundExpired: String(localized: "Splitting stopped because A! was in the background too long. Try again with A! open.")
+            }
+        }
+    }
+
+    private(set) var job: Job?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    @ObservationIgnored private var expired = false
+
+    private init() {
+        try? FileManager.default.removeItem(at: Self.workRoot)
+    }
+
+    nonisolated static var workRoot: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("ClipWork", isDirectory: true)
+    }
+
+    var isRunning: Bool { job?.isRunning == true }
+
+    /// Clears a finished or failed job once its result has been seen.
+    func dismissResult() {
+        if job?.isRunning == false { job = nil }
+    }
+
+    func cancel() { task?.cancel() }
+
+    /// The name of a part's file: "<title> - Part 1 of 5.mp4" (in Arabic "… - جزء 1 من 5").
+    static func partFileName(title: String, number: Int, count: Int) -> String {
+        let base = ClipStore.sanitize(title, fallback: String(localized: "Video"))
+        let name = ClipStore.sanitize(String(localized: "\(base) - Part \(number) of \(count)"), fallback: "Clip \(number)", maxLength: 120)
+        return name + ".mp4"
+    }
+
+    func start(_ download: DownloadedVideo, partLength: Double, startAt: Double = 0) {
+        guard !isRunning else { AppState.current?.showToast("Another video is being split."); return }
+        guard !download.isAudioOnly else { return }
+        guard let source = VideoDownloadManager.shared.localURL(for: download.id) else {
+            AppState.current?.showToast("The download couldn't be found.")
+            return
+        }
+        let video = download.video
+        let needsPreparing = source.pathExtension.lowercased() == "movpkg"
+        job = Job(videoId: video.id, title: video.title, phase: needsPreparing ? .preparing(0) : .splitting, needsPreparing: needsPreparing)
+        expired = false
+        beginBackgroundTask()
+        task = Task {
+            let work = Self.workRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            var folderURL: URL?
+            defer {
+                try? FileManager.default.removeItem(at: work)
+                endBackgroundTask()
+                task = nil
+            }
+            do {
+                try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+                var input = source
+                if needsPreparing {
+                    input = work.appendingPathComponent("source.mp4")
+                    try await MediaExporter.exportPackage(source, to: input) { p in
+                        Task { @MainActor in
+                            let splitter = ClipSplitter.shared
+                            if case .preparing = splitter.job?.phase { splitter.job?.phase = .preparing(p) }
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+                let duration = try await AVURLAsset(url: input).load(.duration).seconds
+                let plan = ClipPlan.parts(duration: duration, partLength: partLength, startingAt: startAt)
+                guard !plan.isEmpty else { throw SplitError.tooShort }
+                job?.phase = .splitting
+                job?.partCount = plan.count
+                job?.currentPart = 1
+
+                try FileManager.default.createDirectory(at: ClipStore.root, withIntermediateDirectories: true)
+                let folderName = ClipStore.uniqueFolderName(for: video.title)
+                let folder = ClipStore.root.appendingPathComponent(folderName, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                folderURL = folder
+                let names = plan.map { Self.partFileName(title: video.title, number: $0.number, count: plan.count) }
+
+                let parts = try await Self.exportParts(of: input, plan: plan, names: names, into: folder) { number, p in
+                    Task { @MainActor in
+                        let splitter = ClipSplitter.shared
+                        guard splitter.job?.phase == .splitting else { return }
+                        splitter.job?.currentPart = number
+                        splitter.job?.partProgress = p
+                    }
+                }
+                let record = ClipFolder(id: UUID(), videoId: video.id, title: video.title, channel: video.channel,
+                                        thumbnailURL: video.thumbnailURL, folderName: folderName, partLength: partLength,
+                                        date: .now, parts: parts)
+                ClipStore.shared.add(record)
+                job?.phase = .done(record.id)
+                AppState.current?.showToast("Split into \(parts.count) clips")
+            } catch {
+                if let folderURL { try? FileManager.default.removeItem(at: folderURL) }
+                let cancelled = error is CancellationError || Task.isCancelled
+                if expired {
+                    job?.phase = .failed(SplitError.backgroundExpired.localizedDescription)
+                } else if cancelled {
+                    job = nil
+                } else {
+                    clipLog.error("split failed: \(String(describing: error), privacy: .public)")
+                    job?.phase = .failed(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    // MARK: Background time
+
+    private func beginBackgroundTask() {
+        endBackgroundTask()
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Split video into clips") {
+            // Out of background time: stop cleanly rather than be suspended mid-file.
+            MainActor.assumeIsolated {
+                let splitter = ClipSplitter.shared
+                splitter.expired = true
+                splitter.task?.cancel()
+                splitter.endBackgroundTask()
+            }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    // MARK: Export
+
+    nonisolated private struct SessionBox: @unchecked Sendable { let session: AVAssetExportSession }
+
+    /// Writes each part of `plan` from `source` into `folder` as an `.mp4` (passthrough when the source
+    /// allows it, re-encoded otherwise), checks it, and returns the parts written.
+    @concurrent nonisolated static func exportParts(of source: URL, plan: [ClipPlan.Part], names: [String], into folder: URL,
+                                                     progress: @escaping @Sendable (_ part: Int, _ fraction: Double) -> Void) async throws -> [ClipPart] {
+        let asset = AVURLAsset(url: source)
+        let assetDuration = try await asset.load(.duration)
+        let sourceHasVideo = try await !asset.loadTracks(withMediaType: .video).isEmpty
+        let sourceHasAudio = try await !asset.loadTracks(withMediaType: .audio).isEmpty
+        guard sourceHasVideo else { throw SplitError.noVideo }
+        let presets = await AVAssetExportSession.compatibility(ofExportPreset: AVAssetExportPresetPassthrough, with: asset, outputFileType: .mp4)
+            ? [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
+            : [AVAssetExportPresetHighestQuality]
+
+        var written: [ClipPart] = []
+        for (index, part) in plan.enumerated() {
+            try Task.checkCancellation()
+            progress(part.number, 0)
+            let range = ClipPlan.timeRange(of: part, isLast: index == plan.count - 1, assetDuration: assetDuration)
+            let output = folder.appendingPathComponent(names[index])
+            let partial = folder.appendingPathComponent(".part-\(part.number).mp4")
+            var lastError: (any Error)?
+            var done = false
+            for preset in presets where !done {
+                guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { continue }
+                session.timeRange = range
+                session.shouldOptimizeForNetworkUse = true
+                try? FileManager.default.removeItem(at: partial)
+                let box = SessionBox(session: session)
+                let monitor = Task {
+                    for await state in box.session.states(updateInterval: 0.25) {
+                        if case .exporting(let p) = state { progress(part.number, p.fractionCompleted) }
+                    }
+                }
+                do {
+                    try await session.export(to: partial, as: .mp4)
+                    monitor.cancel()
+                    let check = AVURLAsset(url: partial)
+                    let hasVideo = try await !check.loadTracks(withMediaType: .video).isEmpty
+                    let hasAudio = try await !check.loadTracks(withMediaType: .audio).isEmpty
+                    let length = try await check.load(.duration).seconds
+                    guard hasVideo, hasAudio || !sourceHasAudio, length > 0 else { throw SplitError.badOutput(part.number) }
+                    try? FileManager.default.removeItem(at: output)
+                    try FileManager.default.moveItem(at: partial, to: output)
+                    let bytes = (try? output.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                    written.append(ClipPart(number: part.number, fileName: names[index], start: part.start, duration: length, bytes: bytes))
+                    done = true
+                } catch {
+                    monitor.cancel()
+                    try? FileManager.default.removeItem(at: partial)
+                    if Task.isCancelled || error is CancellationError { throw CancellationError() }
+                    clipLog.error("part \(part.number) with \(preset, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+                    lastError = error
+                }
+            }
+            guard done else { throw lastError ?? SplitError.badOutput(part.number) }
+            progress(part.number, 1)
+        }
+        return written
+    }
+}

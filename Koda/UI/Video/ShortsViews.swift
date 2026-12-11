@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import Observation
+import UIKit
 
 /// What opens the Shorts pager: the Shorts to start with, the first one shown first.
 struct ShortsLaunch: Identifiable {
@@ -83,6 +84,7 @@ final class ShortPlayer {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var sizeObservation: NSKeyValueObservation?
 
@@ -102,6 +104,17 @@ final class ShortPlayer {
                 guard let self, let ended, let item = self.player.currentItem, ended == ObjectIdentifier(item) else { return }
                 self.player.seek(to: .zero)
                 if self.active && !self.userPaused { self.player.play() }
+            }
+        }
+        // A Short's player draws into a layer, so the system pauses it when the screen locks or the
+        // app leaves. Nothing resumed it: after unlocking, the visible Short stood still with no
+        // play icon (it isn't paused by the viewer), and took two taps to move again.
+        foregroundObserver = NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] note in
+            let isWindowScene = note.object is UIWindowScene
+            MainActor.assumeIsolated {
+                guard let self, isWindowScene, self.active, !self.userPaused,
+                      self.player.timeControlStatus == .paused else { return }
+                self.player.play()
             }
         }
         load()
@@ -163,7 +176,8 @@ final class ShortPlayer {
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        timeObserver = nil; endObserver = nil
+        if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+        timeObserver = nil; endObserver = nil; foregroundObserver = nil
         statusObservation = nil; sizeObservation = nil
         player.replaceCurrentItem(with: nil)
     }

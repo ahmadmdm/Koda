@@ -50,10 +50,24 @@ final class LiveChatModel {
         var windowStart = 0, windowEnd = -1
         var lastTime = -1
         var fetching = false
+        /// A window that failed to load, and when to ask for it again.
+        var failed: (token: String, reset: Bool, retryAt: Date)?
 
         func load(_ token: String, at ms: Int, reset: Bool) async {
             fetching = true; defer { fetching = false }
-            guard let page = try? await LiveChatAPI.replay(token, offsetMs: ms), !Task.isCancelled else { return }
+            let result: Result<LiveChatPage, Error>
+            do { result = .success(try await LiveChatAPI.replay(token, offsetMs: ms)) } catch { result = .failure(error) }
+            guard !Task.isCancelled else { return }
+            guard case .success(let page) = result else {
+                // The first window failing (a dropped connection) left the spinner up for good, with
+                // nothing loading it again: say so, and try again shortly.
+                if case .failure(let error) = result, messages.isEmpty { self.error = error.localizedDescription }
+                isLoading = false
+                failed = (token, reset, .now + 5)
+                return
+            }
+            failed = nil
+            error = nil
             if reset { messages = []; seen = []; pending = []; windowStart = ms }
             seek = page.seek ?? seek
             next = page.next
@@ -69,7 +83,9 @@ final class LiveChatModel {
         while !Task.isCancelled {
             let t = Int(playerTime() * 1000)
             let jumped = lastTime >= 0 && (t < lastTime - 3000 || t > lastTime + 30_000)
-            if jumped || t < windowStart - 3000 || (windowEnd >= 0 && t > windowEnd + 30_000) {
+            if let retry = failed, !jumped, Date.now >= retry.retryAt {
+                await load(retry.token, at: t, reset: retry.reset)
+            } else if jumped || t < windowStart - 3000 || (windowEnd >= 0 && t > windowEnd + 30_000) {
                 windowEnd = -1
                 await load(seek ?? source.continuation, at: t, reset: true)
             } else if !fetching, let token = next, t > windowEnd - 15_000 {

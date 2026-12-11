@@ -132,7 +132,7 @@ final class MediaExporter {
 
     // MARK: Presentation (UIKit, so it shows over the watch page and the player as well)
 
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let windows = scenes.filter { $0.activationState == .foregroundActive }.flatMap(\.windows) + scenes.flatMap(\.windows)
         var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
@@ -261,6 +261,11 @@ final class MediaExporter {
     // MARK: Photos
 
     nonisolated private static func addToPhotos(_ file: URL) async throws {
+        try await addToPhotos([file])
+    }
+
+    /// Adds videos to Photos in one change (the split clips, say); asks for add-only access first.
+    nonisolated static func addToPhotos(_ files: [URL]) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw CocoaError(.fileWriteNoPermission, userInfo: [
@@ -268,10 +273,12 @@ final class MediaExporter {
             ])
         }
         try await PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetCreationRequest.forAsset()
-            let options = PHAssetResourceCreationOptions()
-            options.originalFilename = file.lastPathComponent
-            request.addResource(with: .video, fileURL: file, options: options)
+            for file in files {
+                let request = PHAssetCreationRequest.forAsset()
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = file.lastPathComponent
+                request.addResource(with: .video, fileURL: file, options: options)
+            }
         }
     }
 }

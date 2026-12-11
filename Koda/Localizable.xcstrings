@@ -42,6 +42,16 @@
         }
       }
     },
+    "%@ - Part %lld of %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ - جزء %2$lld من %3$lld"
+          }
+        }
+      }
+    },
     "%@ by %@ is paused.": {
       "localizations": {
         "ar": {
@@ -78,6 +88,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld"
+          }
+        }
+      }
+    },
+    "%lld clips • %@ • %@": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld مقاطع • %2$@ • %3$@"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld مقطعًا • %2$@ • %3$@"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "مقطع واحد • %2$@ • %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld مقطع • %2$@ • %3$@"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "مقطعان • %2$@ • %3$@"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld مقطع • %2$@ • %3$@"
+                }
+              }
+            }
           }
         }
       }
@@ -272,6 +328,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld د"
           }
         }
       }
@@ -560,6 +626,52 @@
         }
       }
     },
+    "%lld seconds": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ثوانٍ"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ثانية"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ثانية واحدة"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ثانية"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ثانيتان"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ثانية"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld songs": {
       "localizations": {
         "ar": {
@@ -828,6 +940,16 @@
         }
       }
     },
+    "1 minute": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دقيقة واحدة"
+          }
+        }
+      }
+    },
     "A music and video player powered by YouTube. No account or API key needed — your library, likes and statistics stay on this iPhone.": {
       "localizations": {
         "ar": {
@@ -854,6 +976,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "يجري حفظ ملف آخر."
+          }
+        }
+      }
+    },
+    "Another video is being split.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجري تقسيم فيديو آخر."
           }
         }
       }
@@ -1314,6 +1446,16 @@
         }
       }
     },
+    "Cancel Splitting": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء التقسيم"
+          }
+        }
+      }
+    },
     "Canvas": {
       "localizations": {
         "ar": {
@@ -1456,6 +1598,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "مسح سجل الاستماع؟"
+          }
+        }
+      }
+    },
+    "Clips": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المقاطع"
+          }
+        }
+      }
+    },
+    "Clips are also in the Files app in A! › Clips.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المقاطع موجودة أيضًا في تطبيق الملفات في A! › Clips."
           }
         }
       }
@@ -1666,6 +1828,16 @@
         }
       }
     },
+    "Custom": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مخصص"
+          }
+        }
+      }
+    },
     "Dark": {
       "localizations": {
         "ar": {
@@ -1706,6 +1878,72 @@
         }
       }
     },
+    "Delete": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف"
+          }
+        }
+      }
+    },
+    "Delete %lld Clips": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف %lld مقاطع"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف %lld مقطعًا"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف مقطع واحد"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف %lld مقطع"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف مقطعان"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حذف %lld مقطع"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete Folder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف المجلد"
+          }
+        }
+      }
+    },
     "Delete Playlist": {
       "localizations": {
         "ar": {
@@ -1716,12 +1954,42 @@
         }
       }
     },
+    "Delete these clips?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف هذه المقاطع؟"
+          }
+        }
+      }
+    },
+    "Delete this folder?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف هذا المجلد؟"
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الوصف"
+          }
+        }
+      }
+    },
+    "Deselect All": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إلغاء تحديد الكل"
           }
         }
       }
@@ -2136,6 +2404,16 @@
         }
       }
     },
+    "Hide": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إخفاء"
+          }
+        }
+      }
+    },
     "High": {
       "localizations": {
         "ar": {
@@ -2332,6 +2610,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A! scrobbles with your own Last.fm API account. Create one at last.fm/api/account/create (any application name; leave the callback URL empty), then paste its API key and shared secret here. Your password is sent only to Last.fm over HTTPS to start a session and is never stored; the session, key and secret stay in the Keychain on this iPhone. Songs are scrobbled after half their length or 4 minutes; songs of 30 seconds or less are skipped."
+          }
+        }
+      }
+    },
+    "Last part": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الجزء الأخير"
           }
         }
       }
@@ -2912,6 +3200,16 @@
         }
       }
     },
+    "No clips": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد مقاطع"
+          }
+        }
+      }
+    },
     "No downloads": {
       "localizations": {
         "ar": {
@@ -3236,6 +3534,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "اختياري. تسجيل الدخول يضيف صفحتك الرئيسية في يوتيوب ويوتيوب ميوزك، ومكتبتك، وأغانيك المعجب بها، واشتراكاتك، وسجلّك، ويزامن الإعجابات والحفظ والاشتراكات مع يوتيوب. بدون حساب يبقى كل شيء آخر يعمل على هذا الآيفون."
+          }
+        }
+      }
+    },
+    "Part %lld couldn't be written correctly.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّرت كتابة الجزء %lld بشكل صحيح."
+          }
+        }
+      }
+    },
+    "Part %lld of %lld": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جزء %1$lld من %2$lld"
+          }
+        }
+      }
+    },
+    "Part %lld of %lld, %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جزء %1$lld من %2$lld، %3$@"
+          }
+        }
+      }
+    },
+    "Part length": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طول الجزء"
+          }
+        }
+      }
+    },
+    "Parts": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأجزاء"
           }
         }
       }
@@ -3656,6 +4004,26 @@
         }
       }
     },
+    "Preparing the video": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجهيز الفيديو"
+          }
+        }
+      }
+    },
+    "Preparing the video…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تجهيز الفيديو…"
+          }
+        }
+      }
+    },
     "Preset": {
       "localizations": {
         "ar": {
@@ -3722,6 +4090,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "راديو"
+          }
+        }
+      }
+    },
+    "Reading the video…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ قراءة الفيديو…"
           }
         }
       }
@@ -3986,6 +4364,16 @@
         }
       }
     },
+    "Save All to Photos": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ الكل في الصور"
+          }
+        }
+      }
+    },
     "Save to Files…": {
       "localizations": {
         "ar": {
@@ -4002,6 +4390,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "حفظ في الصور"
+          }
+        }
+      }
+    },
+    "Saved %lld clips to Photos": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ %lld مقاطع في الصور"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ %lld مقطعًا في الصور"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ مقطع واحد في الصور"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ %lld مقطع في الصور"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ مقطعان في الصور"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "حُفظ %lld مقطع في الصور"
+                }
+              }
+            }
           }
         }
       }
@@ -4032,6 +4466,202 @@
           "stringUnit": {
             "state": "translated",
             "value": "جارٍ الحفظ في الصور…"
+          }
+        }
+      }
+    },
+    "Select": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديد"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديد الكل"
+          }
+        }
+      }
+    },
+    "Share All Clips": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة كل المقاطع"
+          }
+        }
+      }
+    },
+    "Share several clips at once to post them in order, one after another.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شارك عدة مقاطع معًا لتنشرها بالترتيب، واحدًا تلو الآخر."
+          }
+        }
+      }
+    },
+    "Share…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة…"
+          }
+        }
+      }
+    },
+    "Show Clips": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض المقاطع"
+          }
+        }
+      }
+    },
+    "Snapchat": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سناب شات"
+          }
+        }
+      }
+    },
+    "Snapchat takes up to 60 seconds per snap, so 1 minute puts each part in one snap.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يقبل سناب شات حتى 60 ثانية في السناب الواحد، لذا دقيقة واحدة تضع كل جزء في سناب واحد."
+          }
+        }
+      }
+    },
+    "Split": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقسيم"
+          }
+        }
+      }
+    },
+    "Split a downloaded video into clips from its menu, then share them to Snapchat, WhatsApp or Instagram.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قسّم فيديو منزّلًا إلى مقاطع من قائمته، ثم شاركها في سناب شات أو واتساب أو إنستغرام."
+          }
+        }
+      }
+    },
+    "Split into %lld clips": {
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى %lld مقاطع"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى %lld مقطعًا"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى مقطع واحد"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى %lld مقطع"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى مقطعان"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "قُسّم إلى %lld مقطع"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Split into Clips": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقسيم إلى مقاطع"
+          }
+        }
+      }
+    },
+    "Split into Clips…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقسيم إلى مقاطع…"
+          }
+        }
+      }
+    },
+    "Splitting": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التقسيم"
+          }
+        }
+      }
+    },
+    "Splitting stopped because A! was in the background too long. Try again with A! open.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقّف التقسيم لأن A! بقي في الخلفية مدة طويلة. أعد المحاولة وA! مفتوح."
+          }
+        }
+      }
+    },
+    "Splitting…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ التقسيم…"
           }
         }
       }
@@ -4614,6 +5244,16 @@
         }
       }
     },
+    "Start from": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البدء من"
+          }
+        }
+      }
+    },
     "Start Radio": {
       "localizations": {
         "ar": {
@@ -4840,12 +5480,42 @@
         }
       }
     },
+    "The clips will be removed from this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُحذف المقاطع من هذا الآيفون."
+          }
+        }
+      }
+    },
+    "The clips will be removed from this iPhone. The downloaded video stays.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُحذف المقاطع من هذا الآيفون. يبقى الفيديو المنزّل."
+          }
+        }
+      }
+    },
     "The download couldn't be found.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تعذّر العثور على التنزيل."
+          }
+        }
+      }
+    },
+    "The parts are saved in A! under Clips, and in the Files app in A! › Clips.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُحفظ الأجزاء في A! ضمن «المقاطع»، وفي تطبيق الملفات في A! › Clips."
           }
         }
       }
@@ -4876,12 +5546,32 @@
         }
       }
     },
+    "The video is too short to split.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الفيديو أقصر من أن يُقسَّم."
+          }
+        }
+      }
+    },
     "Theme": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "السمة"
+          }
+        }
+      }
+    },
+    "This download has no picture to split.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذا التنزيل بلا صورة لتقسيمه."
           }
         }
       }
@@ -5116,6 +5806,16 @@
         }
       }
     },
+    "Videos split into short clips for sharing.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فيديوهات مقسّمة إلى مقاطع قصيرة للمشاركة."
+          }
+        }
+      }
+    },
     "Videos, channels and playlists.": {
       "localizations": {
         "ar": {
@@ -5288,6 +5988,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "لمن تستمع؟"
+          }
+        }
+      }
+    },
+    "You can hide this; splitting carries on. Keep A! open for long videos.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكنك إخفاء هذه النافذة وسيستمر التقسيم. أبقِ A! مفتوحًا للفيديوهات الطويلة."
           }
         }
       }
@@ -7104,6 +7814,576 @@
           "stringUnit": {
             "state": "translated",
             "value": "الكلمات"
+          }
+        }
+      }
+    },
+    "Saved playlists": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قوائم التشغيل المحفوظة"
+          }
+        }
+      }
+    },
+    "YouTube Music · %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوتيوب ميوزك · %@"
+          }
+        }
+      }
+    },
+    "Sign in to see your YouTube Music playlists": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجّل الدخول لترى قوائم تشغيلك في يوتيوب ميوزك"
+          }
+        }
+      }
+    },
+    "Sign in from Settings in Koda on your iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سجّل الدخول من الإعدادات في Koda على الآيفون."
+          }
+        }
+      }
+    },
+    "No connection": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يوجد اتصال"
+          }
+        }
+      }
+    },
+    "Your playlists and downloads still play.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قوائم تشغيلك وتنزيلاتك تعمل بدون إنترنت."
+          }
+        }
+      }
+    },
+    "Couldn't load your YouTube Music playlists": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر تحميل قوائم تشغيلك في يوتيوب ميوزك"
+          }
+        }
+      }
+    },
+    "Download songs on your iPhone to play them without a signal.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نزّل الأغاني على الآيفون لتشغيلها بدون إنترنت."
+          }
+        }
+      }
+    },
+    "More songs": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المزيد من الأغاني"
+          }
+        }
+      }
+    },
+    "No playlists yet": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد قوائم تشغيل بعد"
+          }
+        }
+      }
+    },
+    "Create a playlist in Koda on your iPhone first.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أنشئ قائمة تشغيل في Koda على الآيفون أولًا."
+          }
+        }
+      }
+    },
+    "Already in this playlist": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موجودة في هذه القائمة"
+          }
+        }
+      }
+    },
+    "Add to playlist": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى قائمة تشغيل"
+          }
+        }
+      }
+    },
+    "Koda looks the song up on each service from this iPhone and lists only the services where it found this exact song.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يبحث Koda عن الأغنية في كل خدمة من هذا الآيفون، ولا يعرض إلا الخدمات التي وجد فيها هذه الأغنية نفسها."
+          }
+        }
+      }
+    },
+    "Share All Links": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة كل الروابط"
+          }
+        }
+      }
+    },
+    "Share Song": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة الأغنية"
+          }
+        }
+      }
+    },
+    "Looking…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ البحث…"
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير موجودة"
+          }
+        }
+      }
+    },
+    "Search on %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بحث في %@"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ الرابط"
+          }
+        }
+      }
+    },
+    "“%@” will need a connection to play again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستحتاج «%@» إلى اتصال لتُشغَّل مرة أخرى."
+          }
+        }
+      }
+    },
+    "YouTube Music Link": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رابط YouTube Music"
+          }
+        }
+      }
+    },
+    "Spotify, Apple Music and More…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify وApple Music وغيرها…"
+          }
+        }
+      }
+    },
+    "At a Time…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "في وقت محدد…"
+          }
+        }
+      }
+    },
+    "Stops at %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف عند %@"
+          }
+        }
+      }
+    },
+    "Stop playing at": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف التشغيل عند"
+          }
+        }
+      }
+    },
+    "Music stops %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتوقف الموسيقى %@"
+          }
+        }
+      }
+    },
+    "Set": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ضبط"
+          }
+        }
+      }
+    },
+    "That doesn't look like a ListenBrainz user token.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يبدو هذا رمز مستخدم ListenBrainz."
+          }
+        }
+      }
+    },
+    "ListenBrainz did not accept this token.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يقبل ListenBrainz هذا الرمز."
+          }
+        }
+      }
+    },
+    "ListenBrainz sent an unexpected answer. Try again later.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أرسل ListenBrainz ردًا غير متوقع. حاول مرة أخرى لاحقًا."
+          }
+        }
+      }
+    },
+    "ListenBrainz refused a listen, so it was left out.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رفض ListenBrainz استماعًا، فتُرك."
+          }
+        }
+      }
+    },
+    "ListenBrainz no longer accepts this token. Paste a new one.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يعد ListenBrainz يقبل هذا الرمز. الصق رمزًا جديدًا."
+          }
+        }
+      }
+    },
+    "ListenBrainz answered with error %lld.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ردّ ListenBrainz بالخطأ %lld."
+          }
+        }
+      }
+    },
+    "ListenBrainz asked Koda to wait. Listens will be sent later.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "طلب ListenBrainz من Koda الانتظار. ستُرسل الاستماعات لاحقًا."
+          }
+        }
+      }
+    },
+    "Connected as": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متصل باسم"
+          }
+        }
+      }
+    },
+    "Listens": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاستماعات"
+          }
+        }
+      }
+    },
+    "Send listens": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال الاستماعات"
+          }
+        }
+      }
+    },
+    "Disconnect ListenBrainz": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قطع الاتصال بـ ListenBrainz"
+          }
+        }
+      }
+    },
+    "User token": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رمز المستخدم"
+          }
+        }
+      }
+    },
+    "Connect ListenBrainz": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاتصال بـ ListenBrainz"
+          }
+        }
+      }
+    },
+    "Get your user token": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احصل على رمز المستخدم"
+          }
+        }
+      }
+    },
+    "ListenBrainz": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ListenBrainz"
+          }
+        }
+      }
+    },
+    "ListenBrainz needs only your user token, which stays in the Keychain on this iPhone. A song counts as a listen after half its length or 4 minutes; songs of 30 seconds or less are skipped. Listens played offline are sent once you are back online. Works with or without Last.fm.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يحتاج ListenBrainz إلا إلى رمز المستخدم، ويبقى في سلسلة المفاتيح على هذا الآيفون. تُحتسب الأغنية استماعًا بعد نصف مدتها أو 4 دقائق، وتُتجاهل الأغاني التي مدتها 30 ثانية أو أقل. تُرسل الاستماعات التي تمت دون اتصال حين تعود متصلًا. يعمل مع Last.fm أو بدونه."
+          }
+        }
+      }
+    },
+    "Disconnect ListenBrainz?": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قطع الاتصال بـ ListenBrainz؟"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قطع الاتصال"
+          }
+        }
+      }
+    },
+    "Listens not sent yet are removed from this iPhone.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ستُحذف من هذا الآيفون الاستماعات التي لم تُرسل بعد."
+          }
+        }
+      }
+    },
+    "Skip songs you just heard": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تخطَّ الأغاني التي سمعتها للتو"
+          }
+        }
+      }
+    },
+    "Normalise volume uses the loudness YouTube reports for each song. Skip songs you just heard keeps songs played in the last day out of radio.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توحيد مستوى الصوت يستخدم شدة الصوت التي يذكرها YouTube لكل أغنية. «تخطَّ الأغاني التي سمعتها للتو» يُبعد عن الراديو ما شُغّل خلال آخر يوم."
+          }
+        }
+      }
+    },
+    "Top results": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أبرز النتائج"
+          }
+        }
+      }
+    },
+    "Best match": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أفضل تطابق"
+          }
+        }
+      }
+    },
+    "Play/Pause": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشغيل/إيقاف مؤقت"
+          }
+        }
+      }
+    },
+    "Forward 10 Seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقديم 10 ثوانٍ"
+          }
+        }
+      }
+    },
+    "Back 10 Seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رجوع 10 ثوانٍ"
+          }
+        }
+      }
+    },
+    "Play/Pause Video": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشغيل/إيقاف الفيديو"
+          }
+        }
+      }
+    },
+    "Back 5 Seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رجوع 5 ثوانٍ"
+          }
+        }
+      }
+    },
+    "Forward 5 Seconds": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تقديم 5 ثوانٍ"
           }
         }
       }
