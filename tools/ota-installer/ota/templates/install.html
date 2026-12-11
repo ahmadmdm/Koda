@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}تثبيت {{ title }}{% endblock %}
+{% block body %}
+<header class="hero">
+  <img src="/static/icon-180.png" alt="">
+  <h1><bdi>{{ title }}</bdi></h1>
+  <p class="muted">الإصدار {{ build.version }}{% if build.build %} ({{ build.build }}){% endif %}</p>
+</header>
+
+<section class="card">
+  <a class="btn" href="{{ itms }}">تثبيت</a>
+  <ol class="steps">
+    <li>اضغط «تثبيت» ثم «تثبيت» مرة أخرى في النافذة التي تظهر.</li>
+    <li>ارجع إلى الشاشة الرئيسية؛ ستجد أيقونة <bdi>{{ title }}</bdi> وهي تُحمَّل.</li>
+  </ol>
+  {% if build.min_os %}<p class="muted">يتطلب iOS {{ build.min_os }} أو أحدث.</p>{% endif %}
+</section>
+
+<section class="card">
+  <details>
+    <summary>إن لم ينجح التثبيت</summary>
+    <ul>
+      <li>افتح الصفحة في <b>Safari</b> (لا يعمل الزر من داخل تطبيقات أخرى).</li>
+      <li>إن ظهر «تعذّر تثبيت التطبيق»: جهازك ليس ضمن هذه النسخة بعد. أعد فتح الرابط بعد قليل أو تواصل مع صاحب التطبيق.</li>
+      <li>إن ظهر «مطوّر غير موثوق»: الإعدادات ← عام ← إدارة الأجهزة والشبكات (VPN & Device Management) ← اختر المطوّر ← «وثوق». عادةً لا يلزم هذا لهذه النسخة.</li>
+      <li>إن طُلب «وضع المطوّر»: هذه النسخة لا تحتاجه؛ أعد تنزيلها من هذه الصفحة.</li>
+    </ul>
+  </details>
+</section>
+<p class="muted center">احفظ هذه الصفحة: منها تحصل على التحديثات لاحقًا.</p>
+{% endblock %}

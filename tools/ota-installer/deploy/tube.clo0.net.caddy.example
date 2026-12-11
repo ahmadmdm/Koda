@@ -1,0 +1,9 @@
+# Example for the host's Caddy (the server owner adds this; not installed by deploy.sh):
+# /etc/caddy/sites-enabled/tube.clo0.net.caddy
+tube.clo0.net {
+	import cloudflare_tls
+	request_body {
+		max_size 2GB
+	}
+	reverse_proxy 127.0.0.1:8197
+}

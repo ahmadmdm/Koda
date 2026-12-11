@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<header class="hero">
+  <img src="/static/icon-180.png" alt="">
+  <h1><bdi>{{ title }}</bdi></h1>
+  <p class="muted">تطبيق موسيقى وفيديو للآيفون: استماع بجودة عالية، قوائم تشغيل، تنزيل، CarPlay وSiri وأداة على الشاشة الرئيسية.</p>
+</header>
+
+<section class="card">
+  <h2>كيف تثبّته؟</h2>
+  <ol class="steps">
+    <li>افتح هذه الصفحة في <b>Safari</b> على الآيفون.</li>
+    <li>اضغط «ابدأ» ثم نزّل <b>ملف التسجيل</b> وثبّته من الإعدادات. يرسل معرّف جهازك فقط.</li>
+    <li>ننتظر موافقة صاحب التطبيق (أو تُقبل فورًا إن كان معك رمز دعوة).</li>
+    <li>حين يجهز، يظهر زر <b>تثبيت</b> في نفس الصفحة.</li>
+  </ol>
+  {% if build and build.min_os %}<p class="muted">يتطلب iOS {{ build.min_os }} أو أحدث.</p>{% endif %}
+</section>
+
+<form class="card" method="post" action="/request">
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <label for="name">اسمك (ليعرفك صاحب التطبيق)</label>
+  <input id="name" name="name" type="text" maxlength="60" autocomplete="name">
+  <label for="code">رمز الدعوة (اختياري)</label>
+  <input id="code" name="code" class="code" type="text" maxlength="32" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  <button class="btn" type="submit">ابدأ</button>
+</form>
+{% endblock %}

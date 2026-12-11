@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}الإدارة · {{ title }}{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% macro post(action, label, cls="btn small") -%}
+<form class="inline" method="post" action="{{ action }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ cls }}" type="submit">{{ label }}</button></form>
+{%- endmacro %}
+{% block body %}
+<header class="hero"><h1>إدارة <bdi>{{ title }}</bdi></h1>
+  <p class="muted ltr center">{{ base_url }}</p>
+  {{ post("/admin/logout", "خروج", "btn small secondary") }}
+</header>
+{% if fake %}<div class="alert err">وضع الاختبار (OTA_FAKE_APPLE): لا اتصال بـ Apple؛ النسخ الناتجة لا تُثبَّت على أجهزة حقيقية.</div>{% endif %}
+{% if not asc_ok %}<div class="alert err">مفتاح App Store Connect غير مضبوط (ASC_ISSUER_ID / ASC_KEY_ID / ASC_KEY_PATH).</div>{% endif %}
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+
+<section class="card">
+  <h2>الحالة</h2>
+  <div class="grid">
+    <div class="stat"><span class="muted">آيفون مسجّلة هذا العام</span>
+      <b>{% if counts %}{{ counts.counts.get("IPHONE", 0) }} / {{ limit }}{% else %}—{% endif %}</b>
+      <span class="muted">{% if counts %}المتبقي {{ limit - counts.counts.get("IPHONE", 0) }}{% endif %}</span></div>
+    <div class="stat"><span class="muted">آيباد</span>
+      <b>{% if counts %}{{ counts.counts.get("IPAD", 0) }} / {{ limit }}{% else %}—{% endif %}</b></div>
+    <div class="stat"><span class="muted">النسخة المنشورة</span>
+      <b>{% if build %}{{ build.version }} ({{ build.build }}){% else %}لا يوجد{% endif %}</b>
+      <span class="muted">{% if build %}{{ build.udids|length }} جهاز في الملف{% endif %}</span></div>
+    <div class="stat"><span class="muted">آخر مهمة</span>
+      <b>{% if busy %}تعمل…{% elif job.state == "ok" %}نجحت{% elif job.state == "failed" %}فشلت{% else %}—{% endif %}</b></div>
+  </div>
+  {% if job.state == "failed" %}<div class="alert err ltr">{{ job.error }}</div>{% endif %}
+  {% if job.summary %}<p class="muted ltr">{{ job.summary }}</p>{% endif %}
+  {% if build and build.warnings %}<div class="alert err ltr">{% for w in build.warnings %}{{ w }}<br>{% endfor %}</div>{% endif %}
+  <p>
+    {{ post("/admin/rebuild", "إعادة التجهيز الآن") }}
+    {{ post("/admin/refresh-counts", "تحديث العدد من Apple", "btn small secondary") }}
+  </p>
+  <p class="muted">الحد الذي تفرضه Apple: 100 جهاز لكل نوع في السنة. تعطيل جهاز لا يعيد مكانه إلا عند تجديد العضوية.</p>
+  {% if profiles %}<details><summary>ملفات التوزيع الحالية</summary>
+    <table>{% for b, p in profiles.items() %}<tr><td class="ltr">{{ p.name }}</td><td class="ltr">{{ p.expires[:10] }}</td></tr>{% endfor %}</table>
+  </details>{% endif %}
+  {% if job.log %}<details><summary>سجل آخر مهمة</summary><pre>{% for l in job.log %}{{ l }}
+{% endfor %}</pre></details>{% endif %}
+</section>
+
+<section class="card">
+  <h2>طلبات بانتظار الموافقة ({{ pending|length }})</h2>
+  {% if not pending %}<p class="muted">لا يوجد.</p>{% endif %}
+  <table>
+  {% for r in pending %}
+    <tr><td><b>{{ r.device_name }}</b>{% if r.note %} — {{ r.note }}{% endif %}<br>
+      <span class="muted ltr">{{ r.product }} · {{ r.os_version }} · {{ r.udid }}</span></td>
+      <td>{{ post("/admin/requests/" ~ r.id ~ "/approve", "موافقة") }}
+          {{ post("/admin/requests/" ~ r.id ~ "/reject", "رفض", "btn small danger") }}</td></tr>
+  {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>رموز الدعوة</h2>
+  <form method="post" action="/admin/invites">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid">
+      <div><label>ملاحظة</label><input type="text" name="label" maxlength="80" placeholder="مثلًا: أخي"></div>
+      <div><label>عدد الاستخدامات</label><input type="number" name="max_uses" value="1" min="1" max="100"></div>
+      <div><label>صالح لعدد أيام (0 = بلا حد)</label><input type="number" name="days" value="7" min="0" step="1"></div>
+    </div>
+    <button class="btn" type="submit">إنشاء رمز</button>
+  </form>
+  <table>
+    <tr><th>الرمز</th><th>ملاحظة</th><th>الاستخدام</th><th></th></tr>
+    {% for i in invites %}
+    <tr><td class="ltr">{{ i.code }}<br><span class="muted">{{ base_url }}/?code={{ i.code }}</span></td><td>{{ i.label }}</td>
+      <td>{{ i.uses }} / {{ i.max_uses }}{% if i.revoked %} · ملغى{% elif i.expires_at and i.expires_at < now %} · منتهٍ{% endif %}</td>
+      <td>{% if not i.revoked %}{{ post("/admin/invites/" ~ i.code ~ "/revoke", "إلغاء", "btn small secondary") }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>النسخة الأساسية (IPA)</h2>
+  {% if base_ipa %}<p>الحالية: {{ base_ipa.version }} ({{ base_ipa.build }}) · {{ (base_ipa.size / 1048576)|round(1) }} MB{% if base_ipa.min_os %} · iOS {{ base_ipa.min_os }}+{% endif %}</p>
+  {% else %}<p class="muted">لم تُرفع نسخة بعد.</p>{% endif %}
+  <form method="post" action="/admin/upload" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="file" accept=".ipa" required>
+    <button class="btn" type="submit">رفع وإعادة التوقيع</button>
+  </form>
+  <p class="muted">أو من الماك: <span class="ltr">tools/ota-installer/scripts/upload-ipa.sh</span></p>
+</section>
+
+<section class="card">
+  <h2>الأجهزة</h2>
+  <table>
+    <tr><th>الجهاز</th><th>الحالة</th></tr>
+    {% for d in devices %}
+    <tr><td><b>{{ d.name }}</b><br><span class="muted ltr">{{ d.product }} · {{ d.udid }}</span></td>
+      <td>{{ {"approved": "بانتظار التسجيل", "registered": "مسجّل", "error": "خطأ", "removed": "محذوف"}.get(d.state, d.state) }}
+        {% if d.error %}<br><span class="muted ltr">{{ d.error }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>كل الطلبات</h2>
+  <table>
+    <tr><th>الجهاز</th><th>الحالة</th><th></th></tr>
+    {% for r in requests %}
+    <tr><td>{{ r.device_name or "—" }}{% if r.note %} — {{ r.note }}{% endif %}{% if r.invite_code %} <span class="muted ltr">[{{ r.invite_code }}]</span>{% endif %}</td>
+      <td>{{ r.status }}{% if r.error %}<br><span class="muted ltr">{{ r.error }}</span>{% endif %}</td>
+      <td>{% if r.status in ("failed", "rejected") and r.udid %}{{ post("/admin/requests/" ~ r.id ~ "/approve", "موافقة") }}{% endif %}
+          {% if r.status in ("approved", "failed") %}{{ post("/admin/requests/" ~ r.id ~ "/reject", "رفض", "btn small secondary") }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

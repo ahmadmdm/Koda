@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}الإدارة · {{ title }}{% endblock %}
+{% block body %}
+<header class="hero"><img src="/static/icon-180.png" alt=""><h1>الإدارة</h1></header>
+<form class="card" method="post" action="/admin/login">
+  {% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+  <label for="password">كلمة المرور</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button class="btn" type="submit">دخول</button>
+</form>
+{% endblock %}

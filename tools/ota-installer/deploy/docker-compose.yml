@@ -1,0 +1,36 @@
+# Installed by deploy.sh as /home/dev/a-installer/docker-compose.yml
+#   /home/dev/a-installer/app/       code (build context)
+#   /home/dev/a-installer/secrets/   asc.env, server.env, AuthKey_*.p8   (dir 700, files 600)
+#   /home/dev/a-installer/data/      SQLite, distribution cert + key, profiles, IPAs
+#   /home/dev/a-installer/.env       non-secret compose variables (written by deploy.sh)
+services:
+  app:
+    build:
+      context: ./app
+      args:
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
+    image: a-installer:latest
+    container_name: a-installer
+    restart: unless-stopped
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    ports:
+      - "127.0.0.1:8197:8000"   # loopback only; the host's Caddy proxies tube.clo0.net here
+    environment:
+      OTA_PUBLIC_HOST: ${OTA_PUBLIC_HOST:?set in .env}
+      OTA_DATA_DIR: /data
+      OTA_ENV_FILES: /secrets/asc.env,/secrets/server.env
+      ASC_KEY_PATH: /secrets/${ASC_P8_NAME:?set in .env}
+      OTA_TRUST_CF_CONNECTING_IP: "1"
+    volumes:
+      - ./data:/data
+      - ./secrets:/secrets:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

@@ -1,0 +1,43 @@
+{
+  "app_title": "A!",
+  "team_id": "45N44SDC38",
+  "main_bundle_id": "com.koda.ios.t45n44",
+  "bundles": [
+    {
+      "target": "Koda",
+      "kind": "app",
+      "bundle_id": "com.koda.ios.t45n44",
+      "entitlements_file": "Koda.entitlements",
+      "declared_entitlements": {
+        "com.apple.developer.carplay-audio": true,
+        "com.apple.developer.siri": true,
+        "com.apple.security.application-groups": [
+          "group.com.koda.ios.t45n44"
+        ]
+      }
+    },
+    {
+      "target": "KodaShareExtension",
+      "kind": "appex",
+      "bundle_id": "com.koda.ios.t45n44.share",
+      "entitlements_file": "KodaShare.entitlements",
+      "declared_entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.koda.ios.t45n44"
+        ]
+      }
+    },
+    {
+      "target": "KodaWidgetExtension",
+      "kind": "appex",
+      "bundle_id": "com.koda.ios.t45n44.widget",
+      "entitlements_file": "KodaWidget.entitlements",
+      "declared_entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.koda.ios.t45n44"
+        ]
+      }
+    }
+  ],
+  "_generated_by": "scripts/sync_project_config.py (from project.pbxproj + *.entitlements; do not edit by hand)"
+}

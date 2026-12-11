@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ status_text }} · {{ title }}{% endblock %}
+{% block body %}
+<header class="hero">
+  <img src="/static/icon-180.png" alt="">
+  <h1><bdi>{{ title }}</bdi></h1>
+</header>
+
+<section class="card">
+  <div id="status" class="status" data-rid="{{ r.id }}" data-status="{{ status }}">
+    {% if status in ("ready",) %}<span class="dot ok"></span>
+    {% elif status in ("rejected", "failed", "expired") %}<span class="dot bad"></span>
+    {% elif status in ("pending", "approved") %}<span class="spin"></span>
+    {% else %}<span class="dot"></span>{% endif %}
+    <span>{{ status_text }}</span>
+  </div>
+
+  {% if status == "awaiting_profile" %}
+    <ol class="steps">
+      <li>اضغط الزر بالأسفل ثم «سماح».</li>
+      <li>افتح <b>الإعدادات</b> ← «تم تنزيل ملف التعريف» (أعلى الإعدادات) ← <b>تثبيت</b>.</li>
+      <li>بعدها يعود Safari إلى هذه الصفحة تلقائيًا.</li>
+    </ol>
+    <a class="btn" href="/r/{{ r.id }}/enroll.mobileconfig">تنزيل ملف التسجيل</a>
+    <p class="muted">الملف لا يغيّر شيئًا في جهازك ولا يبقى مثبتًا؛ يرسل فقط معرّف الجهاز (UDID) وطرازه واسمه.</p>
+    <p class="muted">احفظ رابط هذه الصفحة لتعود إليها.</p>
+  {% elif status == "pending" %}
+    <p>وصل طلبك من <b>{{ r.device_name }}</b>. ستتغير هذه الصفحة تلقائيًا بعد الموافقة.</p>
+  {% elif status == "approved" %}
+    <p>نسجّل جهازك ونجهّز نسخة موقّعة له. يستغرق هذا عادةً دقيقة إلى بضع دقائق.</p>
+    {% if job.state == "failed" %}<p class="muted">تأخر التجهيز؛ صاحب التطبيق يرى المشكلة وسيعيد المحاولة.</p>{% endif %}
+  {% elif status == "ready" %}
+    <a class="btn" href="/i/{{ r.id }}">انتقل إلى التثبيت</a>
+  {% elif status == "failed" %}
+    <p>لم نتمكن من تسجيل جهازك. تواصل مع صاحب التطبيق.</p>
+  {% elif status == "expired" %}
+    <p>انتهت صلاحية هذا الرابط. <a href="/">ابدأ من جديد</a>.</p>
+  {% elif status == "rejected" %}
+    <p>تواصل مع صاحب التطبيق إن كان هذا خطأ.</p>
+  {% endif %}
+</section>
+<noscript><p class="muted"><a href="/r/{{ r.id }}">تحديث الصفحة</a></p></noscript>
+{% endblock %}
+{% block scripts %}<script src="/static/status.js"></script>{% endblock %}

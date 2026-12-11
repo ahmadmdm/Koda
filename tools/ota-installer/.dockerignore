@@ -1,0 +1,9 @@
+.venv
+data
+tests
+scripts
+deploy
+__pycache__
+.pytest_cache
+*.p8
+*.env
