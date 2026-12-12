@@ -112,7 +112,10 @@ final class AppState {
         let query = Dictionary((comps?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
         let host = url.host ?? ""
         var parts = url.pathComponents.filter { $0 != "/" }
-        if url.scheme == "koda", let first = host.isEmpty ? nil : host { parts.insert(first, at: 0) }
+        // koda://shorts/ID and koda://channel/ID carry the first path part in the host. A wrapped web link
+        // (koda://youtu.be/ID, koda://www.youtube.com/shorts/ID) keeps its site as the host: inserting that
+        // made "youtu.be" the video id, which played an unrelated clip YouTube serves under that name.
+        if url.scheme == "koda", !host.isEmpty, !Self.isYouTubeHost(host) { parts.insert(host, at: 0) }
         let isMusic = host.contains("music.youtube.com")
         // With Shorts hidden, a Shorts link falls through to the watch page below.
         if parts.first == "shorts", !isMusic, !HideShorts.isOn, let id = parts.dropFirst().first {
@@ -123,7 +126,9 @@ final class AppState {
             afterCoverDismissal(wasShowing) { self.shorts = ShortsLaunch(items: [ShortItem(id: id)]) }
             return
         }
-        if let v = query["v"] ?? (host.contains("youtu.be") ? parts.first : nil) ?? (parts.first == "shorts" || parts.first == "live" ? parts.dropFirst().first : nil) {
+        let candidate = query["v"] ?? (host.contains("youtu.be") ? parts.first : nil)
+            ?? (["shorts", "live", "embed", "v"].contains(parts.first ?? "") ? parts.dropFirst().first : nil)
+        if let v = candidate.flatMap(Self.videoID) {
             if isMusic || mode == .music {
                 let wasShowing = closeVideoCovers()
                 Task {
@@ -148,6 +153,21 @@ final class AppState {
         } else if parts.first == "browse", let id = parts.dropFirst().first {
             navigate(id.hasPrefix("MPRE") ? .album(id) : .artist(id))
         }
+    }
+
+    /// youtube.com, m./www./music.youtube.com, youtu.be and youtube-nocookie.com.
+    nonisolated static func isYouTubeHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        return h == "youtu.be" || h.hasSuffix(".youtu.be") || h == "youtube.com" || h.hasSuffix(".youtube.com")
+            || h == "youtube-nocookie.com" || h.hasSuffix(".youtube-nocookie.com")
+    }
+
+    /// A YouTube video id is 11 characters of [A-Za-z0-9_-]; anything else (a host name, a share
+    /// tracking suffix) is not one. Trailing junk after the id (some apps append it) is cut off.
+    nonisolated static func videoID(_ raw: String) -> String? {
+        let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+        let id = String(raw.prefix(while: { allowed.contains($0) }))
+        return id.count == 11 ? id : nil
     }
 }
 
