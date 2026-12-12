@@ -8,12 +8,18 @@ struct ContinueCard: View {
     @Environment(VideoPlayerModel.self) private var video
     @Environment(LibraryStore.self) private var library
 
-    private var videoEntry: VideoEntry? {
-        WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) }).first
+    /// The video to offer, chosen by the caller (video Home passes the one from its own snapshot, so the
+    /// card neither appears nor disappears while a video opens and minimizes, which moved the whole
+    /// page under the viewer). Without one, the latest video in progress while no video is on screen.
+    var videoEntry: VideoEntry? = nil
+
+    private var liveVideoEntry: VideoEntry? {
+        guard !video.isPresented else { return nil }
+        return WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) }).first
     }
 
     var body: some View {
-        if app.mode == .video, let entry = videoEntry, !video.isPresented {
+        if app.mode == .video, let entry = videoEntry ?? liveVideoEntry {
             Button { video.open(entry.video) } label: {
                 card(artwork: entry.video.thumbnailURL, title: entry.video.title,
                      subtitle: entry.video.channel, progress: WatchProgress.fraction(of: entry) ?? 0,

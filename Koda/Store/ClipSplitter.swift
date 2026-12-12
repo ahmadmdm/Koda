@@ -250,10 +250,16 @@ final class ClipSplitter {
 
     func cancel() { task?.cancel() }
 
-    /// The name of a part's file: "<title> - Part 1 of 5.mp4" (in Arabic "… - جزء 1 من 5").
+    /// The name of a part's file: "<title> - Part 01 of 12.mp4" (in Arabic "… - جزء 01 من 12").
+    /// The numbers are always Western digits, zero-padded to the count's width: localized digits
+    /// (١٢) sort out of order in Files, Finder, Windows and chat apps' file pickers, and part 10
+    /// must never sort before part 2.
     static func partFileName(title: String, number: Int, count: Int) -> String {
         let base = ClipStore.sanitize(title, fallback: String(localized: "Video"))
-        let name = ClipStore.sanitize(String(localized: "\(base) - Part \(number) of \(count)"), fallback: "Clip \(number)", maxLength: 120)
+        let total = String(max(count, number))
+        let part = String(number)
+        let padded = String(repeating: "0", count: max(0, total.count - part.count)) + part
+        let name = ClipStore.sanitize(String(localized: "\(base) - Part \(padded) of \(total)"), fallback: "Clip \(padded)", maxLength: 120)
         return name + ".mp4"
     }
 

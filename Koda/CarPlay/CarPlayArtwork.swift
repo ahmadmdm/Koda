@@ -46,20 +46,35 @@ enum CarPlayArtwork {
         (UIImage(systemName: name) ?? placeholder).withTintColor(tint, renderingMode: .alwaysOriginal)
     }
 
-    /// A square gradient tile with a white symbol, for mixes and moods.
+    /// A square gradient tile with a white symbol, for mixes and moods: the same style as the
+    /// category cards (`CarPlayCategoryArt`), with a shine, rings and a faded copy of the symbol.
     static func tile(symbol: String, colors: [UIColor], size: CGFloat = 240) -> UIImage {
         let rect = CGRect(x: 0, y: 0, width: size, height: size)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
+        format.opaque = true
         return UIGraphicsImageRenderer(bounds: rect, format: format).image { ctx in
             let cg = ctx.cgContext
+            let space = CGColorSpaceCreateDeviceRGB()
             let cgColors = (colors.isEmpty ? [.systemPink, .systemPurple] : colors).map(\.cgColor) as CFArray
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cgColors, locations: nil) {
-                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size, y: size), options: [])
+            if let gradient = CGGradient(colorsSpace: space, colors: cgColors, locations: nil) {
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size, y: size), options: [.drawsAfterEndLocation])
+            }
+            let shine = CGPoint(x: size * 0.15, y: size * 0.05)
+            if let glow = CGGradient(colorsSpace: space, colors: [UIColor.white.withAlphaComponent(0.28).cgColor,
+                                                                  UIColor.white.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
+                cg.drawRadialGradient(glow, startCenter: shine, startRadius: 0, endCenter: shine, endRadius: size * 0.9, options: [])
+            }
+            let ring = CGPoint(x: size * 0.92, y: size * 0.9)
+            cg.setLineWidth(size * 0.018)
+            for (i, radius) in [0.28, 0.44, 0.6].enumerated() {
+                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.11 - CGFloat(i) * 0.025).cgColor)
+                cg.strokeEllipse(in: CGRect(x: ring.x - size * radius, y: ring.y - size * radius, width: size * radius * 2, height: size * radius * 2))
             }
             let config = UIImage.SymbolConfiguration(pointSize: size * 0.36, weight: .semibold)
             if let glyph = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                 let s = glyph.size
+                cg.setShadow(offset: CGSize(width: 0, height: size * 0.012), blur: size * 0.05, color: UIColor.black.withAlphaComponent(0.25).cgColor)
                 glyph.draw(in: CGRect(x: (size - s.width) / 2, y: (size - s.height) / 2, width: s.width, height: s.height))
             }
         }

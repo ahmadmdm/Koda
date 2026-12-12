@@ -104,6 +104,13 @@ final class MusicPlayer {
     /// The songs this app queued on the Cast receiver after the current one, in order.
     @ObservationIgnored private var castQueued: [String] = []
     @ObservationIgnored private var castSyncTask: Task<Void, Never>?
+    /// The lengths known for the song playing; `duration` and the end of the song follow them.
+    @ObservationIgnored private var timing = TrackTiming()
+    @ObservationIgnored private var timingTask: Task<Void, Never>?
+    /// `lengthSeconds` of each stream resolved, by song.
+    @ObservationIgnored private var streamLengths: [String: Double] = [:]
+    /// Tells Now Playing when the player stalls or resumes, so the car's elapsed time stays true.
+    @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
 
     var library: LibraryStore { .shared }
 
@@ -120,7 +127,16 @@ final class MusicPlayer {
             let ended = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
                 guard let self, let ended, let current = self.player.currentItem, ended == ObjectIdentifier(current) else { return }
-                self.trackEnded()
+                self.itemReachedEnd(at: current.currentTime().seconds)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let failed = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                // A stream that broke off mid-song (a tunnel, a car's hand-off): retry it at its position.
+                guard let self, let failed, let current = self.player.currentItem, failed == ObjectIdentifier(current),
+                      let song = self.current, self.itemSongId == song.id, !self.isCasting else { return }
+                self.handleFailure(song, error: current.error)
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -466,7 +482,7 @@ final class MusicPlayer {
         playRecordIndex = nil
         lastRecordedSeconds = 0
         listenedSeconds = 0
-        duration = Double(song.duration ?? 0)
+        resetTiming(for: song)
         player.pause()
         updateNowPlaying()
         loadTask = Task { [self] in
@@ -477,6 +493,7 @@ final class MusicPlayer {
                     try await self.castLoad(song, url: url, resumeAt: resumeAt)
                     return
                 }
+                self.measureTiming(of: url, for: song)
                 let asset = AVURLAsset(url: url, options: url.isFileURL ? nil : ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTube.userAgent(for: url)]])
                 let item = AVPlayerItem(asset: asset)
                 item.audioTimePitchAlgorithm = .timeDomain
@@ -488,9 +505,9 @@ final class MusicPlayer {
                         guard let self, self.current?.id == song.id else { return }
                         if item.status == .readyToPlay {
                             self.isLoading = false
-                            // YouTube's length is authoritative: AVPlayer misreads fragmented m4a.
-                            let d = item.duration.seconds
-                            if (self.current?.duration ?? 0) == 0, d.isFinite, d > 0 { self.duration = d }
+                            // Kept apart from the exact length: AVPlayer misreads fragmented m4a (see TrackTiming).
+                            self.timing.asset = TrackTiming.valid(item.duration.seconds)
+                            self.applyTiming()
                             self.updateNowPlaying()
                         } else if item.status == .failed {
                             self.handleFailure(song, error: item.error)
@@ -618,6 +635,13 @@ final class MusicPlayer {
         // Expired URLs are never used again: drop them, so a long radio session doesn't keep them all.
         if resolved.count > 50 { resolved = resolved.filter { $0.value.expires > .now } }
         resolved[song.id] = (url, info.loudnessDb, Date().addingTimeInterval(5 * 3600))
+        // The length of the upload that plays (another one's, when an alternate stands in), kept
+        // whether the audio then plays from the cache or the stream.
+        if info.duration > 0 {
+            if streamLengths.count > 200 { streamLengths.removeAll() }
+            streamLengths[song.id] = info.duration
+            if current?.id == song.id { timing.stream = info.duration; applyTiming() }
+        }
         // Keep the audio locally so a dropped connection (a car's Bluetooth link, a tunnel) does
         // not end the song. Wait briefly for the first play, then fall back to streaming while
         // the copy finishes in the background.
@@ -627,7 +651,6 @@ final class MusicPlayer {
         // Only when it differs: writing `queue` re-saves the session and redraws Up Next.
         if let i = queue.firstIndex(where: { $0.id == song.id }), info.duration > 0, queue[i].duration != Int(info.duration) {
             queue[i].duration = Int(info.duration)
-            if current?.id == song.id { duration = info.duration }
         }
         return (url, info.loudnessDb)
     }
@@ -680,6 +703,15 @@ final class MusicPlayer {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
             // While casting, the position comes from the receiver (`castTick`).
             MainActor.assumeIsolated { if self?.isCasting == false { self?.tick(time.seconds) } }
+        }
+        // A stall (a weak signal in the car) keeps `isPlaying` but stops the audio: Now Playing
+        // must stop counting too, or the car's elapsed time runs ahead of the song.
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] observed, _ in
+            let id = ObjectIdentifier(observed)
+            Task { @MainActor in
+                guard let self, ObjectIdentifier(self.player) == id, !self.isCasting, self.isPlaying else { return }
+                self.updateNowPlaying()
+            }
         }
     }
 
@@ -743,7 +775,7 @@ final class MusicPlayer {
 
     /// Crossfade/AutoMix: both songs play for a few seconds, one rising as the other falls.
     private func startCrossfade() {
-        guard !crossfading, !isCasting, crossfadeSeconds >= 2,
+        guard !crossfading, !isCasting, crossfadeSeconds >= 2, let songEnd = timing.exact,
               let outgoingSong = current, let (next, nextIndex) = crossfadeNext() else { return }
         crossfading = true
         crossfadeAttemptedId = outgoingSong.id
@@ -774,22 +806,26 @@ final class MusicPlayer {
                 }
                 guard item.status == .readyToPlay, !Task.isCancelled, crossfading else { cancelCrossfade(); return }
                 let target = normalizedVolume(loudness)
+                // The incoming song took a moment to be ready: fade over what is left of the
+                // outgoing one (at the playback speed), so it is never cut while still loud.
+                let left = (songEnd - outgoing.currentTime().seconds) / Double(max(rate, 0.25))
+                let span = left.isFinite ? min(fade, max(0.5, left)) : fade
                 let steps = 30
                 for step in 1...steps {
-                    try? await Task.sleep(for: .seconds(fade / Double(steps)))
+                    try? await Task.sleep(for: .seconds(span / Double(steps)))
                     guard crossfading, !Task.isCancelled else { cancelCrossfade(); return }
                     let progress = Float(step) / Float(steps)
                     outgoing.volume = crossfadeRestoreVolume * (1 - progress)
                     incoming.volume = target * progress
                 }
-                finishCrossfade(next, index: nextIndex, incoming: incoming, loudness: loudness, outgoing: outgoing)
+                finishCrossfade(next, index: nextIndex, incoming: incoming, url: url, loudness: loudness, outgoing: outgoing)
             } catch {
                 cancelCrossfade()
             }
         }
     }
 
-    private func finishCrossfade(_ song: Song, index nextIndex: Int, incoming: AVPlayer,
+    private func finishCrossfade(_ song: Song, index nextIndex: Int, incoming: AVPlayer, url: URL,
                                  loudness: Double?, outgoing: AVPlayer) {
         guard crossfading, queue.indices.contains(nextIndex), queue[nextIndex].id == song.id else {
             incoming.pause()
@@ -810,7 +846,10 @@ final class MusicPlayer {
         index = nextIndex
         itemSongId = song.id
         currentTime = incoming.currentTime().seconds
-        duration = Double(song.duration ?? 0)
+        resetTiming(for: song)
+        timing.asset = TrackTiming.valid(incoming.currentItem?.duration.seconds)
+        measureTiming(of: url, for: song)
+        applyTiming()
         isLoading = false
         isPlaying = true
         wantsPlayback = true
@@ -831,8 +870,8 @@ final class MusicPlayer {
                 guard let self, self.current?.id == song.id, self.player.currentItem === item else { return }
                 if item.status == .readyToPlay {
                     self.isLoading = false
-                    let d = item.duration.seconds
-                    if (self.current?.duration ?? 0) == 0, d.isFinite, d > 0 { self.duration = d }
+                    self.timing.asset = TrackTiming.valid(item.duration.seconds)
+                    self.applyTiming()
                     self.updateNowPlaying()
                 } else if item.status == .failed {
                     self.handleFailure(song, error: item.error)
@@ -851,6 +890,62 @@ final class MusicPlayer {
         crossfadePlayer?.replaceCurrentItem(with: nil)
         crossfadePlayer = nil
         player.volume = crossfadeRestoreVolume
+    }
+
+    // MARK: Song length
+
+    /// A new song: only the lengths known before its audio is opened.
+    private func resetTiming(for song: Song) {
+        timingTask?.cancel()
+        timing = TrackTiming(listed: song.duration.map(Double.init), stream: streamLengths[song.id])
+        applyTiming()
+    }
+
+    /// Reads the real length from the header of what plays (a file, or the first bytes of the
+    /// stream), and whether AVPlayer's own length can be believed for it.
+    private func measureTiming(of url: URL, for song: Song) {
+        let local = url.isFileURL || url.host == "127.0.0.1" || url.host == "localhost" || url.host == "::1"
+        timingTask?.cancel()
+        // Lossless HLS from the playlist server: AVPlayer is right.
+        let isPlaylist = url.pathExtension.lowercased() == "m3u8"
+        timing.assetTrusted = local && isPlaylist
+        guard !isPlaylist else { applyTiming(); return }
+        let agent = url.isFileURL ? nil : InnerTube.userAgent(for: url)
+        timingTask = Task { [weak self] in
+            let info = await MP4Duration.measure(url, userAgent: agent)
+            guard let self, !Task.isCancelled, self.current?.id == song.id else { return }
+            // A file on this iPhone (an imported MP3, a FLAC, an unfragmented m4a) reports its length
+            // correctly, a fragmented MP4 (YouTube's cached m4a) doesn't. Only trusted once the header
+            // was read: trusting it up front let the doubled length show (and end the song) if the
+            // item was ready before the header.
+            self.timing.assetTrusted = local && !(info?.fragmented ?? false)
+            if let length = info?.duration { self.timing.container = length }
+            playbackLog.info("length \(song.id, privacy: .public) listed=\(self.timing.listed ?? -1) stream=\(self.timing.stream ?? -1) container=\(self.timing.container ?? -1) asset=\(self.timing.asset ?? -1)")
+            self.applyTiming()
+        }
+    }
+
+    /// `duration` follows the best length known; Now Playing (the car's progress bar) with it.
+    private func applyTiming() {
+        // On a Cast receiver the song is the receiver's to end; its length is the list's (or the
+        // receiver's, see `castStatusChanged`).
+        let best = isCasting ? TrackTiming.valid(timing.listed) ?? 0 : timing.display
+        guard abs(best - duration) > 0.05 else { return }
+        duration = best
+        updateNowPlaying()
+    }
+
+    /// AVPlayer says the item ended: the end of the song, unless far too early for its length,
+    /// which is a stream that broke off; that is retried at its position like a failure.
+    private func itemReachedEnd(at position: Double) {
+        if let song = current, itemSongId == song.id, !isCasting, timing.isPrematureEnd(at: position),
+           failureCounts[song.id, default: 0] < 3 {
+            playbackLog.error("ended early \(song.id, privacy: .public) at \(position) of \(self.timing.display)")
+            currentTime = position
+            handleFailure(song, error: nil)
+            return
+        }
+        trackEnded()
     }
 
     private func trackEnded() {
@@ -887,16 +982,22 @@ final class MusicPlayer {
         currentTime = seconds
         if isCasting {
             if let known = current?.duration, known > 0, duration != Double(known) { duration = Double(known) }
-        } else if (current?.duration ?? 0) == 0, let d = player.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - duration) > 0.5 { duration = d }
-        else if let known = current?.duration, known > 0, duration != Double(known) { duration = Double(known) }
-        // Start the overlap just before the end; if no next song or no crossfade, trackEnded handles it.
+        } else if itemSongId == current?.id, let d = TrackTiming.valid(player.currentItem?.duration.seconds), d != timing.asset {
+            // An HLS stream's length can arrive after readyToPlay.
+            timing.asset = d
+            applyTiming()
+        }
+        // Start the overlap just before the real end (never from a list's length); without a
+        // next song or crossfade, the end below handles it.
         if !isCasting, !player.isExternalPlaybackActive, isPlaying, !isLoading, !crossfading,
            !sleepAtEndOfTrack, crossfadeSeconds >= 2, crossfadeAttemptedId != current?.id,
-           duration > crossfadeSeconds + 2, seconds >= duration - crossfadeSeconds {
+           let start = timing.crossfadeStart(fade: crossfadeSeconds * Double(max(rate, 0.25))), seconds >= start {
             startCrossfade()
         }
-        // Should the file run past YouTube's stated length, end the track there.
-        if !isCasting, duration > 0, isPlaying, !isLoading, !crossfading, seconds >= duration + 1 { trackEnded() }
+        // YouTube's m4a plays on in silence past its real end without AVPlayer saying so: end it
+        // there, or (length unknown) only after the longest stated length.
+        if !isCasting, isPlaying, !isLoading, !crossfading, itemSongId == current?.id,
+           let limit = timing.endLimit, seconds >= limit { trackEnded() }
         if !isCasting && isPlaying && player.timeControlStatus == .paused && player.currentItem?.status == .readyToPlay && player.rate == 0 && !isLoading {
             // Paused by the system (route change, another app).
             isPlaying = false
@@ -990,7 +1091,9 @@ final class MusicPlayer {
         queue = saved
         index = min(max(UserDefaults.standard.integer(forKey: "sessionIndex"), 0), saved.count - 1)
         currentTime = UserDefaults.standard.double(forKey: "sessionPosition")
-        duration = Double(current?.duration ?? 0)
+        // Not `resetTiming`: nothing is announced to Now Playing before the listener plays.
+        timing = TrackTiming(listed: current?.duration.map(Double.init))
+        duration = timing.display
         syncCurrentId()
         // What was just read is what is saved.
         queueChanged = false
@@ -1099,12 +1202,21 @@ final class MusicPlayer {
         // A video owns the system's Now Playing: leave it alone, but keep the widgets current.
         guard !NowPlayingOwner.isVideo else { WidgetSync.update(self); return }
         guard let song = current else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
+        // The system (and the car) count the elapsed time on from here at this rate: give the
+        // player's own position, and rate 0 while it waits for data.
+        var elapsed = currentTime
+        var audible = isPlaying
+        if !isCasting, itemSongId == song.id, player.currentItem != nil {
+            let now = player.currentTime().seconds
+            if now.isFinite, !isLoading { elapsed = now }
+            if player.timeControlStatus == .waitingToPlayAtSpecifiedRate { audible = false }
+        }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPMediaItemPropertyArtist: song.artist,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: audible ? Double(rate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
         ]
         if let album = song.album { info[MPMediaItemPropertyAlbumTitle] = album }
@@ -1386,5 +1498,156 @@ nonisolated enum RecentlyHeard {
             ids.insert(play.song.id)
         }
         return ids
+    }
+}
+
+/// The lengths known for the song playing, and the end-of-track decisions taken from them, apart
+/// from the player so they can be tested.
+///
+/// Why not simply `AVPlayerItem.duration`: YouTube's audio is a fragmented (DASH) m4a, and
+/// AVFoundation reports twice its real length for it (213.04 s of audio read as 426.13 s), and
+/// then plays silence past the real end without posting `didPlayToEndTime`. The song has to be
+/// ended by the player, at its real length. The list's length is not that either: it is whole
+/// seconds, sometimes shorter than the audio, and belongs to another recording when another
+/// upload or a lossless master plays. Ending there cut songs short, most noticeably in the car.
+nonisolated struct TrackTiming: Equatable, Sendable {
+    /// From the list the song came from.
+    var listed: Double?
+    /// `lengthSeconds` from the player response of the stream that plays.
+    var stream: Double?
+    /// Read from the file's own header (`mvhd`/`sidx`): exact.
+    var container: Double?
+    /// `AVPlayerItem.duration`.
+    var asset: Double?
+    /// Whether `asset` can be believed: not for fragmented MP4, see above. A lossless HLS stream,
+    /// a FLAC file or an imported MP3 report their length correctly.
+    var assetTrusted = false
+
+    static func valid(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    /// The audio's real length, when something exact is known.
+    var exact: Double? { Self.valid(container) ?? (assetTrusted ? Self.valid(asset) : nil) }
+
+    /// The best length to show (player, Lock Screen, CarPlay) and report to Now Playing.
+    var display: Double { exact ?? Self.valid(stream) ?? Self.valid(listed) ?? 0 }
+
+    /// When the player ends the song itself, for audio that runs on past its end without
+    /// AVPlayer saying so. Right after the real end when it is known; otherwise after the longest
+    /// length anyone gives, so a rounded or wrong list length never cuts the song.
+    var endLimit: Double? {
+        if let exact = Self.valid(container) { return exact + 0.3 }
+        if assetTrusted, let asset = Self.valid(asset) { return asset + 1.5 }
+        return [listed, stream].compactMap(Self.valid).max().map { $0 + 1.5 }
+    }
+
+    /// When to start a crossfade lasting `fade` seconds of the song's time: only from an exact
+    /// length, never from a list's.
+    func crossfadeStart(fade: Double) -> Double? {
+        guard fade >= 2, let exact, exact > fade + 2 else { return nil }
+        return exact - fade
+    }
+
+    /// AVPlayer said the item ended at `position`, well before its real end: the stream broke off.
+    func isPrematureEnd(at position: Double) -> Bool {
+        guard position.isFinite, let exact else { return false }
+        return position < exact - max(5, exact * 0.03)
+    }
+}
+
+/// The length of an MP4 from its header: `sidx` (what DASH segments add up to), else `mvhd`.
+nonisolated enum MP4Duration {
+    struct Info: Equatable, Sendable {
+        var duration: Double?
+        /// A fragmented MP4 (`mvex`, or a `dash` brand): AVFoundation misreads its length.
+        var fragmented: Bool
+    }
+
+    /// Parses the boxes at the start of a file; nil when it isn't an MP4.
+    static func parse(_ data: Data) -> Info? {
+        let bytes = [UInt8](data)
+        func u32(_ at: Int) -> UInt64? {
+            guard at >= 0, at + 4 <= bytes.count else { return nil }
+            return bytes[at..<at + 4].reduce(0) { $0 << 8 | UInt64($1) }
+        }
+        func u64(_ at: Int) -> UInt64? {
+            guard let high = u32(at), let low = u32(at + 4) else { return nil }
+            return high << 32 | low
+        }
+        func type(_ at: Int) -> String {
+            guard at + 4 <= bytes.count else { return "" }
+            return String(decoding: bytes[at..<at + 4], as: UTF8.self)
+        }
+        /// Boxes in [start, end): (type, payload start, box end).
+        func boxes(_ start: Int, _ end: Int) -> [(String, Int, Int)] {
+            var result: [(String, Int, Int)] = []
+            var offset = start
+            while offset + 8 <= end, let size32 = u32(offset) {
+                var size = Int(size32), header = 8
+                if size32 == 1, let large = u64(offset + 8) { size = Int(clamping: large); header = 16 }
+                if size32 == 0 { size = end - offset }
+                guard size >= header else { break }
+                // A box running past what was read (the 64 KB head of a stream) or a bogus 64-bit size:
+                // stop at the end, so `offset + size` can never overflow.
+                size = min(size, end - offset)
+                result.append((type(offset + 4), offset + header, offset + size))
+                offset += size
+            }
+            return result
+        }
+        let top = boxes(0, bytes.count)
+        guard let first = top.first, first.0 == "ftyp" else { return nil }
+        var fragmented = type(first.1) == "dash"
+        var movie: Double?
+        var segments: Double?
+        for (name, payload, end) in top {
+            if name == "moov" {
+                for (child, start, _) in boxes(payload, min(end, bytes.count)) {
+                    if child == "mvex" { fragmented = true }
+                    if child == "mvhd", start < bytes.count {
+                        let version = bytes[start]
+                        let scale = version == 1 ? u32(start + 20) : u32(start + 12)
+                        let length = version == 1 ? u64(start + 24) : u32(start + 16)
+                        if let scale, let length, scale > 0, length > 0, length != 0xFFFF_FFFF {
+                            movie = Double(length) / Double(scale)
+                        }
+                    }
+                }
+            } else if name == "sidx", segments == nil, payload < bytes.count {
+                let version = bytes[payload]
+                guard let scale = u32(payload + 8), scale > 0 else { continue }
+                var at = payload + 12
+                let earliest = version == 0 ? u32(at) : u64(at)
+                at += version == 0 ? 8 : 16
+                guard let earliest, let count = u32(at).map({ Int($0 & 0xFFFF) }) else { continue }
+                at += 4
+                var total = earliest
+                for i in 0..<count {
+                    guard let length = u32(at + i * 12 + 4) else { total = 0; break }
+                    total += length
+                }
+                if total > 0 { segments = (segments ?? 0) + Double(total) / Double(scale) }
+            }
+        }
+        return Info(duration: segments ?? movie, fragmented: fragmented)
+    }
+
+    /// The header of a file, or of a remote stream (a 64 KB range).
+    @concurrent static func measure(_ url: URL, userAgent: String? = nil) async -> Info? {
+        let head = 64 * 1024
+        if url.isFileURL {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? handle.close() }
+            return (try? handle.read(upToCount: head)).flatMap(parse)
+        }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("bytes=0-\(head - 1)", forHTTPHeaderField: "Range")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return nil }
+        return parse(data)
     }
 }

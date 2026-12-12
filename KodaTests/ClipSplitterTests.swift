@@ -63,6 +63,12 @@ import Testing
         #expect(!name.contains("/") && !name.contains(":") && !name.contains("?"))
         let long = ClipSplitter.partFileName(title: String(repeating: "x", count: 300), number: 12, count: 12)
         #expect(long.contains("12"))
+        // Western digits in every language (no ١٢), zero-padded so part 2 sorts before part 10.
+        let second = ClipSplitter.partFileName(title: "Talk", number: 2, count: 12)
+        let tenth = ClipSplitter.partFileName(title: "Talk", number: 10, count: 12)
+        #expect(second.contains("02") && second.contains("12"))
+        #expect(second < tenth)
+        #expect(!(second + tenth).unicodeScalars.contains { (0x0660...0x0669).contains($0.value) || (0x06F0...0x06F9).contains($0.value) })
         #expect(ClipStore.sanitize("...", fallback: "Video") == "Video")
     }
 }

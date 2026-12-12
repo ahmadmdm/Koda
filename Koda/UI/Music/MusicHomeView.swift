@@ -19,7 +19,7 @@ struct MusicHomeView: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(NetworkStatus.self) private var network
     @AppStorage("homeLayout") private var layout = "mix"
-    /// Settings › Region: the category chips and the chart shelf follow it.
+    /// Settings › Region: the category cards and the chart shelf follow it.
     @AppStorage("contentRegion") private var region = Locale.current.region?.identifier ?? "US"
     @State private var shelves: [MusicShelf] = []
     @State private var continuation: String?
@@ -42,7 +42,7 @@ struct MusicHomeView: View {
             LazyVStack(alignment: .leading, spacing: 28) {
                 UpdateBanner()
                 Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
-                RegionalCategoryChips(region: region)
+                RegionalCategoryCards(region: region)
                 OfflineBanner(date: cachedAt)
                 SmartMixCard()
                 ContinueCard()

@@ -11,7 +11,8 @@ import UIKit
 /// Playlists: liked songs, downloads, playlists made in Koda, the account's YouTube Music playlists
 /// and saved ones (see `CarPlaySceneDelegate+Playlists.swift`).
 /// Library: recently played, songs on this iPhone, saved albums and artists.
-/// Explore: YouTube Music's Moods & genres, then its Home shelves.
+/// Explore: the region's categories as cards (Khaleeji, Arabic, … see `CarPlayCategories.swift`),
+/// YouTube Music's Moods & genres, then its Home shelves. Home has one row of the categories too.
 /// Every list respects `CPListTemplate.maximumItemCount` and `maximumSectionCount`, and rebuilds
 /// only when what it shows changes; the song playing is marked in every list on screen.
 @MainActor
@@ -50,6 +51,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     var lastOnline: Bool?
     var lastAccount: UUID?
     var watchedEnvironment = false
+    /// Region and language the category cards were built for; Settings can change either.
+    var categorySignature = ""
+    var defaultsObserver: NSObjectProtocol?
     /// Bumped on every connect, so an observation loop from an earlier connection ends instead of
     /// running alongside the new one.
     var observation = 0
@@ -85,14 +89,23 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             self?.refreshHome()
         }
         accountPlaylists.refresh(force: true)
+        categorySignature = CarPlayCategoryLayout.signature(region: categoryRegion, language: categoryLanguage)
+        // A connect without a disconnect in between must not leave the old observer behind.
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+        defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.regionMayHaveChanged() }
+        }
         loadHomeRemote()
         loadExplore()
+        warmCategories()
         observation += 1
         observe(observation)
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         CPNowPlayingTemplate.shared.remove(self)
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+        defaultsObserver = nil
         accountPlaylists.onChange = nil
         self.interfaceController = nil
         tabBar = nil
@@ -139,6 +152,24 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
+    /// Settings › Region (or the content language) changed: other categories, other titles, other
+    /// pages. Explore's moods and shelves follow the region too.
+    private func regionMayHaveChanged() {
+        let now = CarPlayCategoryLayout.signature(region: categoryRegion, language: categoryLanguage)
+        guard tabBar != nil, now != categorySignature else { return }
+        categorySignature = now
+        refreshCategoryRows()
+        loadExplore()
+        warmCategories()
+    }
+
+    /// Rebuilds the screens that show category cards (new song counts, another region).
+    func refreshCategoryRows() {
+        guard tabBar != nil else { return }
+        refreshHome(force: true)
+        if exploreRemote != .loading { apply(exploreSections(), to: explore) }
+    }
+
     // MARK: Home
 
     private func loadHomeRemote() {
@@ -173,6 +204,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             data.tasteArtists.joined(separator: ","),
             "\(current?.id ?? "")|\(paused)|\(homeRemote)|\(quickPicks.count)|\(homeFallback.count)",
             Daypart(hour: Calendar.current.component(.hour, from: .now)).rawValue,
+            categorySignature,
             homePlaylists().map { "\($0.source.key)\($0.count ?? -1)\($0.title)" }.joined(separator: ","),
         ].joined(separator: "|")
         guard force || state != lastHomeState else { return }
@@ -188,6 +220,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let inputs = MixBuilder.inputs()
         let mixes = MixPlanner.mixes(for: inputs, hour: Calendar.current.component(.hour, from: .now), limit: 12)
         if !mixes.isEmpty { sections.append(Section(items: [mixRow(mixes)])) }
+        // The region's categories (Khaleeji, Arabic, …): one row here, all of them on Explore.
+        if let categories = categoryRows(maxRows: 1).first { sections.append(Section(items: [categories])) }
         let playlists = homePlaylists()
         if playlists.count >= 2 { sections.append(Section(items: [playlistShelfRow(playlists)])) }
         let artists = topArtists(limit: Int(CPMaximumNumberOfGridImages))
@@ -282,7 +316,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func mixTile(_ mix: DriveMix) -> UIImage {
-        CarPlayArtwork.tile(symbol: mix.symbol, colors: CarPlayArtwork.shades(mixColor(mix)))
+        // Home is rebuilt often: draw each tile once.
+        let name = "mix|\(mix.symbol)|\(mix.hue)"
+        if let tile = tiles[name] { return tile }
+        let tile = CarPlayArtwork.tile(symbol: mix.symbol, colors: CarPlayArtwork.shades(mixColor(mix)))
+        tiles[name] = tile
+        return tile
     }
 
     private func mixColor(_ mix: DriveMix) -> UIColor {
@@ -413,7 +452,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func loadExplore() {
         exploreRemote = .loading
-        apply([Section(items: [loadingItem()])], to: explore)
+        // The categories come from the phone and the cache: they show while the rest loads.
+        apply(categorySections() + [Section(items: [loadingItem()])], to: explore)
         Task {
             async let moodsResult = try? MusicAPI.moodsAndGenres()
             async let homeResult = try? MusicAPI.home()
@@ -425,11 +465,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
+    /// The category cards, in rows, under one "Categories" heading row.
+    private func categorySections() -> [Section] {
+        let rows = categoryRows(maxRows: 3)
+        return rows.isEmpty ? [] : [Section(items: rows)]
+    }
+
     private func exploreSections() -> [Section] {
         guard exploreRemote != .failed else {
-            return [Section(items: offlineItems { [weak self] in self?.loadExplore() })]
+            return categorySections() + [Section(items: offlineItems { [weak self] in self?.loadExplore() })]
         }
-        var sections: [Section] = []
+        var sections = categorySections()
         for (i, group) in moods.enumerated() {
             // Commute leads the moods: it is what a driver most likely wants.
             var categories = group.categories
@@ -472,8 +518,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func moodTile(_ category: MoodCategory) -> UIImage {
+        let name = "mood|\(category.title)|\(category.color ?? 0)"
+        if let tile = tiles[name] { return tile }
         let base = category.color.map(CarPlayArtwork.color(argb:)) ?? .systemIndigo
-        return CarPlayArtwork.tile(symbol: Self.moodSymbol(category.title), colors: CarPlayArtwork.shades(base))
+        let tile = CarPlayArtwork.tile(symbol: Self.moodSymbol(category.title), colors: CarPlayArtwork.shades(base))
+        tiles[name] = tile
+        return tile
     }
 
     private static func moodSymbol(_ title: String) -> String {
@@ -534,6 +584,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         var songs: [Song]
         var subtitle: String?
         var artwork: URL?
+        /// Drawn artwork for the header (a category's card), instead of a cover to download.
+        var thumbnail: UIImage? = nil
     }
 
     /// Puts sections on a template, trimmed to the car's section and item limits.
@@ -606,8 +658,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 button.title = action.0
                 return button
             }
-            let artwork = page.artwork ?? songs.first?.artwork
-            let header = CPListTemplateDetailsHeader(thumbnail: CPThumbnailImage(image: CarPlayArtwork.cached(artwork) ?? CarPlayArtwork.placeholder),
+            let artwork = page.thumbnail == nil ? page.artwork ?? songs.first?.artwork : nil
+            let header = CPListTemplateDetailsHeader(thumbnail: CPThumbnailImage(image: page.thumbnail ?? CarPlayArtwork.cached(artwork) ?? CarPlayArtwork.placeholder),
                                                      title: title, subtitle: page.subtitle ?? String(localized: "\(songs.count) songs"),
                                                      actionButtons: Array(buttons))
             header.wantsAdaptiveBackgroundStyle = true

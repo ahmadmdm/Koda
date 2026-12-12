@@ -14,13 +14,15 @@ struct KodaWidgetBundle: WidgetBundle {
 
 // MARK: Timeline
 
-struct NowPlayingEntry: TimelineEntry {
+nonisolated struct NowPlayingEntry: TimelineEntry {
     var date: Date
     var snapshot: NowPlayingSnapshot?
     var artwork: UIImage?
 }
 
-struct NowPlayingProvider: TimelineProvider {
+/// WidgetKit asks for snapshots and timelines on its own queue, not the main one: nothing here may be
+/// main-actor isolated (the target's default), or the extension would run main-actor code off the main thread.
+nonisolated struct NowPlayingProvider: TimelineProvider {
     func placeholder(in context: Context) -> NowPlayingEntry {
         NowPlayingEntry(date: .now, snapshot: .placeholder, artwork: nil)
     }

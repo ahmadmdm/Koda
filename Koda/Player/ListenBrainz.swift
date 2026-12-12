@@ -152,7 +152,7 @@ final class ListenBrainzScrobbler {
     }
 
     var isConnected: Bool { token != nil && user != nil }
-    var active: Bool { enabled && isConnected }
+    var active: Bool { Scrobbler.isAvailable && enabled && isConnected }
 
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var queue: [ListenBrainzListen] = []

@@ -37,10 +37,7 @@ struct SettingsView: View {
         Form {
             if matches(.account) { AccountSection() }
             ProfilesSettingsSection(query: query)
-            if CloudSettingsSection.matches(query) { CloudSettingsSection() }
             if PrivacySettingsSection.matches(query) { PrivacySettingsSection() }
-            if matches(.lastFm) { LastFmSection() }
-            if matches(.listenBrainz) { ListenBrainzSection() }
             if matches(.language) {
                 Section {
                     LabeledContent("App language", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "en") ?? "")
@@ -213,13 +210,11 @@ struct SettingsView: View {
 
 /// The Settings sections, with what search looks at for each.
 private enum SettingsGroup: CaseIterable {
-    case account, lastFm, listenBrainz, language, appearance, player, playback, video, content, storage, backup, about
+    case account, language, appearance, player, playback, video, content, storage, backup, about
 
     var keywords: String {
         switch self {
         case .account: "account sign in google youtube login حساب تسجيل"
-        case .lastFm: "last.fm lastfm scrobble scrobbling"
-        case .listenBrainz: "listenbrainz listen brainz scrobble scrobbling token musicbrainz"
         case .language: "language arabic english اللغة العربية"
         case .appearance: "appearance theme dark light color palette accent"
         case .player: "player style ambient background live activity dynamic island lock screen bluetooth car resume"
@@ -236,8 +231,6 @@ private enum SettingsGroup: CaseIterable {
     var titles: [String.LocalizationValue] {
         switch self {
         case .account: ["Account", "Sign in with Google", "Sign out", "Add another account"]
-        case .lastFm: ["Last.fm", "Scrobble songs"]
-        case .listenBrainz: ["ListenBrainz", "Send listens", "Connect ListenBrainz"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
         case .appearance: ["Appearance", "Theme", "Colour palette", "Home layout", "Haptics"]
         case .player: ["Player", "Player style", "Ambient artwork background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]

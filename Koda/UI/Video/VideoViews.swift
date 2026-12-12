@@ -119,23 +119,30 @@ struct VideoHomeView: View {
     @Environment(AccountModel.self) private var account
     @Environment(OfflineStore.self) private var offline
     @Environment(NetworkStatus.self) private var network
-    @State private var topic = VideoTopic.all[0]
-    /// Each topic's shelves, so going back to a chip shows what it had at once.
-    @State private var feeds: [String: [VideoShelf]] = [:]
-    @State private var stamps: [String: LoadStamp] = [:]
-    @State private var errors: [String: String] = [:]
-    @State private var loadingKey: String?
-    /// Videos appended past the topic's first shelves, keyed like `feeds`.
-    @State private var more: [String: [Video]] = [:]
-    @State private var moreTokens: [String: String] = [:]
-    @State private var moreDone: Set<String> = []
-    @State private var moreLoading: Set<String> = []
-    @State private var moreErrors: [String: String] = [:]
-    @State private var moreVisible: Set<String> = []
-    @State private var cachedAt: [String: Date] = [:]
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HideShorts.key) private var hideShorts = false
+    // Read so a change of content language or region gives Home a new key (and its own feed).
+    @AppStorage("contentLanguage") private var languageSetting: String?
+    @AppStorage("contentRegion") private var regionSetting: String?
+    /// The feeds live in a store, not in this view: returning from a video, the mini player or another
+    /// tab shows the same chip, shelves and pages, and only an explicit change loads anything.
+    private var store: VideoFeedStore { .shared }
 
-    private var key: String { "\(topic.id)|\(account.active?.id.uuidString ?? "")" }
+    private var topic: VideoTopic { store.topic }
+
+    private var key: String {
+        _ = (languageSetting, regionSetting)
+        return VideoFeedStore.homeKey(topic: store.topic.id, account: account.active?.id.uuidString,
+                                      language: InnerTube.shared.language, region: InnerTube.shared.region)
+    }
+
+    /// Continue watching as of Home's last load, with each entry's latest progress.
+    private var continueWatching: [VideoEntry] {
+        let history = library.data.videoHistory
+        let ids = store.continueIDs ?? WatchProgress.continueWatching(history).map(\.video.id)
+        let byId = Dictionary(history.map { ($0.video.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return ids.compactMap { byId[$0] }.filter { !library.isHidden($0.video) && !(hideShorts && $0.video.isShort) }
+    }
 
     var body: some View {
         let key = key
@@ -146,14 +153,14 @@ struct VideoHomeView: View {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(VideoTopic.all) { t in
-                                Button { topic = t } label: { Label(t.title, systemImage: t.icon).font(KodaFont.sans(15, .medium, .subheadline)) }
+                                Button { store.topic = t } label: { Label(t.title, systemImage: t.icon).font(KodaFont.sans(15, .medium, .subheadline)) }
                                     .filterChip(selected: topic == t)
                             }
                         }
                         .padding(.horizontal)
                     }
                 }
-                let continueWatching = WatchProgress.continueWatching(library.data.videoHistory.filter { !library.isHidden($0.video) && !(hideShorts && $0.video.isShort) })
+                let continueWatching = continueWatching
                 if topic.source == .forYou, !continueWatching.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Continue watching").font(KodaFont.title3Bold).padding(.horizontal)
@@ -164,8 +171,9 @@ struct VideoHomeView: View {
                         }
                     }
                 }
-                OfflineBanner(date: cachedAt[key])
-                ContinueCard()
+                OfflineBanner(date: store.cachedAt[key])
+                // The same snapshot as the row: it doesn't come and go as a video opens and minimizes.
+                if let first = continueWatching.first { ContinueCard(videoEntry: first) }
                 if !hideShorts {
                     ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
                 }
@@ -177,31 +185,52 @@ struct VideoHomeView: View {
         .navigationTitle("Home")
         .toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() } }
-        .refreshable { await load(force: true) }
+        .refreshable { await load(key: key, force: true) }
         .task(id: key) {
+            if store.continueIDs == nil { snapshotContinueWatching() }
             // Show the last feed for this topic immediately, even offline.
-            if feeds[key] == nil, let saved = offline.videoHome(key: cacheKey(key)), !saved.isEmpty {
-                feeds[key] = saved
-                cachedAt[key] = offline.videoHomeDate(key: cacheKey(key))
+            if store.feeds[key] == nil, let saved = offline.videoHome(key: key), !saved.isEmpty {
+                store.feeds[key] = saved
+                store.cachedAt[key] = offline.videoHomeDate(key: key)
             }
+            // The same key as last time: Home came back (after a video, the mini player, a channel or
+            // another tab) and keeps what it shows. A new key is a chip, account or region change, and
+            // loads unless that feed is here and recent.
+            let changed = store.shownKey != key
+            store.shownKey = key
             guard network.isOnline else { return }
-            // Back on Home after a channel or playlist: keep the feed while it is fresh.
-            await load(force: false)
+            let hasLiveFeed = store.feeds[key] != nil && store.cachedAt[key] == nil
+            if FeedFreshness.needsLoad(hasContent: hasLiveFeed, loadedAt: store.loadedAt[key],
+                                       trigger: changed ? .revisit : .reappear) {
+                await load(key: key, force: false)
+            }
         }
         .onChange(of: network.isOnline) { _, online in
-            if online { Task { await load(force: true) } }
+            if online { revisit() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Back in the app after a while: a feed older than half an hour loads again.
+            if phase == .active { revisit() }
         }
     }
 
-    private func cacheKey(_ key: String) -> String {
-        "\(key)|\(InnerTube.shared.language)|\(InnerTube.shared.region)"
+    private func revisit() {
+        let key = key
+        guard network.isOnline, store.loadingKey != key,
+              FeedFreshness.needsLoad(hasContent: store.feeds[key] != nil && store.cachedAt[key] == nil,
+                                      loadedAt: store.loadedAt[key], trigger: .revisit) else { return }
+        Task { await load(key: key, force: true) }
+    }
+
+    private func snapshotContinueWatching() {
+        store.continueIDs = WatchProgress.continueWatching(library.data.videoHistory).map(\.video.id)
     }
 
     /// The videos past the topic's first shelves. YouTube's browse pages are finite, so the feed
     /// continues with a paged video search for the topic; it loads automatically when the footer
     /// scrolls into view, with a button in case the auto-load is missed.
     @ViewBuilder private func moreSection(key: String) -> some View {
-        let videos = library.filtered(more[key] ?? []).withoutShorts(hideShorts)
+        let videos = library.filtered(store.more[key] ?? []).withoutShorts(hideShorts)
         // Wait for the topic's own feed: loading a search page before it arrives would duplicate videos.
         if !videos.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -209,15 +238,15 @@ struct VideoHomeView: View {
                 VideoGrid(videos: videos)
             }
         }
-        if feeds[key] == nil || !network.isOnline {
+        if store.feeds[key] == nil || !network.isOnline {
             EmptyView()
-        } else if let error = moreErrors[key] {
+        } else if let error = store.moreErrors[key] {
             ErrorView(message: error) { Task { await loadMore(key: key) } }
-        } else if !moreDone.contains(key) {
+        } else if !store.moreDone.contains(key) {
             Button { Task { await loadMore(key: key) } } label: {
                 HStack(spacing: 8) {
-                    if moreLoading.contains(key) { ProgressView() } else { Image(systemName: "arrow.down.circle") }
-                    Text(moreLoading.contains(key) ? "Loading more…" : "Load more videos")
+                    if store.moreLoading.contains(key) { ProgressView() } else { Image(systemName: "arrow.down.circle") }
+                    Text(store.moreLoading.contains(key) ? "Loading more…" : "Load more videos")
                 }
                 .font(KodaFont.sans(15, .medium, .subheadline))
                 .frame(maxWidth: .infinity)
@@ -227,15 +256,15 @@ struct VideoHomeView: View {
             .padding(.horizontal)
             .onScrollVisibilityChange(threshold: 0.05) { visible in
                 if visible {
-                    moreVisible.insert(key)
+                    store.moreVisible.insert(key)
                     Task { await loadMore(key: key) }
                 } else {
-                    moreVisible.remove(key)
+                    store.moreVisible.remove(key)
                 }
             }
-            .onChange(of: more[key]?.count) { _, _ in
+            .onChange(of: store.more[key]?.count) { _, _ in
                 // The footer can stay on screen when a page is short: keep filling until it moves.
-                if moreVisible.contains(key), !moreDone.contains(key) {
+                if store.moreVisible.contains(key), !store.moreDone.contains(key) {
                     Task { await loadMore(key: key) }
                 }
             }
@@ -243,36 +272,37 @@ struct VideoHomeView: View {
     }
 
     private func loadMore(key: String) async {
-        guard feeds[key] != nil, !moreLoading.contains(key), !moreDone.contains(key) else { return }
-        moreLoading.insert(key)
-        moreErrors[key] = nil
-        defer { moreLoading.remove(key) }
+        guard store.feeds[key] != nil, !store.moreLoading.contains(key), !store.moreDone.contains(key) else { return }
+        let topic = topic
+        store.moreLoading.insert(key)
+        store.moreErrors[key] = nil
+        defer { store.moreLoading.remove(key) }
         do {
             let (results, next) = try await VideoAPI.search(topic.feedQuery(language: InnerTube.shared.language),
-                                                           filter: .videos, continuation: moreTokens[key])
+                                                           filter: .videos, continuation: store.moreTokens[key])
             guard !Task.isCancelled else { return }
             let videos = results.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
-            let known = Set((feeds[key] ?? []).flatMap { $0.videos.map(\.id) } + (more[key] ?? []).map(\.id))
+            let known = Set((store.feeds[key] ?? []).flatMap { $0.videos.map(\.id) } + (store.more[key] ?? []).map(\.id))
             let fresh = videos.filter { !known.contains($0.id) && !library.isHidden($0) }
-            more[key, default: []] += fresh
-            moreTokens[key] = next?.isEmpty == false ? next : nil
-            if moreTokens[key] == nil || fresh.isEmpty { moreDone.insert(key) }
+            store.more[key, default: []] += fresh
+            store.moreTokens[key] = next?.isEmpty == false ? next : nil
+            if store.moreTokens[key] == nil || fresh.isEmpty { store.moreDone.insert(key) }
         } catch {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
-            moreErrors[key] = error.localizedDescription
+            store.moreErrors[key] = error.localizedDescription
         }
     }
 
     @ViewBuilder private func feed(key: String) -> some View {
-        let shelves = (feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos).withoutShorts(hideShorts); return s }.filter { !$0.isEmpty }
+        let shelves = (store.feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos).withoutShorts(hideShorts); return s }.filter { !$0.isEmpty }
         if shelves.isEmpty {
             if !network.isOnline {
                 ContentUnavailableView("Nothing saved for this topic", systemImage: "wifi.slash",
                                        description: Text("Open this topic while online and it will be here next time."))
-            } else if loadingKey == key || (feeds[key] == nil && errors[key] == nil) {
+            } else if store.loadingKey == key || (store.feeds[key] == nil && store.errors[key] == nil) {
                 LoadingView()
-            } else if let error = errors[key] {
-                ErrorView(message: error) { Task { await load(force: true) } }
+            } else if let error = store.errors[key] {
+                ErrorView(message: error) { Task { await load(key: key, force: true) } }
             } else {
                 ContentUnavailableView("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
@@ -284,18 +314,17 @@ struct VideoHomeView: View {
         }
     }
 
-    private func load(force: Bool) async {
+    private func load(key: String, force: Bool) async {
         guard network.isOnline else { return }
-        let key = key, topic = topic
-        if !force, feeds[key] != nil, stamps[key]?.isFresh(for: key) == true { return }
+        let topic = topic
         if force {
-            more[key] = nil
-            moreTokens[key] = nil
-            moreDone.remove(key)
-            moreErrors[key] = nil
+            store.more[key] = nil
+            store.moreTokens[key] = nil
+            store.moreDone.remove(key)
+            store.moreErrors[key] = nil
         }
-        loadingKey = key
-        defer { if loadingKey == key { loadingKey = nil } }
+        store.loadingKey = key
+        defer { if store.loadingKey == key { store.loadingKey = nil } }
         do {
             let shelves: [VideoShelf]
             if topic.source == .forYou, AccountAPI.isSignedIn, let home = try? await AccountAPI.videoHome(), !home.isEmpty {
@@ -303,15 +332,18 @@ struct VideoHomeView: View {
             } else {
                 shelves = try await VideoAPI.feed(topic: topic, seeds: library.data.videoHistory.prefix(3).map(\.video.id))
             }
-            feeds[key] = shelves
-            offline.saveVideoHome(shelves, key: cacheKey(key))
-            cachedAt[key] = nil
-            stamps[key] = LoadStamp(key: key)
-            errors[key] = nil
+            guard !Task.isCancelled else { return }
+            store.feeds[key] = shelves
+            offline.saveVideoHome(shelves, key: key)
+            store.cachedAt[key] = nil
+            store.loadedAt[key] = .now
+            store.errors[key] = nil
+            // Continue watching catches up with the history when the feed does.
+            if topic.source == .forYou { snapshotContinueWatching() }
         } catch {
             // Switching chips cancels the request of the one left; that is not an error to show.
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
-            errors[key] = error.localizedDescription
+            store.errors[key] = error.localizedDescription
         }
     }
 }
@@ -865,16 +897,21 @@ struct VideoPlaylistView: View {
 struct SubscriptionsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
-    @State private var feed: [Video] = []
+    @Environment(\.scenePhase) private var scenePhase
     @State private var loading = false
-    @State private var loaded = false
-    @State private var loadStamp: LoadStamp?
     @State private var channelFilter: String?
     @State private var maxAgeDays = 0
+    @AppStorage(HideShorts.key) private var hideShorts = false
+    /// The feed lives in a store, not in this view, so coming back from a video (or any rebuild of the
+    /// tab) shows it as it was; only a pull to refresh, a change of follows or account, or a feed older
+    /// than half an hour when the app comes back loads it again.
+    private var store: VideoFeedStore { .shared }
+    private var feed: [Video] { store.subscriptionFeed }
     /// When each feed video went up: RSS's exact date, else worked out from the account feed's
     /// "3 hours ago".
-    @State private var dates: [String: Date] = [:]
-    @AppStorage(HideShorts.key) private var hideShorts = false
+    private var dates: [String: Date] { store.subscriptionDates }
+    private var loaded: Bool { store.subscriptionLoaded }
+    private var key: String { VideoFeedStore.subscriptionKey(follows: follows.map(\.id), account: account.active?.id.uuidString) }
 
     /// The device's follows and the active account's channels.
     private var follows: [ChannelSummary] { library.subscriptions(for: account.active) }
@@ -933,18 +970,23 @@ struct SubscriptionsView: View {
         }
         .refreshable { await load() }
         .onChange(of: account.active?.id) { channelFilter = nil }
-        .task(id: "\(follows.count)|\(account.active?.id.uuidString ?? "")") {
-            // One RSS request per followed channel: don't send them all again on every return to this tab.
-            let key = "\(follows.count)|\(account.active?.id.uuidString ?? "")"
-            guard loadStamp?.isFresh(for: key) != true else { return }
-            // Another account's channels: don't show its uploads while this account's load runs.
-            if let loadedKey = loadStamp?.key, loadedKey != key {
-                feed = []
-                dates = [:]
-                loaded = false
+        .task(id: key) {
+            let key = key
+            // Another account's channels, or other follows: don't show the old uploads while this loads.
+            if let loadedKey = store.subscriptionKey, loadedKey != key {
+                store.subscriptionFeed = []
+                store.subscriptionDates = [:]
+                store.subscriptionLoaded = false
+                store.subscriptionLoadedAt = nil
             }
+            // One RSS request per followed channel: coming back to this tab (or from a video) keeps the feed.
+            guard FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt, trigger: .reappear) else { return }
             await load()
-            if !Task.isCancelled, !feed.isEmpty { loadStamp = LoadStamp(key: key) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, !loading, hasFollows,
+                  FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt, trigger: .revisit) else { return }
+            Task { await load() }
         }
     }
 
@@ -963,7 +1005,8 @@ struct SubscriptionsView: View {
     }
 
     private func load() async {
-        loading = true; defer { loading = false; if !Task.isCancelled { loaded = true } }
+        let key = key
+        loading = true; defer { loading = false }
         let follows = follows
         let ids = follows.map(\.id)
         let avatars = Dictionary(follows.map { ($0.id, $0.avatar) }, uniquingKeysWith: { a, _ in a })
@@ -976,17 +1019,23 @@ struct SubscriptionsView: View {
         // Cancelled (the account or the follows changed, or the tab left): the requests came back
         // empty, and an empty feed here would replace the good one and show the error.
         guard !Task.isCancelled else { return }
+        store.subscriptionLoaded = true
         var seen = Set<String>()
         all = all.filter { seen.insert($0.id).inserted }
-        feed = library.filtered(all.map { var v = $0; v.channelAvatar = v.channelAvatar ?? v.channelId.flatMap { avatars[$0] ?? nil }; return v })
+        var feed = library.filtered(all.map { var v = $0; v.channelAvatar = v.channelAvatar ?? v.channelId.flatMap { avatars[$0] ?? nil }; return v })
 
         // The account feed arrives newest-first without dates and keeps YouTube's order; device-only
         // follows from RSS carry dates and follow it, newest first.
         feed = feed.filter { $0.publishedDate == nil }
             + feed.filter { $0.publishedDate != nil }.sorted { $0.publishedDate! > $1.publishedDate! }
+        // Every request failing (offline, say) must not wipe a feed that is on screen.
+        if feed.isEmpty, !store.subscriptionFeed.isEmpty, store.subscriptionKey == key { return }
         let now = Date.now
-        dates = Dictionary(feed.compactMap { v in (v.publishedDate ?? PublishedDate.parse(v.published, now: now)).map { (v.id, $0) } },
-                           uniquingKeysWith: { a, _ in a })
+        store.subscriptionDates = Dictionary(feed.compactMap { v in (v.publishedDate ?? PublishedDate.parse(v.published, now: now)).map { (v.id, $0) } },
+                                             uniquingKeysWith: { a, _ in a })
+        store.subscriptionFeed = feed
+        store.subscriptionKey = key
+        if !feed.isEmpty { store.subscriptionLoadedAt = now }
     }
 }
 

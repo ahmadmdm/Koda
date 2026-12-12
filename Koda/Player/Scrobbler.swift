@@ -121,6 +121,10 @@ nonisolated enum LastFmAPI {
 final class Scrobbler {
     static let shared = Scrobbler()
 
+    /// Last.fm and ListenBrainz are switched off: Settings no longer offers them, so nothing is
+    /// sampled, queued or sent, even for an account connected before.
+    static let isAvailable = false
+
     private static let keychainService = "com.koda.ios.lastfm"
     private static let keychainAccount = "credentials"
 
@@ -170,7 +174,7 @@ final class Scrobbler {
 
     /// Starts watching the player. Safe to call more than once.
     func start() {
-        guard loop == nil else { return }
+        guard Self.isAvailable, loop == nil else { return }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -256,7 +260,7 @@ final class Scrobbler {
         lastError = String(localized: "Last.fm ended the session. Sign in again.")
     }
 
-    private var active: Bool { enabled && credentials?.sessionKey != nil }
+    private var active: Bool { Self.isAvailable && enabled && credentials?.sessionKey != nil }
 
     // MARK: Listening
 

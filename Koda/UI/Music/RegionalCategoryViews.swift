@@ -12,36 +12,6 @@ extension View {
     }
 }
 
-/// The region's music categories as a row of glass chips (Music Home). The list follows
-/// Settings › Region: a Saudi listener sees the Saudi chart, Khaleeji and Shilat first.
-struct RegionalCategoryChips: View {
-    var region: String
-
-    var body: some View {
-        let categories = RegionalCatalog.categories(for: region)
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text("Categories").font(KodaFont.title3Bold).padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: Spacing.xs) {
-                    HStack(spacing: Spacing.xs) {
-                        ForEach(categories) { category in
-                            NavigationLink(value: RegionalCategoryRoute(category: category, region: region)) {
-                                Label(category.title, systemImage: category.symbol)
-                                    .font(KodaFont.sans(15, .medium, .subheadline))
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .filterChip(selected: false)
-                            .accessibilityHint(Text("Opens songs, playlists and albums"))
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            }
-            .scrollClipDisabled()
-        }
-    }
-}
-
 /// The region's chart as a shelf on Music Home ("Most played in Saudi Arabia"), from the cache when fresh.
 struct RegionalTopShelf: View {
     var region: String
@@ -93,6 +63,7 @@ struct RegionalCategoryView: View {
     @State private var error: String?
     @State private var loading = false
     @State private var showAllSongs = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var cacheKey: String { RegionalCache.key(category, region: region, language: InnerTube.shared.language) }
 
@@ -135,12 +106,13 @@ struct RegionalCategoryView: View {
         let visible = showAllSongs ? songs : Array(songs.prefix(25))
         return List {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Label(category.title, systemImage: category.symbol)
-                    .font(KodaFont.title2)
-                    .labelStyle(.titleAndIcon)
+                // The card the page was opened from, grown to the page's width.
+                CategoryPageHeader(category: category, songs: songs)
+                    .padding(.bottom, Spacing.xxs)
                 OfflineBanner(date: RegionalCache.shared.isFresh(page, ttl: category.timeToLive) ? nil : page.date)
                     .padding(.horizontal, -Spacing.m)
                 CollectionActions(songs: songs)
+                    .tint(CategoryTheme.of(category).accent(colorScheme))
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

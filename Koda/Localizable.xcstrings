@@ -2,6 +2,16 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%@ - Part %@ of %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ - جزء %2$@ من %3$@"
+          }
+        }
+      }
+    },
     "New update available (%@ · %@)": {
       "localizations": {
         "ar": {
@@ -13374,6 +13384,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "تقديم 5 ثوانٍ"
+          }
+        }
+      }
+    },
+    "Chart": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترتيب"
+          }
+        }
+      }
+    },
+    "Updated every day": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتجدّد كل يوم"
           }
         }
       }

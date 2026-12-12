@@ -171,8 +171,10 @@ enum Palette: String, CaseIterable, Identifiable {
         }
     }
 
-    private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
-        Color(UIColor { traits in
+    /// UIKit and SwiftUI resolve dynamic colours on whatever thread is rendering, not only the main one:
+    /// a main-actor closure here trapped with an isolation assertion (seen opening the music player).
+    nonisolated private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(UIColor { @Sendable traits in
             let c = traits.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
         })

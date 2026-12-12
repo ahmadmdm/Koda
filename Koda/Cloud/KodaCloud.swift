@@ -76,10 +76,13 @@ final class KodaCloud {
 
     // MARK: Starting
 
+    static let isAvailable = false
+
     /// Once, after launch: opens the active profile's account, follows library edits and profile
     /// switches, and syncs.
     func start() {
-        guard !started else { return }
+        // Koda Cloud is switched off (no longer in Settings): nothing opens an account or syncs.
+        guard Self.isAvailable, !started else { return }
         started = true
         openActiveProfile()
         observeLibrary()

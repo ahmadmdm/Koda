@@ -19,12 +19,11 @@ struct KodaApp: App {
     @AppStorage("onboarded") private var onboarded = false
 
     init() {
-        // Nothing here is needed for the first frame: the Last.fm queue and Keychain read, the Music
-        // folder scan and saving MetricKit's reports wait until the UI is up.
+        // Nothing here is needed for the first frame: the Music folder scan and saving MetricKit's
+        // reports wait until the UI is up. Koda Cloud, Last.fm and ListenBrainz are switched off
+        // (no longer in Settings), so none of them is started.
         Task {
             try? await Task.sleep(for: .seconds(1))
-            Scrobbler.shared.start()
-            KodaCloud.shared.start()
             await LocalMusicLibrary.shared.rescan()
         }
         Task.detached(priority: .utility) { Diagnostics.shared.start() }
