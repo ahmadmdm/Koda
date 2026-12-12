@@ -34,6 +34,8 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
     private var port: UInt16?
     private var waiting: [CheckedContinuation<UInt16, Error>] = []
     private var files: [String: URL] = [:]
+    /// Playlists made on the iPhone (`AdaptiveHLS`), served at `/<token>/g/<name>`.
+    private var generated: [String: String] = [:]
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     /// Connections whose request head hasn't arrived yet.
     private var awaitingHead: Set<ObjectIdentifier> = []
@@ -101,6 +103,7 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             connections = [:]
             awaitingHead = []
             files = [:]
+            generated = [:]
             for segmentSession in segmentSessions.values { segmentSession.invalidateAndCancel() }
             segmentSessions = [:]
             // A `start()` still waiting for the stopped listener would otherwise never return.
@@ -157,6 +160,14 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         let id = UUID().uuidString.lowercased() + "." + (file.pathExtension.isEmpty ? "bin" : file.pathExtension.lowercased())
         queue.sync { files[id] = file }
         return URL(string: "http://\(Self.hostLiteral(host)):\(port)/\(token)/f/\(id)")!
+    }
+
+    /// Serves `playlist`, made on this iPhone, at a new URL until the server stops. Its URIs should
+    /// already point back here (`proxyURL`), like a rewritten upstream playlist's.
+    func publishPlaylist(_ playlist: String, host: String, port: UInt16) -> URL {
+        let name = UUID().uuidString.lowercased() + ".m3u8"
+        queue.sync { generated[name] = playlist }
+        return URL(string: "http://\(Self.hostLiteral(host)):\(port)/\(token)/g/\(name)")!
     }
 
     private static func hostLiteral(_ host: String) -> String { host.contains(":") ? "[\(host)]" : host }
@@ -294,6 +305,10 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         case "f":
             guard let file = files[parts[2]] else { send(connection, status: 404, headers: [:], body: nil); return }
             serveFile(file, range: request.headers["range"], headOnly: headOnly, on: connection)
+        case "g":
+            guard let playlist = generated[parts[2]] else { send(connection, status: 404, headers: [:], body: nil); return }
+            send(connection, status: 200, headers: ["Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache"],
+                 body: Data(playlist.utf8), headOnly: headOnly)
         case HLSPlaylistRewriter.Resource.playlist.rawValue, HLSPlaylistRewriter.Resource.segment.rawValue:
             guard let upstream = Self.decodeUpstream(parts[2]), Self.isAllowed(upstream) else {
                 send(connection, status: 403, headers: [:], body: nil)
@@ -372,12 +387,23 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
                 return
             }
             let base = http.url ?? upstream
-            let rewritten = HLSPlaylistRewriter.rewrite(text, base: base, filterForCast: self.filtersForCast) { url, resource in
-                self.proxyURL(url, resource: resource, host: host, port: port).absoluteString
+            let respond: @Sendable (String) -> Void = { playlist in
+                let rewritten = HLSPlaylistRewriter.rewrite(playlist, base: base, filterForCast: self.filtersForCast) { url, resource in
+                    self.proxyURL(url, resource: resource, host: host, port: port).absoluteString
+                }
+                self.queue.async {
+                    self.send(connection, status: 200, headers: ["Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache"],
+                              body: Data(rewritten.utf8), headOnly: headOnly)
+                }
             }
-            self.queue.async {
-                self.send(connection, status: 200, headers: ["Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-cache"],
-                          body: Data(rewritten.utf8), headOnly: headOnly)
+            // The phone's own player (not Cast): drop the variants and audio tracks YouTube lists but
+            // hasn't made yet (HTTP 404 on a fresh upload), or AVPlayer stalls on the first of them.
+            guard !self.filtersForCast, HLSPlaylistRewriter.isMasterPlaylist(text) else { respond(text); return }
+            let session = self.session
+            Task {
+                let missing = await HLSVariantCheck.missing(in: text, base: base, session: session)
+                if !missing.isEmpty { castLog.info("playback master: dropping \(missing.count) missing playlist(s)") }
+                respond(HLSVariantCheck.removingMissing(text, base: base, missing: missing))
             }
         }.resume()
     }

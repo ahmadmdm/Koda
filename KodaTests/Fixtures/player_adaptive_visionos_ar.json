@@ -1,0 +1,461 @@
+{
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "streamingData": {
+  "adaptiveFormats": [
+   {
+    "itag": 136,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401F\"",
+    "bitrate": 1402079,
+    "averageBitrate": 802028,
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "739"
+    },
+    "indexRange": {
+     "start": "740",
+     "end": "5463"
+    },
+    "contentLength": "216417352",
+    "approxDurationMs": "2158699",
+    "qualityLabel": "720p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=136&n=0&c=VISIONOS"
+   },
+   {
+    "itag": 247,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 1309773,
+    "averageBitrate": 1157947,
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "220"
+    },
+    "indexRange": {
+     "start": "221",
+     "end": "7227"
+    },
+    "contentLength": "312457599",
+    "approxDurationMs": "2158700",
+    "qualityLabel": "720p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=247&n=1&c=VISIONOS"
+   },
+   {
+    "itag": 135,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401F\"",
+    "bitrate": 521368,
+    "averageBitrate": 213837,
+    "width": 854,
+    "height": 480,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "740"
+    },
+    "indexRange": {
+     "start": "741",
+     "end": "5464"
+    },
+    "contentLength": "57701262",
+    "approxDurationMs": "2158699",
+    "qualityLabel": "480p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=135&n=2&c=VISIONOS"
+   },
+   {
+    "itag": 244,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 620176,
+    "averageBitrate": 536356,
+    "width": 854,
+    "height": 480,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "219"
+    },
+    "indexRange": {
+     "start": "220",
+     "end": "7202"
+    },
+    "contentLength": "144729137",
+    "approxDurationMs": "2158700",
+    "qualityLabel": "480p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=244&n=3&c=VISIONOS"
+   },
+   {
+    "itag": 134,
+    "mimeType": "video/mp4; codecs=\"avc1.4D401E\"",
+    "bitrate": 252647,
+    "averageBitrate": 138652,
+    "width": 640,
+    "height": 360,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "740"
+    },
+    "indexRange": {
+     "start": "741",
+     "end": "5464"
+    },
+    "contentLength": "37413577",
+    "approxDurationMs": "2158699",
+    "qualityLabel": "360p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=134&n=4&c=VISIONOS"
+   },
+   {
+    "itag": 243,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 376914,
+    "averageBitrate": 325207,
+    "width": 640,
+    "height": 360,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "219"
+    },
+    "indexRange": {
+     "start": "220",
+     "end": "7172"
+    },
+    "contentLength": "87753278",
+    "approxDurationMs": "2158700",
+    "qualityLabel": "360p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=243&n=5&c=VISIONOS"
+   },
+   {
+    "itag": 133,
+    "mimeType": "video/mp4; codecs=\"avc1.4D4015\"",
+    "bitrate": 140841,
+    "averageBitrate": 73155,
+    "width": 426,
+    "height": 240,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "739"
+    },
+    "indexRange": {
+     "start": "740",
+     "end": "5463"
+    },
+    "contentLength": "19739962",
+    "approxDurationMs": "2158699",
+    "qualityLabel": "240p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=133&n=6&c=VISIONOS"
+   },
+   {
+    "itag": 242,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 157117,
+    "averageBitrate": 132241,
+    "width": 426,
+    "height": 240,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "218"
+    },
+    "indexRange": {
+     "start": "219",
+     "end": "7063"
+    },
+    "contentLength": "35683583",
+    "approxDurationMs": "2158700",
+    "qualityLabel": "240p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=242&n=7&c=VISIONOS"
+   },
+   {
+    "itag": 160,
+    "mimeType": "video/mp4; codecs=\"avc1.4D400C\"",
+    "bitrate": 71868,
+    "averageBitrate": 37548,
+    "width": 256,
+    "height": 144,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "738"
+    },
+    "indexRange": {
+     "start": "739",
+     "end": "5462"
+    },
+    "contentLength": "10132052",
+    "approxDurationMs": "2158699",
+    "qualityLabel": "144p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=160&n=8&c=VISIONOS"
+   },
+   {
+    "itag": 278,
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 87986,
+    "averageBitrate": 73533,
+    "width": 256,
+    "height": 144,
+    "fps": 30,
+    "initRange": {
+     "start": "0",
+     "end": "218"
+    },
+    "indexRange": {
+     "start": "219",
+     "end": "6912"
+    },
+    "contentLength": "19842042",
+    "approxDurationMs": "2158700",
+    "qualityLabel": "144p",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=278&n=9&c=VISIONOS"
+   },
+   {
+    "itag": 139,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 51731,
+    "averageBitrate": 48785,
+    "initRange": {
+     "start": "0",
+     "end": "731"
+    },
+    "indexRange": {
+     "start": "732",
+     "end": "3367"
+    },
+    "contentLength": "13165561",
+    "approxDurationMs": "2158944",
+    "audioTrack": {
+     "displayName": "الإنجليزية (US)",
+     "id": "en-US.10",
+     "audioIsDefault": false,
+     "isAutoDubbed": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=139&n=10&c=VISIONOS"
+   },
+   {
+    "itag": 139,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 51832,
+    "averageBitrate": 48785,
+    "initRange": {
+     "start": "0",
+     "end": "731"
+    },
+    "indexRange": {
+     "start": "732",
+     "end": "3367"
+    },
+    "contentLength": "13164996",
+    "approxDurationMs": "2158851",
+    "audioTrack": {
+     "displayName": "العربية: أصلي",
+     "id": "ar.4",
+     "audioIsDefault": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=139&n=11&c=VISIONOS"
+   },
+   {
+    "itag": 140,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 132210,
+    "averageBitrate": 129474,
+    "initRange": {
+     "start": "0",
+     "end": "722"
+    },
+    "indexRange": {
+     "start": "723",
+     "end": "3358"
+    },
+    "contentLength": "34939456",
+    "approxDurationMs": "2158851",
+    "audioTrack": {
+     "displayName": "الإنجليزية (US)",
+     "id": "en-US.10",
+     "audioIsDefault": false,
+     "isAutoDubbed": true
+    },
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=140&n=12&c=VISIONOS"
+   },
+   {
+    "itag": 140,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 132275,
+    "averageBitrate": 129474,
+    "initRange": {
+     "start": "0",
+     "end": "722"
+    },
+    "indexRange": {
+     "start": "723",
+     "end": "3358"
+    },
+    "contentLength": "34938110",
+    "approxDurationMs": "2158759",
+    "audioTrack": {
+     "displayName": "العربية: أصلي",
+     "id": "ar.4",
+     "audioIsDefault": true
+    },
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=140&n=13&c=VISIONOS"
+   },
+   {
+    "itag": 249,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 49324,
+    "averageBitrate": 42134,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "3926"
+    },
+    "contentLength": "11370106",
+    "approxDurationMs": "2158821",
+    "audioTrack": {
+     "displayName": "الإنجليزية (US)",
+     "id": "en-US.10",
+     "audioIsDefault": false,
+     "isAutoDubbed": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=249&n=14&c=VISIONOS"
+   },
+   {
+    "itag": 249,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 50501,
+    "averageBitrate": 46615,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "3926"
+    },
+    "contentLength": "12578836",
+    "approxDurationMs": "2158741",
+    "audioTrack": {
+     "displayName": "العربية: أصلي",
+     "id": "ar.4",
+     "audioIsDefault": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=249&n=15&c=VISIONOS"
+   },
+   {
+    "itag": 250,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 67232,
+    "averageBitrate": 58323,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "3927"
+    },
+    "contentLength": "15738846",
+    "approxDurationMs": "2158821",
+    "audioTrack": {
+     "displayName": "الإنجليزية (US)",
+     "id": "en-US.10",
+     "audioIsDefault": false,
+     "isAutoDubbed": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=250&n=16&c=VISIONOS"
+   },
+   {
+    "itag": 250,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 73079,
+    "averageBitrate": 56531,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "3927"
+    },
+    "contentLength": "15254684",
+    "approxDurationMs": "2158741",
+    "audioTrack": {
+     "displayName": "العربية: أصلي",
+     "id": "ar.4",
+     "audioIsDefault": true
+    },
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=250&n=17&c=VISIONOS"
+   },
+   {
+    "itag": 251,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 117102,
+    "averageBitrate": 101968,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "4011"
+    },
+    "contentLength": "27516427",
+    "approxDurationMs": "2158821",
+    "audioTrack": {
+     "displayName": "الإنجليزية (US)",
+     "id": "en-US.10",
+     "audioIsDefault": false,
+     "isAutoDubbed": true
+    },
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=251&n=18&c=VISIONOS"
+   },
+   {
+    "itag": 251,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 135462,
+    "averageBitrate": 108812,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "4021"
+    },
+    "contentLength": "29362295",
+    "approxDurationMs": "2158741",
+    "audioTrack": {
+     "displayName": "العربية: أصلي",
+     "id": "ar.4",
+     "audioIsDefault": true
+    },
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "url": "https://rr1---sn-fixture.googlevideo.com/videoplayback?itag=251&n=19&c=VISIONOS"
+   }
+  ],
+  "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/fixture/file/index.m3u8"
+ },
+ "videoDetails": {
+  "videoId": "mPRsO7VWBsI",
+  "title": "هل يستطيع الله أن يتطور؟",
+  "author": "احمد الفارابي",
+  "lengthSeconds": "2159"
+ }
+}

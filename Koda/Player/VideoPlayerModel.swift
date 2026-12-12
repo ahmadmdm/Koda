@@ -132,6 +132,10 @@ final class VideoPlayerModel {
     @ObservationIgnored private var playbackProxy: CastProxyServer?
     @ObservationIgnored private var hlsStream: (id: String, url: URL)?
     @ObservationIgnored private var usingProxyIds: Set<String> = []
+    /// The current video's adaptive formats (visionOS), for an HLS stream built on the iPhone
+    /// (`AdaptiveHLS`) when YouTube's own HLS can't play; and the videos that already used it.
+    @ObservationIgnored private var adaptiveFormats: (id: String, formats: [AdaptiveFormat])?
+    @ObservationIgnored private var adaptiveTriedIds: Set<String> = []
 
     var library: LibraryStore { .shared }
 
@@ -215,6 +219,7 @@ final class VideoPlayerModel {
         failedCacheIds.remove(video.id)
         failedProgressiveIds.remove(video.id)
         usingProxyIds.remove(video.id)
+        adaptiveTriedIds.remove(video.id)
         stopPlaybackProxy()
         retryTask?.cancel()
         reload(video, queue: queue, fromUserQueue: playingFromUserQueue)
@@ -239,6 +244,36 @@ final class VideoPlayerModel {
         playbackProxy = nil
     }
 
+    /// Builds an HLS stream from the video's adaptive formats on a new loopback proxy (`AdaptiveHLS`),
+    /// or returns nil when it can't. Marks the video as having used it, so a failure moves on.
+    private func adaptivePlaybackURL(for videoId: String) async -> URL? {
+        guard let adaptive = adaptiveFormats, adaptive.id == videoId, !adaptiveTriedIds.contains(videoId) else { return nil }
+        adaptiveTriedIds.insert(videoId)
+        stopPlaybackProxy()
+        let proxy = CastProxyServer(filtersForCast: false)
+        do {
+            let port = try await proxy.start()
+            let url = try await AdaptiveHLS.publish(adaptive.formats, on: proxy, port: port)
+            guard current?.id == videoId else { proxy.stop(); return nil }
+            playbackProxy = proxy
+            playbackLog.info("video \(videoId, privacy: .public): playing adaptive HLS")
+            // The muxed MP4 stays the last resort, should this stream fail too: resolve it now, off the
+            // critical path, so `itemFailed` finds it.
+            if progressive?.id != videoId {
+                Task {
+                    guard let mp4 = await InnerTube.shared.progressiveStream(videoId: videoId),
+                          current?.id == videoId, progressive == nil else { return }
+                    progressive = (videoId, mp4)
+                }
+            }
+            return url
+        } catch {
+            playbackLog.error("video \(videoId, privacy: .public): adaptive HLS failed: \(String(describing: error), privacy: .public)")
+            proxy.stop()
+            return nil
+        }
+    }
+
     /// Opens the same video again without closing the watch page (the public `open` is a no-op
     /// while the video is current, and a full close would dismiss and re-present the page).
     private func reload(_ video: Video, queue: [Video], fromUserQueue: Bool) {
@@ -258,6 +293,7 @@ final class VideoPlayerModel {
             failedCacheIds.remove(video.id)
             failedProgressiveIds.remove(video.id)
             usingProxyIds.remove(video.id)
+            adaptiveTriedIds.remove(video.id)
         }
         saveProgress()
         trackingId = nil
@@ -280,6 +316,7 @@ final class VideoPlayerModel {
         if selectedCaption != nil { selectedCaption = nil }
         lastSkip = nil
         progressive = nil
+        adaptiveFormats = nil
         cues = []
         currentCaption = nil
         // The automatic Up next belongs to the list this video was opened from. Opening it from a
@@ -379,6 +416,7 @@ final class VideoPlayerModel {
         stopPlaybackProxy()
         itemStatusObservation = nil
         hlsStream = nil
+        adaptiveFormats = nil
         // A watch page opened offline still has its title, chapters, channel and related videos.
         if details == nil, let cached = OfflineStore.shared.watch(id: video.id) {
             details = cached
@@ -445,9 +483,44 @@ final class VideoPlayerModel {
                     fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
                            duration: info.isLive ? nil : info.duration, isLive: info.isLive)
                     hlsStream = (video.id, url)
+                    adaptiveFormats = info.adaptiveFormats.isEmpty ? nil : (video.id, info.adaptiveFormats)
+                    // A fresh upload can list qualities whose playlists still answer 404; AVPlayer
+                    // stalls on the first of them. Check first, and when some are missing play through
+                    // the loopback proxy, which serves the master without them.
+                    var proxied: URL?
+                    if !info.isLive, !usingProxyIds.contains(video.id) {
+                        let check = await HLSVariantCheck.check(master: url)
+                        guard !Task.isCancelled, current?.id == video.id else { return }
+                        // Nothing playable yet (every variant or every audio track still 404): an HLS
+                        // stream built here from the adaptive formats plays the whole video in every
+                        // quality, instead of a stalled player and "URL not found".
+                        if !check.playable, let adaptive = await adaptivePlaybackURL(for: video.id) {
+                            guard !Task.isCancelled, current?.id == video.id else { return }
+                            // YouTube's HLS has nothing to offer the loopback proxy fallback.
+                            usingProxyIds.insert(video.id)
+                            proxied = adaptive
+                        }
+                        // Last resort: the 360p MP4 (googlevideo may stop it after the first megabytes).
+                        var fallbackMP4 = info.progressiveURL
+                        if !check.playable, proxied == nil, fallbackMP4 == nil { fallbackMP4 = await InnerTube.shared.progressiveStream(videoId: video.id) }
+                        if !check.playable, proxied == nil, !failedProgressiveIds.contains(video.id), let mp4 = fallbackMP4 {
+                            guard !Task.isCancelled, current?.id == video.id else { return }
+                            progressive = (video.id, mp4)
+                            applyCaptions(info.captions)
+                            let start = WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0
+                            playProgressive(video, at: start, url: mp4)
+                            break playback
+                        }
+                        let missing = check.missing
+                        if proxied == nil, !missing.isEmpty, let local = await loopbackPlaybackURL(for: url) {
+                            guard !Task.isCancelled, current?.id == video.id else { return }
+                            usingProxyIds.insert(video.id)
+                            proxied = local
+                        }
+                    }
                     // The HLS URL is bound to the client that resolved it: without this User-Agent
                     // a device's AVPlayer gets HTTP 403 and reports "the resource is unavailable".
-                    let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": [
+                    let asset = proxied.map { AVURLAsset(url: $0) } ?? AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": [
                         "User-Agent": InnerTube.userAgent(for: url),
                         "Referer": "https://www.youtube.com/",
                         "Origin": "https://www.youtube.com",
@@ -591,6 +664,21 @@ final class VideoPlayerModel {
                     return
                 }
                 playProxied(video, at: position, url: proxied)
+            }
+            return
+        }
+        // The proxy couldn't fix YouTube's HLS either (its playlists still answer 404): build the
+        // stream from the adaptive formats, at the same position.
+        if let adaptive = adaptiveFormats, adaptive.id == video.id, !adaptiveTriedIds.contains(video.id) {
+            isLoading = true
+            errorMessage = nil
+            let position = elapsed
+            Task {
+                if let url = await adaptivePlaybackURL(for: video.id), current?.id == video.id {
+                    playProxied(video, at: position, url: url)
+                } else if current?.id == video.id {
+                    itemFailed(message)
+                }
             }
             return
         }

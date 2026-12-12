@@ -210,6 +210,15 @@ nonisolated final class InnerTube: Sendable {
         throw lastError
     }
 
+    /// A muxed MP4 (itag 18, 360p) for when HLS can't play: ANDROID_VR returns one, visionOS and IOS
+    /// don't. A fresh upload whose HLS playlists still answer 404 plays this way until YouTube finishes.
+    @concurrent func progressiveStream(videoId: String) async -> URL? {
+        let vd = await visitorData()
+        guard let root = try? await player(videoId: videoId, client: Self.androidVR, visitorData: vd),
+              (root.path("playabilityStatus.status").string ?? "OK") == "OK" else { return nil }
+        return Self.parseStream(root).progressiveURL
+    }
+
     /// The country YouTube places this connection in, from the visitorData it minted for it
     /// (field 1 of its location message, e.g. `0a 02 53 41` = "SA").
     func connectionCountry() async -> String? {
@@ -300,7 +309,87 @@ nonisolated final class InnerTube: Sendable {
             captions: captions,
             originalAudioLanguage: formats.first { $0.path("audioTrack.audioIsDefault").bool == true }?
                 .path("audioTrack.id").string?.components(separatedBy: ".").first,
-            progressiveURL: progressive?["url"].string.flatMap(URL.init(string:))
+            progressiveURL: progressive?["url"].string.flatMap(URL.init(string:)),
+            adaptiveFormats: sd["adaptiveFormats"].array.compactMap(AdaptiveFormat.init)
+        )
+    }
+}
+
+/// One `streamingData.adaptiveFormats` entry that carries a plain `url` (visionOS resolves them):
+/// a video-only or audio-only file, with where its init section and segment index (`sidx`) are.
+/// `AdaptiveHLS` turns these into an HLS stream when YouTube's own HLS isn't playable yet.
+nonisolated struct AdaptiveFormat: Hashable, Sendable {
+    /// An inclusive byte range, as YouTube gives `initRange` and `indexRange`.
+    nonisolated struct ByteRange: Hashable, Sendable {
+        var start: Int64
+        var end: Int64
+        var length: Int64 { end - start + 1 }
+    }
+
+    nonisolated struct AudioTrack: Hashable, Sendable {
+        /// `ar.4`, `en-US.10`: the language tag, then YouTube's own number.
+        var id: String
+        var displayName: String
+        var isDefault: Bool
+        var isAutoDubbed: Bool
+        var language: String { id.components(separatedBy: ".").first ?? id }
+    }
+
+    var itag: Int
+    var url: URL
+    /// `video/mp4`, `audio/webm`, ... without the codecs parameter.
+    var mimeType: String
+    /// The `codecs` parameter of the MIME type (`avc1.4D401F`, `mp4a.40.2`, `vp9`).
+    var codecs: String
+    var bitrate: Int
+    var averageBitrate: Int?
+    var width: Int?
+    var height: Int?
+    var fps: Int?
+    var initRange: ByteRange?
+    var indexRange: ByteRange?
+    var contentLength: Int64?
+    var approxDurationMs: Int64?
+    var audioTrack: AudioTrack?
+
+    var isVideo: Bool { mimeType.hasPrefix("video/") }
+    var isAudio: Bool { mimeType.hasPrefix("audio/") }
+
+    init(itag: Int, url: URL, mimeType: String, codecs: String, bitrate: Int, averageBitrate: Int? = nil,
+         width: Int? = nil, height: Int? = nil, fps: Int? = nil, initRange: ByteRange? = nil, indexRange: ByteRange? = nil,
+         contentLength: Int64? = nil, approxDurationMs: Int64? = nil, audioTrack: AudioTrack? = nil) {
+        self.itag = itag; self.url = url; self.mimeType = mimeType; self.codecs = codecs
+        self.bitrate = bitrate; self.averageBitrate = averageBitrate
+        self.width = width; self.height = height; self.fps = fps
+        self.initRange = initRange; self.indexRange = indexRange
+        self.contentLength = contentLength; self.approxDurationMs = approxDurationMs
+        self.audioTrack = audioTrack
+    }
+
+    /// Nil for an entry without a plain `url` (a signature cipher) or without an itag.
+    init?(_ j: J) {
+        guard let itag = j["itag"].int, let url = j["url"].string.flatMap(URL.init(string:)) else { return nil }
+        let full = j["mimeType"].string ?? ""
+        let parts = full.split(separator: ";", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        var codecs = ""
+        if parts.count > 1, let r = parts[1].range(of: "codecs=") {
+            codecs = parts[1][r.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+        }
+        func range(_ node: J) -> ByteRange? {
+            guard let a = node["start"].string.flatMap({ Int64($0) }), let b = node["end"].string.flatMap({ Int64($0) }), b >= a else { return nil }
+            return ByteRange(start: a, end: b)
+        }
+        let track = j["audioTrack"]
+        self.init(
+            itag: itag, url: url, mimeType: parts.first ?? "", codecs: codecs,
+            bitrate: j["bitrate"].int ?? 0, averageBitrate: j["averageBitrate"].int,
+            width: j["width"].int, height: j["height"].int, fps: j["fps"].int,
+            initRange: range(j["initRange"]), indexRange: range(j["indexRange"]),
+            contentLength: j["contentLength"].string.flatMap { Int64($0) },
+            approxDurationMs: j["approxDurationMs"].string.flatMap { Int64($0) },
+            audioTrack: track.exists ? AudioTrack(id: track["id"].string ?? "", displayName: track["displayName"].string ?? "",
+                                                  isDefault: track["audioIsDefault"].bool ?? false,
+                                                  isAutoDubbed: track["isAutoDubbed"].bool ?? false) : nil
         )
     }
 }

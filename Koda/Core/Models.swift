@@ -287,6 +287,9 @@ nonisolated struct StreamInfo: Sendable {
     /// A progressive (muxed audio+video) MP4 fallback, usually 360p, for networks or CDNs where
     /// the HLS segment requests are refused.
     var progressiveURL: URL? = nil
+    /// The adaptive (video-only and audio-only) formats that carry a plain URL, for building an HLS
+    /// stream locally when YouTube's own HLS isn't playable (`AdaptiveHLS`).
+    var adaptiveFormats: [AdaptiveFormat] = []
 }
 
 nonisolated struct CaptionTrack: Hashable, Identifiable, Sendable {
