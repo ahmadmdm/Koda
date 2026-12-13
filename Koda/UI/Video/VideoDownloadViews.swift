@@ -209,7 +209,8 @@ struct VideoDownloadsView: View {
         .readableContentWidth()
         .overlay {
             if downloads.items.isEmpty && downloads.inProgress.isEmpty {
-                ContentUnavailableView("No downloads", systemImage: "arrow.down.circle", description: Text("Downloaded videos play without a connection. Download one from its page or its menu."))
+                IllustratedEmptyState(image: AppArt.emptyDownloads, title: "No downloads",
+                                      message: "Downloaded videos play without a connection. Download one from its page or its menu.")
             }
         }
         .navigationTitle("Downloaded videos")

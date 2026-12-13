@@ -2,6 +2,8 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "No results": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لا توجد نتائج" } } } },
+    "Try other words or check the spelling.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "جرّب كلمات أخرى أو تحقّق من الإملاء." } } } },
     "Playing now": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يُشغَّل الآن" } } } },
     "Later in the queue": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لاحقًا في قائمة التشغيل" } } } },
     "Coming up": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "القادمة" } } } },

@@ -115,18 +115,29 @@ nonisolated enum CarPlayCategoryLayout {
 
 // MARK: Artwork
 
-/// Drawn artwork for categories: a gradient in the category's colours with its symbol large, in
-/// a light and a dark rendering (the car switches with its headlights), at the car's scale.
+/// Artwork for categories, in a light and a dark rendering (the car switches with its headlights),
+/// at the car's scale: the category's picture (Assets › Art) when it has one, cropped to the card
+/// and darkened a little, else a gradient in its colours with its symbol large.
+///
+/// Pictures are drawn off the main thread: until one is ready a card shows its gradient, and
+/// `onArtReady` asks the screens to rebuild once a batch has landed.
 @MainActor
 enum CarPlayCategoryArt {
     private static var cache: [String: UIImage] = [:]
+    /// A label colour taken from each picture's lower part, so the card's label continues it.
+    private static var artTints: [String: UIColor] = [:]
+    private static var rendering: Set<String> = []
+    private static var notifyPending = false
+    /// Called (coalesced) when pictures finish drawing; the scene rebuilds its category rows.
+    static var onArtReady: (() -> Void)?
 
-    static func color(_ rgb: UInt32) -> UIColor {
+    nonisolated static func color(_ rgb: UInt32) -> UIColor {
         UIColor(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
 
-    /// The colour behind a card's label: the gradient's deep end, so white text reads on it.
-    static func tint(for id: String) -> UIColor { color(CarPlayCategoryLayout.palette(for: id).1) }
+    /// The colour behind a card's label: from its picture once drawn, else the gradient's deep end,
+    /// so white text reads on it.
+    static func tint(for id: String) -> UIColor { artTints[id] ?? color(CarPlayCategoryLayout.palette(for: id).1) }
 
     /// A full-height card: the label sits on the lower part (on `tint`), so the art keeps to the top.
     static func card(_ category: RegionalCategory, size: CGSize, scale: CGFloat) -> UIImage {
@@ -138,22 +149,112 @@ enum CarPlayCategoryArt {
         image(category, size: CGSize(width: side, height: side), scale: scale, title: category.title)
     }
 
-    private static func image(_ category: RegionalCategory, size: CGSize, scale: CGFloat, title: String?) -> UIImage {
-        let key = "\(category.id)|\(category.title)|\(Int(size.width))x\(Int(size.height))@\(scale)|\(title != nil)"
+    /// The titled tile once its picture is drawn (at once when it already is), for a list item to swap in.
+    static func titledWhenReady(_ category: RegionalCategory, side: CGFloat, scale: CGFloat) async -> UIImage {
+        let size = CGSize(width: side, height: side)
+        let key = key(category, size: size, scale: scale, titled: true)
         if let hit = cache[key] { return hit }
-        let light = render(category, size: size, scale: scale, title: title, dark: false)
-        let dark = render(category, size: size, scale: scale, title: title, dark: true)
-        let asset = UIImageAsset()
-        asset.register(light, with: UITraitCollection { $0.userInterfaceStyle = .light; $0.displayScale = scale })
-        asset.register(dark, with: UITraitCollection { $0.userInterfaceStyle = .dark; $0.displayScale = scale })
-        let image = asset.image(with: UITraitCollection(displayScale: scale))
-        if cache.count > 200 { cache.removeAll() }
-        cache[key] = image
+        guard AppArt.category(category.id) != nil else { return titled(category, side: side, scale: scale) }
+        await draw([(category, size, true)], scale: scale)
+        return cache[key] ?? titled(category, side: side, scale: scale)
+    }
+
+    /// Draws the pictures of these categories ahead (cards and titled tiles), off the main thread.
+    static func warm(_ categories: [RegionalCategory], cardSize: CGSize, scale: CGFloat) {
+        let jobs = categories.filter { AppArt.category($0.id) != nil }.flatMap { category in
+            [(category, cardSize, false), (category, CGSize(width: 120, height: 120), true), (category, CGSize(width: 180, height: 180), true)]
+        }
+        guard !jobs.isEmpty else { return }
+        Task { await draw(jobs, scale: scale) }
+    }
+
+    private static func key(_ category: RegionalCategory, size: CGSize, scale: CGFloat, titled: Bool) -> String {
+        "\(category.id)|\(category.title)|\(Int(size.width))x\(Int(size.height))@\(scale)|\(titled)"
+    }
+
+    private static func image(_ category: RegionalCategory, size: CGSize, scale: CGFloat, title: String?) -> UIImage {
+        let key = key(category, size: size, scale: scale, titled: title != nil)
+        if let hit = cache[key] { return hit }
+        if AppArt.category(category.id) != nil {
+            // The picture is drawn in the background; the gradient stands in until then.
+            Task { await draw([(category, size, title != nil)], scale: scale) }
+            let fallbackKey = key + "|gradient"
+            if let hit = cache[fallbackKey] { return hit }
+            let fallback = pair(light: render(category, size: size, scale: scale, title: title, dark: false, useArt: false),
+                                dark: render(category, size: size, scale: scale, title: title, dark: true, useArt: false), scale: scale)
+            store(fallback, at: fallbackKey)
+            return fallback
+        }
+        let image = pair(light: render(category, size: size, scale: scale, title: title, dark: false),
+                         dark: render(category, size: size, scale: scale, title: title, dark: true), scale: scale)
+        store(image, at: key)
         return image
     }
 
+    /// Draws the jobs not yet cached nor under way, one after another on a background thread.
+    private static func draw(_ jobs: [(RegionalCategory, CGSize, Bool)], scale: CGFloat) async {
+        let todo = jobs.filter { job in
+            let key = key(job.0, size: job.1, scale: scale, titled: job.2)
+            return cache[key] == nil && !rendering.contains(key)
+        }
+        guard !todo.isEmpty else { return }
+        for job in todo { rendering.insert(key(job.0, size: job.1, scale: scale, titled: job.2)) }
+        let drawn: [(String, String, UIImage, UIImage, UIColor?)] = await Task.detached(priority: .utility) {
+            todo.map { category, size, titled in
+                let title = titled ? category.title : nil
+                let light = render(category, size: size, scale: scale, title: title, dark: false)
+                let dark = render(category, size: size, scale: scale, title: title, dark: true)
+                let key = "\(category.id)|\(category.title)|\(Int(size.width))x\(Int(size.height))@\(scale)|\(titled)"
+                return (key, category.id, light, dark, artTint(category.id))
+            }
+        }.value
+        for (key, id, light, dark, tint) in drawn {
+            store(pair(light: light, dark: dark, scale: scale), at: key)
+            rendering.remove(key)
+            if let tint { artTints[id] = tint }
+        }
+        guard !notifyPending else { return }
+        notifyPending = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            notifyPending = false
+            onArtReady?()
+        }
+    }
+
+    private static func pair(light: UIImage, dark: UIImage, scale: CGFloat) -> UIImage {
+        let asset = UIImageAsset()
+        asset.register(light, with: UITraitCollection { $0.userInterfaceStyle = .light; $0.displayScale = scale })
+        asset.register(dark, with: UITraitCollection { $0.userInterfaceStyle = .dark; $0.displayScale = scale })
+        return asset.image(with: UITraitCollection(displayScale: scale))
+    }
+
+    private static func store(_ image: UIImage, at key: String) {
+        if cache.count > 300 { cache.removeAll() }
+        cache[key] = image
+    }
+
+    /// The average colour of a picture's lower third, deepened so white text reads on it.
+    nonisolated static func artTint(_ id: String) -> UIColor? {
+        guard let name = AppArt.category(id), let cg = UIImage(named: name)?.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        // Only the lower third lands in the 1×1 pixel (a CGContext's origin is at the bottom).
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 3))
+        let color = UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return UIColor(hue: h, saturation: min(1, s * 1.15 + 0.08), brightness: min(b, 0.42), alpha: 1)
+    }
+
     /// One rendering; `dark` deepens the colours and softens the shine for a dark car screen.
-    static func render(_ category: RegionalCategory, size: CGSize, scale: CGFloat, title: String?, dark: Bool) -> UIImage {
+    /// With `useArt` and a picture for the category, the picture is the background.
+    nonisolated static func render(_ category: RegionalCategory, size: CGSize, scale: CGFloat, title: String?, dark: Bool, useArt: Bool = true) -> UIImage {
+        if useArt, let name = AppArt.category(category.id), let art = UIImage(named: name) {
+            return renderArt(art, category: category, size: size, scale: scale, title: title, dark: dark)
+        }
         let (top, bottom) = CarPlayCategoryLayout.palette(for: category.id)
         let format = UIGraphicsImageRendererFormat()
         format.scale = max(1, scale)
@@ -214,8 +315,61 @@ enum CarPlayCategoryArt {
         }
     }
 
+    /// A picture cropped to fill the card (centred), darkened a little more in the dark, with the
+    /// symbol in a small dark disc at the top of the reading side and, on titled tiles, the title
+    /// over a shade at the bottom. A card's own label covers its lower part: the shade there runs
+    /// into the label's colour.
+    nonisolated static func renderArt(_ art: UIImage, category: RegionalCategory, size: CGSize, scale: CGFloat, title: String?, dark: Bool) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(1, scale)
+        format.opaque = true
+        let rect = CGRect(origin: .zero, size: size)
+        let rtl = CarPlayCategoryLayout.isRightToLeft(Bundle.main.preferredLocalizations.first ?? "en")
+        let space = CGColorSpaceCreateDeviceRGB()
+        return UIGraphicsImageRenderer(bounds: rect, format: format).image { ctx in
+            let cg = ctx.cgContext
+            let w = size.width, h = size.height, unit = min(w, h)
+            cg.interpolationQuality = .high
+            // Aspect fill, centred.
+            let fill = max(w / art.size.width, h / art.size.height)
+            let drawn = CGSize(width: art.size.width * fill, height: art.size.height * fill)
+            // The chart's crown sits left of centre: a narrow card is cropped around it.
+            let focus: CGFloat = category.id == "top" ? 0.3 : 0.5
+            let x = min(0, max(w - drawn.width, w / 2 - drawn.width * focus))
+            art.draw(in: CGRect(x: x, y: (h - drawn.height) / 2, width: drawn.width, height: drawn.height))
+            cg.setFillColor(UIColor.black.withAlphaComponent(dark ? 0.26 : 0.1).cgColor)
+            cg.fill(rect)
+            // The shade at the bottom: into the label's colour on a card, black under a title.
+            let shadeColor = title == nil ? (artTint(category.id) ?? .black) : .black
+            let from = title == nil ? 0.55 : 0.35
+            if let shade = CGGradient(colorsSpace: space, colors: [shadeColor.withAlphaComponent(0).cgColor,
+                                                                   shadeColor.withAlphaComponent(title == nil ? 0.9 : 0.78).cgColor] as CFArray,
+                                      locations: [0, 1]) {
+                cg.drawLinearGradient(shade, start: CGPoint(x: 0, y: h * from), end: CGPoint(x: 0, y: h), options: [.drawsAfterEndLocation])
+            }
+            // The symbol, small, in a dark disc at the top of the reading side (the chart wears the
+            // crown, as in the app: its trend arrow would point down when mirrored).
+            let wanted = category.source == .topSongs ? "crown.fill" : CarPlayCategoryLayout.symbol(for: category)
+            let symbolName = UIImage(systemName: wanted) == nil ? "music.note" : wanted
+            let disc = unit * (title == nil ? 0.24 : 0.22)
+            let inset = unit * 0.07
+            let discRect = CGRect(x: rtl ? w - inset - disc : inset, y: inset, width: disc, height: disc)
+            cg.setFillColor(UIColor.black.withAlphaComponent(0.38).cgColor)
+            cg.fillEllipse(in: discRect)
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.28).cgColor)
+            cg.setLineWidth(max(0.5, unit * 0.006))
+            cg.strokeEllipse(in: discRect.insetBy(dx: unit * 0.003, dy: unit * 0.003))
+            if let glyph = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: disc * 0.42, weight: .semibold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let s = glyph.size
+                glyph.draw(in: CGRect(x: discRect.midX - s.width / 2, y: discRect.midY - s.height / 2, width: s.width, height: s.height))
+            }
+            if let title { drawTitle(title, in: rect, unit: unit, rtl: rtl, cg: cg) }
+        }
+    }
+
     /// The title at the bottom, on the reading side, as large as two lines allow.
-    private static func drawTitle(_ title: String, in rect: CGRect, unit: CGFloat, rtl: Bool, cg: CGContext) {
+    nonisolated private static func drawTitle(_ title: String, in rect: CGRect, unit: CGFloat, rtl: Bool, cg: CGContext) {
         let inset = unit * 0.1
         let box = CGRect(x: inset, y: rect.height * 0.52, width: rect.width - inset * 2, height: rect.height * 0.52 - inset)
         let paragraph = NSMutableParagraphStyle()
@@ -299,6 +453,13 @@ extension CarPlaySceneDelegate {
                                   image: CarPlayCategoryArt.titled(category, side: 120, scale: carScale))
             item.accessoryType = .disclosureIndicator
             item.handler = { [weak self] _, completion in self?.openCategory(category); completion() }
+            if AppArt.category(category.id) != nil {
+                let scale = carScale
+                Task { [weak item] in
+                    let image = await CarPlayCategoryArt.titledWhenReady(category, side: 120, scale: scale)
+                    item?.setImage(image)
+                }
+            }
             return item
         }
         apply([Section(items: items)], to: t)
@@ -378,6 +539,9 @@ extension CarPlaySceneDelegate {
     /// Fills the cache for the first categories in the background, so they open at once, show
     /// their song counts and still work later without a signal.
     func warmCategories() {
+        // The category pictures, drawn in the background; the rows rebuild when they are ready.
+        CarPlayCategoryArt.onArtReady = { [weak self] in self?.refreshCategoryRows() }
+        CarPlayCategoryArt.warm(regionalCategories(), cardSize: Self.cardSize, scale: carScale)
         guard NetworkStatus.shared.isOnline else { return }
         let region = categoryRegion, language = categoryLanguage
         let first = Array(regionalCategories().prefix(4))

@@ -76,7 +76,8 @@ struct RegionalCategoryView: View {
             } else if let error {
                 ErrorView(message: error) { Task { await load(force: true) } }
             } else {
-                ContentUnavailableView("Offline", systemImage: "wifi.slash")
+                IllustratedEmptyState(image: AppArt.emptyOffline, title: "No connection",
+                                      message: "Check your connection, or play your downloads.")
             }
         }
         .navigationTitle(category.title)

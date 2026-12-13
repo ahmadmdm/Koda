@@ -297,8 +297,8 @@ struct VideoHomeView: View {
         let shelves = (store.feeds[key] ?? []).map { s in var s = s; s.videos = library.filtered(s.videos).withoutShorts(hideShorts); return s }.filter { !$0.isEmpty }
         if shelves.isEmpty {
             if !network.isOnline {
-                ContentUnavailableView("Nothing saved for this topic", systemImage: "wifi.slash",
-                                       description: Text("Open this topic while online and it will be here next time."))
+                IllustratedEmptyState(image: AppArt.emptyOffline, title: "Nothing saved for this topic",
+                                      message: "Open this topic while online and it will be here next time.")
             } else if store.loadingKey == key || (store.feeds[key] == nil && store.errors[key] == nil) {
                 LoadingView()
             } else if let error = store.errors[key] {
@@ -462,8 +462,18 @@ struct VideoSearchView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: Spacing.xxs, leading: 0, bottom: Spacing.xxs, trailing: 0))
                 if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
-                if let error, results.isEmpty { ErrorView(message: error) { startSearch() }.listRowSeparator(.hidden) }
+                if let error, results.isEmpty {
+                    Group {
+                        if network.isOnline { ErrorView(message: error) { startSearch() } }
+                        else { IllustratedEmptyState(image: AppArt.emptyOffline, title: "No connection", verbatim: error) }
+                    }
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 let shown = results.withoutShorts(hideShorts)
+                if !loading, error == nil, shown.isEmpty {
+                    IllustratedEmptyState(image: AppArt.emptySearch, title: "No results", message: "Try other words or check the spelling.")
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 let videos = shown.compactMap { if case .video(let v) = $0 { v } else { nil } }
                 ForEach(shown) { r in
                     switch r {
@@ -533,6 +543,8 @@ struct VideoSearchView: View {
 
     private func startSearch() {
         searchTask?.cancel()
+        // At once, so "No results" never shows for a moment before the search begins.
+        if !submitted.isEmpty { loading = true }
         searchTask = Task { await search() }
     }
 

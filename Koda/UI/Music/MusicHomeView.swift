@@ -80,8 +80,8 @@ struct MusicHomeView: View {
 
                 if loading && shelves.isEmpty { LoadingView() }
                 else if !network.isOnline, shelves.isEmpty {
-                    ContentUnavailableView("No saved Home yet", systemImage: "wifi.slash",
-                                           description: Text("Open Home once while online and it will be here next time."))
+                    IllustratedEmptyState(image: AppArt.emptyOffline, title: "No saved Home yet",
+                                          message: "Open Home once while online and it will be here next time.")
                 }
                 else if let error, shelves.isEmpty { ErrorView(message: error) { Task { await load() } } }
                 else if let continuation {

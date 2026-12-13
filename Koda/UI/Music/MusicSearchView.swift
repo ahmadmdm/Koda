@@ -73,7 +73,17 @@ struct MusicSearchView: View {
                     .listRowInsets(EdgeInsets(top: Spacing.xxs, leading: 0, bottom: Spacing.xxs, trailing: 0))
                 }
                 if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
-                if let error, results.isEmpty { ErrorView(message: error) { startSearch() }.listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                if let error, results.isEmpty {
+                    Group {
+                        if network.isOnline { ErrorView(message: error) { startSearch() } }
+                        else { IllustratedEmptyState(image: AppArt.emptyOffline, title: "No connection", verbatim: error) }
+                    }
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                if !loading, error == nil, results.isEmpty, bestArtist == nil {
+                    IllustratedEmptyState(image: AppArt.emptySearch, title: "No results", message: "Try other words or check the spelling.")
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 if let lead = bestMatch {
                     Section {
                         BestMatchCard(card: lead) { if let song = lead.song { player.play([song], radio: true) } }
@@ -178,6 +188,8 @@ struct MusicSearchView: View {
     /// answer can't replace the newer results.
     private func startSearch() {
         searchTask?.cancel()
+        // At once, so "No results" never shows for a moment before the search begins.
+        if !submitted.isEmpty { loading = true }
         searchTask = Task { await search() }
     }
 

@@ -104,6 +104,7 @@ struct CategoryBackground: View {
 struct CategoryCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .environment(\.cardPressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .brightness(configuration.isPressed ? -0.03 : 0)
             .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
@@ -243,25 +244,35 @@ struct CategoryTile: View {
     var covers: [URL]
     @Environment(\.colorScheme) private var scheme
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.cardPressed) private var pressed
 
     var body: some View {
         let theme = CategoryTheme.of(category)
         let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+        let art = AppArt.category(category.id)
         ZStack(alignment: .topLeading) {
             CategoryBackground(theme: theme)
-            // The glyph as a large watermark, leaning out of the trailing corner.
-            Color.clear.overlay(alignment: .bottomTrailing) {
-                Image(systemName: theme.glyph)
-                    .font(.system(size: 70, weight: .bold))
-                    .foregroundStyle(.white.opacity(covers.isEmpty ? 0.22 : 0.12))
-                    .rotationEffect(.degrees(direction == .rightToLeft ? 14 : -14))
-                    .offset(x: direction == .rightToLeft ? -14 : 14, y: 16)
-            }
-            .accessibilityHidden(true)
-            if !covers.isEmpty {
+            if let art {
+                // The picture fills the card; its upper half is kept quiet for the title.
+                ArtImage(name: art)
+                    .scaleEffect(pressed ? 1.07 : 1)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: pressed)
+                CategoryArtScrim(edge: .top, strength: AppArt.brightTop.contains(category.id) ? 1.2 : 1)
+            } else {
+                // The glyph as a large watermark, leaning out of the trailing corner.
                 Color.clear.overlay(alignment: .bottomTrailing) {
-                    CoverFan(urls: covers, size: 52, spread: 14)
-                        .padding(.trailing, 14).padding(.bottom, -8)
+                    Image(systemName: theme.glyph)
+                        .font(.system(size: 70, weight: .bold))
+                        .foregroundStyle(.white.opacity(covers.isEmpty ? 0.22 : 0.12))
+                        .rotationEffect(.degrees(direction == .rightToLeft ? 14 : -14))
+                        .offset(x: direction == .rightToLeft ? -14 : 14, y: 16)
+                }
+                .accessibilityHidden(true)
+                if !covers.isEmpty {
+                    Color.clear.overlay(alignment: .bottomTrailing) {
+                        CoverFan(urls: covers, size: 52, spread: 14)
+                            .padding(.trailing, 14).padding(.bottom, -8)
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -270,7 +281,7 @@ struct CategoryTile: View {
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                    .shadow(color: theme.deep.opacity(0.5), radius: 6, y: 1)
+                    .shadow(color: (art == nil ? theme.deep : .black).opacity(0.5), radius: 6, y: 1)
                 Spacer(minLength: 0)
                 Image(systemName: category.symbol)
                     .font(.system(size: 13, weight: .semibold))
@@ -292,42 +303,58 @@ struct CategoryTile: View {
     }
 }
 
-/// The chart, as a wide card: the country's chart title, a rising-bars motif and its top covers.
+/// The chart, as a wide card: the country's chart title on its picture (or a rising-bars motif and its top covers).
 struct CategoryHeroCard: View {
     var category: RegionalCategory
     var covers: [URL]
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.cardPressed) private var pressed
 
     var body: some View {
         let theme = CategoryTheme.of(category)
         let shape = RoundedRectangle(cornerRadius: Radius.xLarge, style: .continuous)
+        let art = AppArt.category(category.id)
         ZStack(alignment: .leading) {
             CategoryBackground(theme: theme)
-            ChartBars()
-                .fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                .padding(.horizontal, Spacing.m)
-                .padding(.top, 78)
-                .accessibilityHidden(true)
+            if let art {
+                // The picture keeps its quiet side on the right: where an Arabic title starts. In a
+                // left-to-right language it is flipped, so the title still starts on the quiet side.
+                ArtImage(name: art, mirrored: direction == .leftToRight)
+                    .scaleEffect(pressed ? 1.05 : 1)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: pressed)
+                CategoryArtScrim(edge: .leading, strength: 1)
+            } else {
+                ChartBars()
+                    .fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.top, 78)
+                    .accessibilityHidden(true)
+            }
             HStack(alignment: .center, spacing: Spacing.s) {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Label("Chart", systemImage: "crown.fill")
                         .font(KodaFont.sans(12, .bold, .caption))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .glassEffect(.regular.tint(theme.deep.opacity(0.3)), in: .capsule)
+                        .glassEffect(.regular.tint((art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2)), in: .capsule)
                     Text(category.title)
                         .font(KodaFont.display(25, .black, .title2))
                         .foregroundStyle(.white)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
-                        .shadow(color: theme.deep.opacity(0.55), radius: 8, y: 2)
+                        .shadow(color: (art == nil ? theme.deep : .black).opacity(0.55), radius: 8, y: 2)
                     Text("Updated every day")
                         .font(KodaFont.sans(13, .medium, .footnote))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
+                        .shadow(color: .black.opacity(art == nil ? 0 : 0.4), radius: 4, y: 1)
                 }
+                .frame(maxWidth: art == nil ? nil : 230, alignment: .leading)
                 Spacer(minLength: 0)
-                if !covers.isEmpty {
+                if art != nil {
+                    // The art is the motif; the covers would sit on it.
+                } else if !covers.isEmpty {
                     CoverFan(urls: covers, size: 84, spread: 22)
                         .padding(.trailing, 40)
                 } else {
@@ -349,6 +376,40 @@ struct CategoryHeroCard: View {
         .accessibilityLabel(Text(category.title))
         .accessibilityValue(Text("Updated every day"))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The shade under a title on art: from the title's edge into the picture, deeper in dark mode
+/// (where the card sits in a dark interface) and on pictures that are light where the title is.
+struct CategoryArtScrim: View {
+    enum Edge { case top, bottom, leading }
+    var edge: Edge
+    var strength: Double = 1
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.layoutDirection) private var direction
+
+    var body: some View {
+        let base = (scheme == .dark ? 0.62 : 0.5) * strength
+        let stops: [Gradient.Stop] = [
+            .init(color: .black.opacity(base), location: 0),
+            .init(color: .black.opacity(base * 0.55), location: 0.3),
+            .init(color: .black.opacity(base * 0.15), location: 0.62),
+            .init(color: .black.opacity(0), location: 0.9),
+        ]
+        // Points in absolute terms (the layer is laid out left to right), so "leading" follows the language.
+        let (start, end): (UnitPoint, UnitPoint) = switch edge {
+        case .top: (.top, .bottom)
+        case .bottom: (.bottom, .top)
+        case .leading: direction == .rightToLeft ? (.trailing, .leading) : (.leading, .trailing)
+        }
+        ZStack {
+            LinearGradient(stops: stops, startPoint: start, endPoint: end)
+            // A whisper of shade over the whole picture in the dark, so it sits in the interface.
+            if scheme == .dark { Color.black.opacity(0.1) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -376,43 +437,51 @@ struct CategoryPageHeader: View {
     var category: RegionalCategory
     var songs: [Song]
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.layoutDirection) private var direction
     @ScaledMetric(relativeTo: .title) private var height: CGFloat = 190
 
     var body: some View {
         let theme = CategoryTheme.of(category)
         let shape = RoundedRectangle(cornerRadius: Radius.xLarge, style: .continuous)
-        let covers = Array(songs.lazy.compactMap(\.artwork).prefix(3))
+        let art = AppArt.category(category.id)
+        // On art the picture is the motif: no covers over it.
+        let covers = art == nil ? Array(songs.lazy.compactMap(\.artwork).prefix(3)) : []
         ZStack(alignment: .bottomLeading) {
             CategoryBackground(theme: theme)
-            if category.source == .topSongs {
-                ChartBars().fill(.white.opacity(0.12)).padding(.horizontal, Spacing.m).padding(.top, 70)
-                    .accessibilityHidden(true)
-            }
-            Color.clear.overlay(alignment: .topTrailing) {
-                if covers.isEmpty {
-                    Image(systemName: theme.glyph)
-                        .font(.system(size: 96, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.2))
-                        .padding(Spacing.l)
-                } else {
-                    CoverFan(urls: covers, size: 88, spread: 26).padding(.top, 26).padding(.trailing, 34)
+            if let art {
+                ArtImage(name: art, mirrored: category.source == .topSongs && direction == .leftToRight)
+                CategoryArtScrim(edge: .bottom, strength: 1.1)
+            } else {
+                if category.source == .topSongs {
+                    ChartBars().fill(.white.opacity(0.12)).padding(.horizontal, Spacing.m).padding(.top, 70)
+                        .accessibilityHidden(true)
                 }
+                Color.clear.overlay(alignment: .topTrailing) {
+                    if covers.isEmpty {
+                        Image(systemName: theme.glyph)
+                            .font(.system(size: 96, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.2))
+                            .padding(Spacing.l)
+                    } else {
+                        CoverFan(urls: covers, size: 88, spread: 26).padding(.top, 26).padding(.trailing, 34)
+                    }
+                }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 // The chart's trend arrow would point down when mirrored; it wears the crown, as on its card.
                 Image(systemName: category.source == .topSongs ? "crown.fill" : category.symbol)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .glassEffect(.regular.tint(theme.deep.opacity(0.3)), in: .circle)
+                    .glassEffect(.regular.tint((art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2)), in: .circle)
                     .accessibilityHidden(true)
                 Text(category.title)
                     .font(KodaFont.display(30, .black, .title))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                    .shadow(color: theme.deep.opacity(0.55), radius: 8, y: 2)
+                    .shadow(color: (art == nil ? theme.deep : .black).opacity(0.55), radius: 8, y: 2)
                     .accessibilityAddTraits(.isHeader)
                 if !songs.isEmpty {
                     Text("\(songs.count) songs")

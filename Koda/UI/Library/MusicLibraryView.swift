@@ -286,7 +286,7 @@ struct DownloadsView: View {
             }
         }
         .listStyle(.plain)
-        .overlay { if songs.isEmpty && downloads.pending.isEmpty && videos.items.isEmpty && videos.pending.isEmpty { ContentUnavailableView("No downloads", systemImage: "arrow.down.circle", description: Text("Downloaded songs play without a connection.")) } }
+        .overlay { if songs.isEmpty && downloads.pending.isEmpty && videos.items.isEmpty && videos.pending.isEmpty { IllustratedEmptyState(image: AppArt.emptyDownloads, title: "No downloads", message: "Downloaded songs play without a connection.") } }
         .readableContentWidth()
         .navigationTitle("Downloads")
     }
