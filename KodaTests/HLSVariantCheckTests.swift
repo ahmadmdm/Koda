@@ -34,6 +34,14 @@ import Testing
         #expect(out.components(separatedBy: "#EXT-X-STREAM-INF:").count == 2)
     }
 
+    @Test func crlfLineEndingsReadLikeLF() {
+        let crlf = Self.master.replacingOccurrences(of: "\n", with: "\r\n")
+        #expect(HLSVariantCheck.playlistURIs(in: crlf, base: Self.base) == HLSVariantCheck.playlistURIs(in: Self.master, base: Self.base))
+        let out = HLSVariantCheck.removingMissing(crlf, base: Self.base, missing: ["https://m.example/v231.m3u8"])
+        #expect(!out.contains("v231.m3u8"))
+        #expect(out.contains("v232.m3u8") && out.contains("v229.m3u8"))
+    }
+
     @Test func keepsTheMasterWhenNothingWouldBeLeft() {
         let all: Set<String> = ["https://m.example/v229.m3u8", "https://m.example/v231.m3u8", "https://m.example/v232.m3u8"]
         #expect(HLSVariantCheck.removingMissing(Self.master, base: Self.base, missing: all) == Self.master)

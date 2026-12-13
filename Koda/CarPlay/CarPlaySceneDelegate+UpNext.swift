@@ -51,9 +51,9 @@ extension CarPlaySceneDelegate {
             }
             let items = section.slots.compactMap { slot -> (any CPListTemplateItem)? in
                 switch slot {
-                case .cards(let range): upNextCardRow(Array(upNext[range]))
+                case .cards(let range): upNextCardRow(Array(upNext[range]), from: range.lowerBound)
                 case .nowPlaying: current.map(nowPlayingRow)
-                case .song(let offset): upNext.indices.contains(offset) ? upNextRow(upNext[offset]) : nil
+                case .song(let offset): upNext.indices.contains(offset) ? upNextRow(upNext[offset], at: offset) : nil
                 case .previous: pageRow(String(localized: "Previous songs"), symbol: "chevron.up.circle.fill", delta: -1)
                 case .more(let remaining): pageRow(String(localized: "More songs (\(remaining))"), symbol: "chevron.down.circle.fill", delta: 1)
                 case .empty: emptyRow()
@@ -67,7 +67,7 @@ extension CarPlaySceneDelegate {
     // MARK: Rows
 
     /// The next songs as large cards; a card plays its song.
-    private func upNextCardRow(_ songs: [Song]) -> CPListImageRowItem {
+    private func upNextCardRow(_ songs: [Song], from start: Int) -> CPListImageRowItem {
         let tint = Self.accent
         let elements = songs.map { song in
             CPListImageRowItemCardElement(image: CarPlayArtwork.cached(song.artwork) ?? songTile(song), showsImageFullHeight: true,
@@ -76,12 +76,12 @@ extension CarPlaySceneDelegate {
         let row = CPListImageRowItem(text: String(localized: "Coming up"), cardElements: elements, allowsMultipleLines: false)
         let ids = songs.map(\.id)
         row.listImageRowHandler = { [weak self] _, index, completion in
-            if ids.indices.contains(index) { self?.playFromUpNext(ids[index]) }
+            if ids.indices.contains(index) { self?.playFromUpNext(ids[index], at: start + index) }
             completion()
         }
         // The row's title plays the next song.
         row.handler = { [weak self] _, completion in
-            if let first = ids.first { self?.playFromUpNext(first) }
+            if let first = ids.first { self?.playFromUpNext(first, at: start) }
             completion()
         }
         loadImages(songs.map(\.artwork), into: row)
@@ -105,12 +105,12 @@ extension CarPlaySceneDelegate {
         return item
     }
 
-    private func upNextRow(_ song: Song) -> CPListItem {
+    private func upNextRow(_ song: Song, at offset: Int) -> CPListItem {
         let item = CPListItem(text: song.title, detailText: Self.detail(song),
                               image: CarPlayArtwork.cached(song.artwork) ?? songTile(song))
         item.playingIndicatorLocation = .trailing
         let id = song.id
-        item.handler = { [weak self] _, completion in self?.playFromUpNext(id); completion() }
+        item.handler = { [weak self] _, completion in self?.playFromUpNext(id, at: offset); completion() }
         loadImage(song.artwork, into: item)
         return item
     }
@@ -158,9 +158,9 @@ extension CarPlaySceneDelegate {
     // MARK: Actions
 
     /// Plays a song of the queue at once, staying on the list. The queue may have moved on since
-    /// the row was built, so the song is found again by its id.
-    func playFromUpNext(_ id: String) {
-        guard let offset = player.upNext.firstIndex(where: { $0.id == id }) else { return }
+    /// the row was built, so the song is found again by its id (at the row's own place when it is still there).
+    func playFromUpNext(_ id: String, at hint: Int? = nil) {
+        guard let offset = CarPlayUpNextLayout.offset(of: id, hint: hint, in: player.upNext.map(\.id)) else { return }
         upNextPage = 0
         player.jump(toUpNext: offset)
     }

@@ -101,6 +101,28 @@ import Testing
         ])
     }
 
+    @Test func sidxWithHugeValuesFailsInsteadOfTrapping() {
+        // A 64-bit box size past Int64 (size field 1, then the large size).
+        let hugeBox: [UInt8] = [0, 0, 0, 1] + Array("free".utf8) + [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF0]
+        #expect(throws: AdaptiveHLS.Failure.malformed) { try AdaptiveHLS.parseSidx(Data(hugeBox)) }
+        // A box larger than the bytes read, ahead of any sidx: no sidx here, and no overflow.
+        let longBox: [UInt8] = [0, 0, 0, 1] + Array("mdat".utf8) + [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF0]
+        #expect(throws: AdaptiveHLS.Failure.noSidx) { try AdaptiveHLS.parseSidx(Data(longBox)) }
+        // A version-1 sidx whose first_offset doesn't fit an Int64.
+        var box: [UInt8] = [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0x03, 0xE8]
+        box += [UInt8](repeating: 0, count: 8)
+        box += [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+        box += [0, 0, 0, 1]
+        box += [0, 0, 0x10, 0, 0, 0, 0x13, 0x88, 0x90, 0, 0, 0]
+        let size = UInt32(box.count + 8)
+        let data = Data(withUnsafeBytes(of: size.bigEndian, Array.init) + Array("sidx".utf8) + box)
+        #expect(throws: AdaptiveHLS.Failure.malformed) { try AdaptiveHLS.parseSidx(data) }
+        // first_offset just under Int64.max: the fragment positions would overflow.
+        box.replaceSubrange(20..<28, with: [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+        let near = Data(withUnsafeBytes(of: size.bigEndian, Array.init) + Array("sidx".utf8) + box)
+        #expect(throws: AdaptiveHLS.Failure.malformed) { try AdaptiveHLS.parseSidx(near) }
+    }
+
     @Test func mediaPlaylist() throws {
         let index = AdaptiveHLS.SegmentIndex(timescale: 1000, segments: [
             .init(offset: 3359, size: 1000, duration: 9.98),

@@ -40,6 +40,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     var exploreRemote = Remote.loading
     var moods: [MoodGroup] = []
     var exploreShelves: [MusicShelf] = []
+    /// Bumped by each Explore load: only the latest one (the current region's) may fill the tab.
+    var exploreLoad = 0
 
     // Signatures of what each screen last showed.
     var lastHomeState = ""
@@ -463,12 +465,16 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func loadExplore() {
         exploreRemote = .loading
+        exploreLoad += 1
+        let generation = exploreLoad
         // The categories come from the phone and the cache: they show while the rest loads.
         apply(categorySections() + [Section(items: [loadingItem()])], to: explore)
         Task {
             async let moodsResult = try? MusicAPI.moodsAndGenres()
             async let homeResult = try? MusicAPI.home()
             let (groups, page) = await (moodsResult, homeResult)
+            // A region change started another load meanwhile: this answer is the old region's.
+            guard generation == exploreLoad else { return }
             moods = groups ?? []
             exploreShelves = page?.shelves ?? []
             exploreRemote = moods.isEmpty && exploreShelves.isEmpty ? .failed : .loaded

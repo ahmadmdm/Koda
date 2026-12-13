@@ -113,6 +113,13 @@ nonisolated enum CarPlayUpNextLayout {
         return out
     }
 
+    /// Where in `upNextIds` the tapped song is: the row's own offset while that slot still holds the
+    /// song (a song queued twice plays the copy that was tapped), else the song's first place now.
+    static func offset(of id: String, hint: Int?, in upNextIds: [String]) -> Int? {
+        if let hint, upNextIds.indices.contains(hint), upNextIds[hint] == id { return hint }
+        return upNextIds.firstIndex(of: id)
+    }
+
     /// What decides the screen's contents: it is rebuilt only when this changes.
     static func signature(currentId: String?, playing: Bool, upNextIds: [String], page: Int, visible: Int) -> String {
         "\(currentId ?? "")|\(playing)|\(page)|\(upNextIds.count)|" + upNextIds.prefix(visible).joined(separator: ",")

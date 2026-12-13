@@ -130,6 +130,12 @@ final class VideoPlayerModel {
     /// A loopback HTTP proxy for HLS: AVPlayer's segments get HTTP 421 on some networks while
     /// URLSession fetches the very same URLs with 200. Used only after a direct HLS item failed.
     @ObservationIgnored private var playbackProxy: CastProxyServer?
+    /// Bumped whenever the proxy is stopped: a proxy still starting when that happens (a reload, another
+    /// video, a second fallback) is stale and stops itself instead of replacing — and leaking — the new one.
+    @ObservationIgnored private var proxyGeneration = 0
+    /// `itemFailed`'s move to the proxy or the adaptive stream; a new load cancels it, so it can't put
+    /// its item in the player over the new one (or report the new load as failed).
+    @ObservationIgnored private var fallbackTask: Task<Void, Never>?
     @ObservationIgnored private var hlsStream: (id: String, url: URL)?
     @ObservationIgnored private var usingProxyIds: Set<String> = []
     /// The current video's adaptive formats (visionOS), for an HLS stream built on the iPhone
@@ -228,9 +234,11 @@ final class VideoPlayerModel {
     /// Starts a loopback proxy for `upstream`, or returns nil when it can't listen.
     private func loopbackPlaybackURL(for upstream: URL) async -> URL? {
         stopPlaybackProxy()
+        let generation = proxyGeneration
         let proxy = CastProxyServer(filtersForCast: false)
         do {
             let port = try await proxy.start()
+            guard generation == proxyGeneration else { proxy.stop(); return nil }
             playbackProxy = proxy
             return proxy.playlistURL(for: upstream, host: "127.0.0.1", port: port)
         } catch {
@@ -240,6 +248,7 @@ final class VideoPlayerModel {
     }
 
     private func stopPlaybackProxy() {
+        proxyGeneration += 1
         playbackProxy?.stop()
         playbackProxy = nil
     }
@@ -250,11 +259,12 @@ final class VideoPlayerModel {
         guard let adaptive = adaptiveFormats, adaptive.id == videoId, !adaptiveTriedIds.contains(videoId) else { return nil }
         adaptiveTriedIds.insert(videoId)
         stopPlaybackProxy()
+        let generation = proxyGeneration
         let proxy = CastProxyServer(filtersForCast: false)
         do {
             let port = try await proxy.start()
             let url = try await AdaptiveHLS.publish(adaptive.formats, on: proxy, port: port)
-            guard current?.id == videoId else { proxy.stop(); return nil }
+            guard current?.id == videoId, generation == proxyGeneration else { proxy.stop(); return nil }
             playbackProxy = proxy
             playbackLog.info("video \(videoId, privacy: .public): playing adaptive HLS")
             // The muxed MP4 stays the last resort, should this stream fail too: resolve it now, off the
@@ -331,6 +341,7 @@ final class VideoPlayerModel {
 
     func close() {
         saveProgress()
+        fallbackTask?.cancel()
         stopPlaybackProxy()
         trackingId = nil
         if isCasting { CastManager.shared.stopMedia() }
@@ -413,6 +424,7 @@ final class VideoPlayerModel {
 
     private func load(_ video: Video) {
         loadTask?.cancel()
+        fallbackTask?.cancel()
         stopPlaybackProxy()
         itemStatusObservation = nil
         hlsStream = nil
@@ -658,8 +670,11 @@ final class VideoPlayerModel {
             isLoading = true
             errorMessage = nil
             let position = elapsed
-            Task {
-                guard let proxied = await loopbackPlaybackURL(for: hls.url), current?.id == video.id else {
+            fallbackTask?.cancel()
+            fallbackTask = Task {
+                let proxied = await loopbackPlaybackURL(for: hls.url)
+                guard !Task.isCancelled else { return }
+                guard let proxied, current?.id == video.id else {
                     usingProxyIds.remove(video.id)
                     return
                 }
@@ -673,8 +688,11 @@ final class VideoPlayerModel {
             isLoading = true
             errorMessage = nil
             let position = elapsed
-            Task {
-                if let url = await adaptivePlaybackURL(for: video.id), current?.id == video.id {
+            fallbackTask?.cancel()
+            fallbackTask = Task {
+                let url = await adaptivePlaybackURL(for: video.id)
+                guard !Task.isCancelled else { return }
+                if let url, current?.id == video.id {
                     playProxied(video, at: position, url: url)
                 } else if current?.id == video.id {
                     itemFailed(message)

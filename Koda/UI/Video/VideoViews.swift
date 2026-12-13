@@ -33,7 +33,9 @@ struct VideoCard: View {
                             Artwork(url: URL(string: avatar), cornerRadius: 18, placeholderIcon: "person.fill").frame(width: 36, height: 36)
                         }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(video.title).font(KodaFont.sans(17, .medium, .body)).lineLimit(2)
+                            // Two lines kept even for a short title: every card in a feed is the same height,
+                            // so the lazy grids measure ahead exactly and scrolling never jumps.
+                            Text(video.title).font(KodaFont.sans(17, .medium, .body)).lineLimit(2, reservesSpace: true)
                             Text([video.channel, video.metaLine].filter { !$0.isEmpty }.joined(separator: " • "))
                                 .font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
@@ -147,7 +149,10 @@ struct VideoHomeView: View {
     var body: some View {
         let key = key
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            // A plain VStack: the feed is one lazy grid inside it. A LazyVStack around the grid kept
+            // re-estimating the grid's height (thousands of points either way) as it scrolled, so the
+            // page jumped back; the grid alone lays out lazily and exactly.
+            VStack(alignment: .leading, spacing: 22) {
                 UpdateBanner()
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: 8) {
@@ -649,7 +654,7 @@ struct ChannelView: View {
         guard let current = tabPages[tab.id], let token = current.continuation else { return }
         let more: ChannelTabPage
         do {
-            more = try await VideoAPI.channelTab(page.id, tab: tab, name: page.name, continuation: token)
+            more = try await VideoAPI.channelTab(page.id, tab: tab, name: page.name, continuation: token, anonymous: current.anonymous)
         } catch {
             // Scrolling the spinner away cancels the request; it should load again when it's back.
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
@@ -1030,7 +1035,9 @@ struct SubscriptionsView: View {
         }
         // Cancelled (the account or the follows changed, or the tab left): the requests came back
         // empty, and an empty feed here would replace the good one and show the error.
-        guard !Task.isCancelled else { return }
+        // The account or the follows changed while this ran (a pull to refresh or a return to the app
+        // isn't cancelled by that): this feed is the old one's, and the newer load fills the store.
+        guard !Task.isCancelled, key == self.key else { return }
         store.subscriptionLoaded = true
         var seen = Set<String>()
         all = all.filter { seen.insert($0.id).inserted }

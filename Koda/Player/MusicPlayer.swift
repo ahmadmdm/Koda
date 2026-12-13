@@ -1634,8 +1634,11 @@ nonisolated enum MP4Duration {
                 at += 4
                 var total = earliest
                 for i in 0..<count {
+                    // A bogus earliest time near 2^64 (it comes off the network) must not trap.
                     guard let length = u32(at + i * 12 + 4) else { total = 0; break }
-                    total += length
+                    let (sum, overflow) = total.addingReportingOverflow(length)
+                    guard !overflow else { total = 0; break }
+                    total = sum
                 }
                 if total > 0 { segments = (segments ?? 0) + Double(total) / Double(scale) }
             }

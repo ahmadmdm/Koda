@@ -368,18 +368,23 @@ nonisolated enum VideoAPI {
         return (page, tab, content)
     }
 
-    /// One tab of a channel, or its next page with `continuation`.
-    @concurrent static func channelTab(_ channelId: String, tab: ChannelTab, name: String, continuation: String? = nil) async throws -> ChannelTabPage {
+    /// One tab of a channel, or its next page with `continuation` (`anonymous` as the previous page was fetched).
+    @concurrent static func channelTab(_ channelId: String, tab: ChannelTab, name: String, continuation: String? = nil,
+                                       anonymous: Bool = false) async throws -> ChannelTabPage {
         let body: [String: Any] = continuation.map { ["continuation": $0] } ?? ["browseId": channelId, "params": tab.params]
-        let page = parseChannelTab(try await api.web("browse", body), channelId: channelId, name: name)
+        var page = parseChannelTab(try await api.web("browse", body, anonymous: anonymous), channelId: channelId, name: name)
+        page.anonymous = anonymous
         // Signed in, some channels' tabs come back with nothing in them (seen on a subscribed channel
         // with thousands of uploads) while the same request without the account lists them. A
         // channel's uploads are public: when the account's answer is empty, ask once without it.
         guard page.videos.isEmpty, page.playlists.isEmpty, page.continuation == nil,
-              continuation == nil, AccountSession.shared.active != nil else { return page }
-        let anonymous = parseChannelTab(try await api.web("browse", body, anonymous: true), channelId: channelId, name: name)
-        playbackLog.info("channel tab \(channelId, privacy: .public) empty signed in; anonymous has \(anonymous.videos.count) videos")
-        return anonymous.videos.isEmpty && anonymous.playlists.isEmpty ? page : anonymous
+              continuation == nil, !anonymous, AccountSession.shared.active != nil else { return page }
+        // The retry failing (a timeout, a 429) leaves the account's empty answer, not an error.
+        guard let root = try? await api.web("browse", body, anonymous: true) else { try Task.checkCancellation(); return page }
+        var retry = parseChannelTab(root, channelId: channelId, name: name)
+        retry.anonymous = true
+        playbackLog.info("channel tab \(channelId, privacy: .public) empty signed in; anonymous has \(retry.videos.count) videos")
+        return retry.videos.isEmpty && retry.playlists.isEmpty ? page : retry
     }
 
     static func parseChannel(_ root: J, channelId: String) -> ChannelPage {

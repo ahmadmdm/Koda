@@ -65,6 +65,34 @@ nonisolated struct MusicShelf: Codable, Hashable, Identifiable, Sendable {
     var items: [MusicCard]
 }
 
+extension MusicShelf {
+    /// `existing` followed by the shelves of `page` it doesn't already have (same id or same title),
+    /// each once. Home's list stays append-only with unique ids: a repeated id in a `ForEach` makes
+    /// SwiftUI mix up rows, and the page jumps.
+    nonisolated static func appending(_ page: [MusicShelf], to existing: [MusicShelf]) -> [MusicShelf] {
+        var ids = Set(existing.map(\.id))
+        var titles = Set(existing.map(\.title))
+        var result = existing
+        for shelf in page where !ids.contains(shelf.id) && !titles.contains(shelf.title) {
+            ids.insert(shelf.id)
+            titles.insert(shelf.title)
+            result.append(shelf)
+        }
+        return result
+    }
+
+    /// The most shelves Music Home keeps. Its stack isn't lazy (so heights never change under the
+    /// finger), so every shelf loaded stays built: YouTube's Home ends long before this (about two
+    /// dozen shelves), and the cap only bounds a feed that would keep sending new shelves.
+    nonisolated static let homeLimit = 60
+
+    /// The token for Home's next page after one that added `added` shelves (`total` now on screen):
+    /// none when the page added nothing, repeated its own token, or Home is full.
+    nonisolated static func nextHomeContinuation(_ next: String?, after token: String, added: Int, total: Int) -> String? {
+        added == 0 || next == token || total >= homeLimit ? nil : next
+    }
+}
+
 nonisolated struct MusicHome: Codable, Sendable {
     var shelves: [MusicShelf]
     var continuation: String?
@@ -241,6 +269,8 @@ nonisolated struct ChannelTabPage: Sendable {
     var videos: [Video] = []
     var playlists: [VideoPlaylistSummary] = []
     var continuation: String?
+    /// Fetched without the account (its answer was empty): the next pages are fetched the same way.
+    var anonymous = false
 }
 
 nonisolated struct ChannelLink: Hashable, Identifiable, Sendable {

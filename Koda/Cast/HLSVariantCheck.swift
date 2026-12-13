@@ -8,10 +8,16 @@ import Foundation
 /// so the watch page spins or fails. The fix is to check the playlists first and hand AVPlayer a master
 /// without the missing ones (through the loopback proxy, which serves the filtered copy).
 nonisolated enum HLSVariantCheck {
+    /// The playlist's lines. CRLF counts as one break: split on every newline character it would
+    /// leave an empty line after each `#EXT-X-STREAM-INF`, read as the variant's URI (the master itself).
+    static func lines(of playlist: String) -> [String] {
+        playlist.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+    }
+
     /// The absolute URIs of the master's variant and rendition playlists.
     static func playlistURIs(in master: String, base: URL) -> [URL] {
         var result: [URL] = []
-        let lines = master.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = Self.lines(of: master).map { $0.trimmingCharacters(in: .whitespaces) }
         for (i, line) in lines.enumerated() {
             if line.hasPrefix("#EXT-X-STREAM-INF:"), i + 1 < lines.count, !lines[i + 1].hasPrefix("#"),
                let url = URL(string: lines[i + 1], relativeTo: base)?.absoluteURL {
@@ -85,7 +91,7 @@ nonisolated enum HLSVariantCheck {
     /// When nothing playable would be left, the master is returned unchanged.
     static func removingMissing(_ master: String, base: URL, missing: Set<String>) -> String {
         guard !missing.isEmpty else { return master }
-        let lines = master.components(separatedBy: .newlines)
+        let lines = Self.lines(of: master)
         func absolute(_ uri: String) -> String { URL(string: uri, relativeTo: base)?.absoluteURL.absoluteString ?? uri }
 
         // Audio (and other) groups that keep at least one rendition.

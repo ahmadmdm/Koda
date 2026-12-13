@@ -87,17 +87,24 @@ nonisolated enum AdaptiveHLS {
         func u16(_ i: Int) -> Int { Int(bytes[i]) << 8 | Int(bytes[i + 1]) }
         var offset = 0
         while offset + 8 <= bytes.count {
+            // Sizes and offsets come off the network: a value past Int64 must fail, not trap.
             var size = Int(u32(offset))
             let type = String(decoding: bytes[(offset + 4)..<(offset + 8)], as: UTF8.self)
             var header = 8
             if size == 1 {
                 guard offset + 16 <= bytes.count else { throw Failure.malformed }
-                size = Int(u64(offset + 8))
+                guard let large = Int(exactly: u64(offset + 8)) else { throw Failure.malformed }
+                size = large
                 header = 16
             } else if size == 0 {
                 size = bytes.count - offset
             }
             guard size >= header else { throw Failure.malformed }
+            // A box running past the bytes read: no sidx within them (or a cut-off one).
+            guard size <= bytes.count - offset else {
+                if type == "sidx" { throw Failure.malformed }
+                break
+            }
             guard type == "sidx" else { offset += size; continue }
             let end = offset + size
             guard end <= bytes.count else { throw Failure.malformed }
@@ -118,7 +125,9 @@ nonisolated enum AdaptiveHLS {
             guard p + 4 <= end, timescale > 0 else { throw Failure.malformed }
             let count = u16(p + 2); p += 4
             guard p + count * 12 <= end else { throw Failure.malformed }
-            var position = Int64(end) + Int64(firstOffset)
+            guard let first = Int64(exactly: firstOffset) else { throw Failure.malformed }
+            var (position, overflow) = Int64(end).addingReportingOverflow(first)
+            guard !overflow else { throw Failure.malformed }
             var segments: [Segment] = []
             segments.reserveCapacity(count)
             for i in 0..<count {
@@ -128,7 +137,8 @@ nonisolated enum AdaptiveHLS {
                 guard word & 0x8000_0000 == 0 else { throw Failure.hierarchical }
                 let size = Int64(word & 0x7FFF_FFFF)
                 segments.append(Segment(offset: position, size: size, duration: Double(u32(e + 4)) / Double(timescale)))
-                position += size
+                (position, overflow) = position.addingReportingOverflow(size)
+                guard !overflow else { throw Failure.malformed }
             }
             guard !segments.isEmpty else { throw Failure.malformed }
             return SegmentIndex(timescale: timescale, segments: segments)

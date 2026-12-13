@@ -119,6 +119,18 @@ import Testing
         #expect(info == MP4Duration.Info(duration: 187.5, fragmented: false))
     }
 
+    @Test func aBogusEarliestTimeDoesNotTrap() {
+        // A version-1 sidx whose earliest_presentation_time is near 2^64: adding a fragment overflows.
+        var payload: [UInt8] = [1, 0, 0, 0] + be32(1) + be32(1000)
+        payload += [UInt8](repeating: 0xFF, count: 8) + [UInt8](repeating: 0, count: 8) + [0, 0, 0, 1]
+        payload += be32(4096) + be32(5000) + be32(0x9000_0000)
+        let ftyp = box("ftyp", Array("dash".utf8) + be32(0))
+        let moov = box("moov", mvhd(scale: 1000, length: 187_500))
+        let info = MP4Duration.parse(Data(ftyp + moov + box("sidx", payload)))
+        // The sidx is ignored; the movie header's length stands.
+        #expect(info?.duration == 187.5)
+    }
+
     @Test func notAnMP4() {
         #expect(MP4Duration.parse(Data("ID3\u{3}\u{0}".utf8)) == nil)
         #expect(MP4Duration.parse(Data()) == nil)

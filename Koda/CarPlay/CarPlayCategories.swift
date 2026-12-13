@@ -126,7 +126,8 @@ enum CarPlayCategoryArt {
     private static var cache: [String: UIImage] = [:]
     /// A label colour taken from each picture's lower part, so the card's label continues it.
     private static var artTints: [String: UIColor] = [:]
-    private static var rendering: Set<String> = []
+    /// Drawings under way, by key: a caller asking for one of them waits for it instead of getting the gradient.
+    private static var rendering: [String: Task<Void, Never>] = [:]
     private static var notifyPending = false
     /// Called (coalesced) when pictures finish drawing; the scene rebuilds its category rows.
     static var onArtReady: (() -> Void)?
@@ -191,28 +192,44 @@ enum CarPlayCategoryArt {
         return image
     }
 
-    /// Draws the jobs not yet cached nor under way, one after another on a background thread.
+    /// Draws the jobs not yet cached, one after another on a background thread, and returns once
+    /// they are all in the cache (also those another caller had already started).
     private static func draw(_ jobs: [(RegionalCategory, CGSize, Bool)], scale: CGFloat) async {
-        let todo = jobs.filter { job in
+        var waits: [Task<Void, Never>] = []
+        var todo: [(RegionalCategory, CGSize, Bool)] = []
+        var todoKeys = Set<String>()
+        for job in jobs {
             let key = key(job.0, size: job.1, scale: scale, titled: job.2)
-            return cache[key] == nil && !rendering.contains(key)
+            guard cache[key] == nil else { continue }
+            if let running = rendering[key] { waits.append(running) }
+            else if todoKeys.insert(key).inserted { todo.append(job) }
         }
-        guard !todo.isEmpty else { return }
-        for job in todo { rendering.insert(key(job.0, size: job.1, scale: scale, titled: job.2)) }
-        let drawn: [(String, String, UIImage, UIImage, UIColor?)] = await Task.detached(priority: .utility) {
-            todo.map { category, size, titled in
-                let title = titled ? category.title : nil
-                let light = render(category, size: size, scale: scale, title: title, dark: false)
-                let dark = render(category, size: size, scale: scale, title: title, dark: true)
-                let key = "\(category.id)|\(category.title)|\(Int(size.width))x\(Int(size.height))@\(scale)|\(titled)"
-                return (key, category.id, light, dark, artTint(category.id))
+        if !todo.isEmpty {
+            let todo = todo, todoKeys = todoKeys
+            let batch = Task {
+                let drawn: [(String, String, UIImage, UIImage, UIColor?)] = await Task.detached(priority: .utility) {
+                    todo.map { category, size, titled in
+                        let title = titled ? category.title : nil
+                        let light = render(category, size: size, scale: scale, title: title, dark: false)
+                        let dark = render(category, size: size, scale: scale, title: title, dark: true)
+                        let key = "\(category.id)|\(category.title)|\(Int(size.width))x\(Int(size.height))@\(scale)|\(titled)"
+                        return (key, category.id, light, dark, artTint(category.id))
+                    }
+                }.value
+                for (key, id, light, dark, tint) in drawn {
+                    store(pair(light: light, dark: dark, scale: scale), at: key)
+                    if let tint { artTints[id] = tint }
+                }
+                for key in todoKeys { rendering[key] = nil }
+                notifyArtReady()
             }
-        }.value
-        for (key, id, light, dark, tint) in drawn {
-            store(pair(light: light, dark: dark, scale: scale), at: key)
-            rendering.remove(key)
-            if let tint { artTints[id] = tint }
+            for key in todoKeys { rendering[key] = batch }
+            waits.append(batch)
         }
+        for wait in waits { await wait.value }
+    }
+
+    private static func notifyArtReady() {
         guard !notifyPending else { return }
         notifyPending = true
         Task {
@@ -238,11 +255,17 @@ enum CarPlayCategoryArt {
     nonisolated static func artTint(_ id: String) -> UIColor? {
         guard let name = AppArt.category(id), let cg = UIImage(named: name)?.cgImage else { return nil }
         var pixel = [UInt8](repeating: 0, count: 4)
-        guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-        context.interpolationQuality = .medium
-        // Only the lower third lands in the 1×1 pixel (a CGContext's origin is at the bottom).
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 3))
+        // The context writes into `pixel` while drawing, so the buffer's pointer must outlive the
+        // whole use of the context, not just its creation (`&pixel` passed to the initialiser doesn't).
+        let drew = pixel.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            // Only the lower third lands in the 1×1 pixel (a CGContext's origin is at the bottom).
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 3))
+            return true
+        }
+        guard drew else { return nil }
         let color = UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         color.getHue(&h, saturation: &s, brightness: &b, alpha: &a)

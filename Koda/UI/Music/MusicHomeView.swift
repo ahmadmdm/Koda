@@ -31,6 +31,7 @@ struct MusicHomeView: View {
     @State private var spinTask: Task<Void, Never>?
     @State private var loadStamp: LoadStamp?
     @State private var cachedAt: Date?
+    @State private var footerVisible = false
 
     /// "Quick picks" in the app's supported languages, for filtering YouTube's own shelf.
     private static let quickPicksTitles: Set<String> = Set(["en", "ar"].map {
@@ -39,7 +40,11 @@ struct MusicHomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
+            // A plain VStack, not a lazy one: Home is a couple of dozen sections of very different
+            // heights (category cards, the mix, grids, shelves). A LazyVStack estimates the ones it
+            // hasn't laid out and corrects the estimate as they come and go, so the content height
+            // kept changing under the finger and the page jumped back. Each shelf's own row is still lazy.
+            VStack(alignment: .leading, spacing: 28) {
                 UpdateBanner()
                 Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
                 RegionalCategoryCards(region: region)
@@ -85,7 +90,12 @@ struct MusicHomeView: View {
                 }
                 else if let error, shelves.isEmpty { ErrorView(message: error) { Task { await load() } } }
                 else if let continuation {
-                    ProgressView().frame(maxWidth: .infinity).padding().task(id: continuation) { await loadMore() }
+                    // In a plain VStack every row "appears" at once: the next page loads when this
+                    // footer is actually scrolled to, and again while it stays in view.
+                    ProgressView().frame(maxWidth: .infinity).padding()
+                        .onScrollVisibilityChange(threshold: 0.05) { footerVisible = $0 }
+                        .onDisappear { footerVisible = false }
+                        .task(id: "\(continuation)|\(footerVisible)") { if footerVisible { await loadMore() } }
                 }
             }
             .padding(.bottom, 24)
@@ -101,14 +111,15 @@ struct MusicHomeView: View {
                     .accessibilityLabel("Recap")
             }
         }
-        .refreshable { await load() }
+        .refreshable { await load(reshuffle: true) }
         .task(id: account.active?.id) {
             // Coming back to Home (a pop, a tab switch) keeps what it showed for a while instead of
             // fetching Home, a radio and a search again; pull to refresh still reloads.
             let key = account.active?.id.uuidString ?? ""
             // Show the last Home immediately, even with no connection.
             if shelves.isEmpty, let snapshot = offline.musicHome(key: cacheKey) {
-                shelves = snapshot.home.shelves
+                // De-duplicated like a load: a repeated id in the ForEach mixes up rows.
+                shelves = MusicShelf.appending(snapshot.home.shelves, to: [])
                 continuation = snapshot.home.continuation
                 quickPicks = snapshot.quickPicks
                 tasteShelf = snapshot.tasteShelf
@@ -144,7 +155,9 @@ struct MusicHomeView: View {
         return h < 12 ? String(localized: "Good morning") : h < 18 ? String(localized: "Good afternoon") : String(localized: "Good evening")
     }
 
-    private func load(force: Bool = false) async {
+    /// `reshuffle` (pull to refresh) also picks another artist for "Because you like"; otherwise the
+    /// shelf on screen stays, so a load that lands while the page is scrolled doesn't swap it.
+    private func load(force: Bool = false, reshuffle: Bool = false) async {
         guard network.isOnline else { return }
         loading = true
         error = nil
@@ -154,14 +167,14 @@ struct MusicHomeView: View {
             let picks = (try? await MusicAPI.radio(for: seed.id))?.filter { $0.id != seed.id }.prefix(20).map { $0 } ?? []
             if !Task.isCancelled { quickPicks = picks }
         }
-        if let artist = library.data.tasteArtists.randomElement(),
+        if reshuffle || tasteShelf == nil, let artist = library.data.tasteArtists.randomElement(),
            let (cards, _) = try? await MusicAPI.search(artist, filter: .songs), !Task.isCancelled {
             tasteShelf = MusicShelf(title: String(localized: "Because you like \(artist)"), items: Array(cards.prefix(12)))
         }
         do {
             let home = try await homeTask
             guard !Task.isCancelled else { return }
-            shelves = home.shelves
+            shelves = MusicShelf.appending(home.shelves, to: [])
             continuation = home.continuation
             error = nil
             if quickPicks.isEmpty, let firstSong = home.shelves.flatMap(\.items).compactMap(\.song).first {
@@ -185,11 +198,12 @@ struct MusicHomeView: View {
         // A pull to refresh meanwhile replaced the shelves and the token: this page is for the old ones.
         guard !Task.isCancelled, continuation == token else { return }
         if let more = page {
-            let existing = Set(shelves.map(\.title))
-            let fresh = more.shelves.filter { !existing.contains($0.title) }
-            shelves += fresh
+            let merged = MusicShelf.appending(more.shelves, to: shelves)
+            let added = merged.count - shelves.count
+            // Append only: the shelves already on screen keep their identity (and their place).
+            if added > 0 { shelves = merged }
             // A page that adds nothing new would only bring the same spinner back.
-            continuation = fresh.isEmpty || more.continuation == token ? nil : more.continuation
+            continuation = MusicShelf.nextHomeContinuation(more.continuation, after: token, added: added, total: merged.count)
         } else { continuation = nil }
     }
 

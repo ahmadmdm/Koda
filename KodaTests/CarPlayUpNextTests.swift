@@ -111,4 +111,14 @@ import Testing
         #expect(Layout.hueBucket(for: "abc") == Layout.hueBucket(for: "abc"))
         #expect((0..<Layout.bucketCount).contains(Layout.hueBucket(for: "zzzzzzzzzzzzzzzzzzzzzzzz")))
     }
+
+    @Test func aTappedRowPlaysItsOwnCopyOfARepeatedSong() {
+        let ids = ["a", "b", "a", "c"]
+        #expect(Layout.offset(of: "a", hint: 2, in: ids) == 2)
+        // The queue moved since the row was built: the song is found again.
+        #expect(Layout.offset(of: "a", hint: 3, in: ids) == 0)
+        #expect(Layout.offset(of: "c", hint: 9, in: ids) == 3)
+        #expect(Layout.offset(of: "b", hint: nil, in: ids) == 1)
+        #expect(Layout.offset(of: "z", hint: 0, in: ids) == nil)
+    }
 }

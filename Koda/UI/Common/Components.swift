@@ -450,12 +450,21 @@ struct AddToPlaylistSheet: View {
 }
 
 /// A small strip that explains why the screen is showing older content.
+///
+/// When fresh content replaces the saved copy while the strip is scrolled out of sight (above the
+/// viewport, as Home loads while the listener scrolls), it stays until it is scrolled back into view:
+/// taking it away there would pull everything below it up, and the page would jump.
 struct OfflineBanner: View {
     var date: Date?
     @Environment(NetworkStatus.self) private var network
+    /// Set once the strip has been shown; cleared only while it is on screen.
+    @State private var latched = false
+    @State private var onScreen = false
+
+    private var active: Bool { !network.isOnline || date != nil }
 
     var body: some View {
-        if !network.isOnline || date != nil {
+        if active || latched {
             HStack(spacing: 8) {
                 Image(systemName: network.isOnline ? "clock.arrow.circlepath" : "wifi.slash")
                 Text(network.isOnline ? "Showing saved content" : "Offline")
@@ -471,6 +480,16 @@ struct OfflineBanner: View {
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
+            .onAppear { latched = true }
+            // Gone from the page: whether it was on screen is unknown until it shows again.
+            .onDisappear { onScreen = false }
+            .onScrollVisibilityChange(threshold: 0.1) { visible in
+                onScreen = visible
+                if visible, !active { latched = false }
+            }
+            .onChange(of: active) { _, isActive in
+                if !isActive, onScreen { latched = false }
+            }
         }
     }
 }

@@ -96,7 +96,10 @@ struct ArtImage: View {
                 }
             }
             .task(id: key) {
-                guard geo.size.width > 0, geo.size.height > 0, ArtImageCache.shared.cached(name, pixels: pixels) == nil else { return }
+                guard geo.size.width > 0, geo.size.height > 0 else { return }
+                // Already decoded: hold it here too, or the card goes blank when the shared cache
+                // evicts it (memory warning, its 80-image limit) and the view draws again.
+                if let hit = ArtImageCache.shared.cached(name, pixels: pixels) { loaded = (key, hit); return }
                 let image = await ArtImageCache.shared.load(name, pixels: pixels)
                 guard !Task.isCancelled, let image else { return }
                 withAnimation(.easeOut(duration: 0.25)) { loaded = (key, image) }
