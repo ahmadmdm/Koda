@@ -53,6 +53,34 @@
 </section>
 
 <section class="card">
+  <h2>التحديث من داخل التطبيق</h2>
+  <p class="muted">روابط تنزيل النسخة (<span class="ltr">/b/…</span>) لا تعمل إلا برمز: رابط التثبيت الخاص بكل طلب جاهز،
+    أو مفتاح التطبيق (<span class="ltr">OTAKey.txt</span>) الذي يُضاف إلى كل نسخة قبل توقيعها ويرسله التطبيق مع فحص التحديث.
+    من لا يملك أيًّا منهما يرى رقم الإصدار والملاحظات فقط.</p>
+  <p>النسخة المنشورة: {% if build and build.ota_key %}تحمل المفتاح{% elif build %}<b>لا تحمل المفتاح</b> — جُهّزت قبل هذا الإصدار من الخادم؛ ستحمله النسخة التالية (ارفع نسخة من التطبيق تقرأ المفتاح){% else %}—{% endif %}</p>
+  <div class="grid">
+    <div class="stat"><span class="muted">فحوص تحديث بلا مفتاح (آخر 7 أيام)</span>
+      <b>{{ keyless.n }}</b>
+      <span class="muted">{% if keyless.builds %}من نسخ التطبيق: <span class="ltr">{% for b, c in keyless.builds %}{{ b }}×{{ c }} {% endfor %}</span>{% endif %}
+        {% if keyless.bad_key %}· {{ keyless.bad_key }} بمفتاح خاطئ{% endif %}
+        {% if keyless.last %}· آخرها <span class="ltr">{{ keyless.last|int|utc }}</span>{% endif %}</span></div>
+    <div class="stat"><span class="muted">فترة السماح للنسخ القديمة (بلا مفتاح)</span>
+      <b>{% if grace_active %}مفعّلة{% else %}انتهت{% endif %}</b>
+      <span class="muted">{% if grace_active %}حتى{% else %}في{% endif %} <span class="ltr">{{ grace_until|int|utc }}</span> ({{ grace_source }})</span></div>
+  </div>
+  <p class="muted">النسخ حتى 57 لا تحمل المفتاح: خلال فترة السماح يحصل فحصها على رابط مؤقت ({{ grace_hours }} ساعة) لتتحدث إلى نسخة تحمله.
+    بعد انتهائها لا يحصل أي فحص بلا مفتاح على رابط، ويبقى رابط التثبيت الخاص بكل صديق يعمل.</p>
+  {% if grace_active %}
+  <form method="post" action="/admin/keyless/end">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label><input type="checkbox" name="confirm" value="1" required> تحدّثت النسخ القديمة؛ أنهِ فترة السماح نهائيًا</label>
+    <button class="btn small danger" type="submit">إنهاء فترة السماح الآن</button>
+  </form>
+  {% endif %}
+  {% if audit.never_enrolled_deleted %}<p class="muted">طلبات لم يُثبَّت ملف تسجيلها وحُذفت بعد انتهاء صلاحيتها: {{ audit.never_enrolled_deleted }}</p>{% endif %}
+</section>
+
+<section class="card">
   <h2>طلبات بانتظار الموافقة ({{ pending|length }})</h2>
   {% if not pending %}<p class="muted">لا يوجد.</p>{% endif %}
   <table>

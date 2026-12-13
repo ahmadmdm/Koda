@@ -39,6 +39,6 @@
     <p>تواصل مع صاحب التطبيق إن كان هذا خطأ.</p>
   {% endif %}
 </section>
-<noscript><p class="muted"><a href="/r/{{ r.id }}">تحديث الصفحة</a></p></noscript>
+{% if r.id %}<noscript><p class="muted"><a href="/r/{{ r.id }}">تحديث الصفحة</a></p></noscript>{% endif %}
 {% endblock %}
 {% block scripts %}<script src="/static/status.js"></script>{% endblock %}

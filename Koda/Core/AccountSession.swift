@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import UIKit
 
 /// A signed-in YouTube account: the cookie string captured from Google's own sign-in page and
 /// what YouTube says about who it belongs to. Ported from Koda for Android (`docs/identity.md`).
@@ -29,38 +30,133 @@ nonisolated extension YouTubeAccount {
     }
 }
 
+/// Where the account list is kept: the Keychain in the app, memory in tests.
+nonisolated protocol AccountStorage: Sendable {
+    func read() -> StoredRead
+    func write(_ data: Data)
+}
+
+/// What reading a Keychain item found.
+nonisolated enum StoredRead: Equatable, Sendable {
+    case found(Data)
+    /// No item: nothing was ever stored.
+    case missing
+    /// The item can't be read now (`errSecInteractionNotAllowed`: the app started before the first
+    /// unlock after a reboot). Not the same as no item: nothing may be written over it.
+    case locked
+}
+
+nonisolated struct KeychainAccountStorage: AccountStorage {
+    func read() -> StoredRead { Keychain.readResult() }
+    func write(_ data: Data) { Keychain.write(data) }
+}
+
 /// The signed-in accounts and which one is active. Cookies are a credential: they live in the
 /// Keychain (this device only, never in backups), never in UserDefaults or the library file.
 nonisolated final class AccountSession: @unchecked Sendable {
-    static let shared = AccountSession()
+    static let shared = AccountSession(storage: KeychainAccountStorage())
 
     /// Signs the requests made inside `withValue` as this account instead of the active one (to
     /// read each account's subscriptions).
     @TaskLocal static var signingAccount: UUID?
 
+    private let storage: any AccountStorage
     private let lock = NSLock()
     /// Held across a snapshot and its Keychain write, so concurrent saves (cookie rotations from
     /// parallel requests) land in order and an older snapshot never overwrites a newer one.
     private let persistLock = NSLock()
     private var accounts: [YouTubeAccount] = []
     private var activeId: UUID?
+    /// Rows a new sign-in of the same Google account replaced, each with the row that replaced it
+    /// (by `uuidString`), so a profile linked to an old row follows to the new one (`current(for:)`).
+    private var replaced: [String: UUID] = [:]
+    /// The Keychain item couldn't be read (still locked after a reboot). The empty list in memory
+    /// is not the stored one: nothing is written until it has been read (`reloadIfLocked`).
+    private var locked = false
+    private var observers: [NSObjectProtocol] = []
 
     static let didChange = Notification.Name("KodaAccountDidChange")
 
-    private init() {
-        if let data = Keychain.read(), let stored = try? JSONDecoder().decode(Stored.self, from: data) {
-            accounts = stored.accounts
-            activeId = stored.activeId
+    /// `storage` is the Keychain except in tests.
+    init(storage: any AccountStorage, retriesWhenUnlocked: Bool = true) {
+        self.storage = storage
+        load()
+        guard retriesWhenUnlocked else { return }
+        // Launched before the first unlock (CarPlay, a background download): read it once it opens.
+        // Posted on the main thread; this class is thread-safe, so it runs right there.
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                self?.reloadIfLocked()
+            })
         }
     }
 
-    private struct Stored: Codable { var accounts: [YouTubeAccount]; var activeId: UUID? }
+    private struct Stored: Codable {
+        var accounts: [YouTubeAccount]
+        var activeId: UUID?
+        var replaced: [String: UUID]?
+    }
+
+    /// Reads the stored list into memory. False while the Keychain is locked: memory is left alone,
+    /// and `locked` keeps every save from replacing what is stored.
+    @discardableResult
+    private func load() -> Bool {
+        let read = storage.read()
+        let stored: Stored?
+        switch read {
+        case .locked:
+            lock.withLock { locked = true }
+            return false
+        case .missing:
+            stored = nil
+        case .found(let data):
+            stored = try? JSONDecoder().decode(Stored.self, from: data)
+        }
+        lock.withLock {
+            accounts = stored?.accounts ?? []
+            activeId = stored?.activeId
+            replaced = stored?.replaced ?? [:]
+            locked = false
+        }
+        return true
+    }
+
+    /// Reads the list again if the Keychain was locked when it was last tried. True once it has
+    /// been read (now or before).
+    @discardableResult
+    func reloadIfLocked() -> Bool {
+        let outcome: Bool? = persistLock.withLock {
+            guard lock.withLock({ locked }) else { return nil }
+            return load()
+        }
+        if outcome == true {
+            // Signed out until now (nothing could be read): the anonymous visitor token isn't this account's.
+            UserDefaults.standard.removeObject(forKey: "visitorData")
+            UserDefaults.standard.removeObject(forKey: "visitorDataAt")
+            NotificationCenter.default.post(name: Self.didChange, object: nil)
+        }
+        return outcome != false
+    }
 
     // MARK: Reading
 
     var all: [YouTubeAccount] { lock.withLock { accounts } }
     var active: YouTubeAccount? { lock.withLock { accounts.first { $0.id == activeId } } }
     var isSignedIn: Bool { active != nil }
+    /// False while the stored accounts couldn't be read yet: "no account" then means "not known",
+    /// and a profile's link to its account must be left as it is.
+    var isLoaded: Bool { lock.withLock { !locked } }
+
+    /// The account to use for one a profile is linked to: `id` while it is signed in; the row that
+    /// replaced it when the same Google account signed in again; otherwise nil (signed out).
+    func current(for id: UUID?) -> UUID? {
+        guard let id else { return nil }
+        return lock.withLock {
+            if accounts.contains(where: { $0.id == id }) { return id }
+            guard let next = replaced[id.uuidString], accounts.contains(where: { $0.id == next }) else { return nil }
+            return next
+        }
+    }
 
     // MARK: Changing
 
@@ -68,6 +164,7 @@ nonisolated final class AccountSession: @unchecked Sendable {
     /// old row (matched by SID-independent identity once YouTube has told us the datasyncId).
     @discardableResult
     func signIn(cookies: String) -> YouTubeAccount {
+        reloadIfLocked()
         let account = YouTubeAccount(cookies: Self.normalize(cookies))
         lock.withLock {
             accounts.append(account)
@@ -78,14 +175,20 @@ nonisolated final class AccountSession: @unchecked Sendable {
     }
 
     func switchTo(_ id: UUID?) {
+        reloadIfLocked()
         lock.withLock { activeId = id }
         persist(changedIdentity: true)
     }
 
+    /// Removes the account. If it was the active one, nothing takes its place: each profile signs in
+    /// as its own account, and moving on to another row signed this profile in as someone else's
+    /// (another profile's account). The listener picks the next account themselves.
     func signOut(_ id: UUID) {
+        reloadIfLocked()
         lock.withLock {
             accounts.removeAll { $0.id == id }
-            if activeId == id { activeId = accounts.first?.id }
+            if activeId == id { activeId = nil }
+            replaced = replaced.filter { $0.value != id }
         }
         persist(changedIdentity: true)
     }
@@ -104,6 +207,12 @@ nonisolated final class AccountSession: @unchecked Sendable {
                 let removed = Set(accounts.filter { $0.id != id && $0.datasyncId == datasyncId }.map(\.id))
                 accounts.removeAll { removed.contains($0.id) }
                 if let active = activeId, removed.contains(active) { activeId = id }
+                if !removed.isEmpty {
+                    // A profile linked to a row that went is linked to this one now (`current(for:)`),
+                    // not left signed out; so is one linked to a row those had replaced before.
+                    replaced = replaced.mapValues { removed.contains($0) ? id : $0 }
+                    for old in removed { replaced[old.uuidString] = id }
+                }
             }
         }
         persist(changedIdentity: false)
@@ -138,8 +247,12 @@ nonisolated final class AccountSession: @unchecked Sendable {
 
     private func persist(changedIdentity: Bool) {
         persistLock.withLock {
-            let snapshot = lock.withLock { Stored(accounts: accounts, activeId: activeId) }
-            if let data = try? JSONEncoder().encode(snapshot) { Keychain.write(data) }
+            // Never read (locked): the list in memory isn't the stored one, and writing it would
+            // replace every account with it.
+            let snapshot: Stored? = lock.withLock {
+                locked ? nil : Stored(accounts: accounts, activeId: activeId, replaced: replaced.isEmpty ? nil : replaced)
+            }
+            if let snapshot, let data = try? JSONEncoder().encode(snapshot) { storage.write(data) }
         }
         if changedIdentity {
             // The visitor token is the anti-bot identity: never replay one account's under another.
@@ -233,11 +346,23 @@ nonisolated enum Keychain {
     ] }
 
     static func read(service: String = "com.koda.ios.youtube-session", account: String = "accounts") -> Data? {
+        if case .found(let data) = readResult(service: service, account: account) { return data }
+        return nil
+    }
+
+    /// Tells "nothing stored" apart from "can't be read now": before the first unlock after a reboot
+    /// the item is there but answers `errSecInteractionNotAllowed`, and taking that for no item lost
+    /// every account at the next save.
+    static func readResult(service: String = "com.koda.ios.youtube-session", account: String = "accounts") -> StoredRead {
         var q = query(service: service, account: account)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
-        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+        switch SecItemCopyMatching(q as CFDictionary, &out) {
+        case errSecSuccess: return (out as? Data).map(StoredRead.found) ?? .missing
+        case errSecItemNotFound: return .missing
+        default: return .locked
+        }
     }
 
     static func write(_ data: Data, service: String = "com.koda.ios.youtube-session", account: String = "accounts") {

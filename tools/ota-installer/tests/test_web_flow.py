@@ -4,6 +4,7 @@ import io
 import plistlib
 import re
 import zipfile
+from urllib.parse import unquote
 
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
@@ -48,7 +49,7 @@ def signed_calls(monkeypatch):
         calls.append({b.bundle_id: entitlements[b.bundle_id] for b in bundles})
 
     monkeypatch.setattr(signer, "sign_bundles", fake_sign)
-    monkeypatch.setattr(signer, "verify_bundle", lambda *a: [])
+    monkeypatch.setattr(signer, "verify_bundle", lambda *a, **k: [])
     return calls
 
 
@@ -118,13 +119,24 @@ def test_full_flow_with_approval(client, signed_calls):
     m = re.search(r'href="(itms-services://[^"]+)"', page)
     assert m and "download-manifest" in m.group(1)
     build = client.app_ref.state.db.get("current_build")
-    man = plistlib.loads(client.get(f"/b/{build['id']}/manifest.plist").content)
-    assert man["items"][0]["assets"][0]["url"] == f"https://ota.example.test/b/{build['id']}/A.ipa"
-    ipa = client.get(f"/b/{build['id']}/A.ipa")
+    # the install link is this request's own: its token rides on the manifest URL and on the IPA URL
+    manifest_url = unquote(m.group(1).split("url=", 1)[1])
+    assert manifest_url == f"https://ota.example.test/b/{build['id']}/manifest.plist?t={rid}"
+    man = plistlib.loads(client.get(manifest_url).content)
+    ipa_url = man["items"][0]["assets"][0]["url"]
+    assert ipa_url == f"https://ota.example.test/b/{build['id']}/A.ipa?t={rid}"
+    ipa = client.get(ipa_url)
     assert ipa.status_code == 200
     with zipfile.ZipFile(io.BytesIO(ipa.content)) as z:
         assert "Payload/Koda.app/embedded.mobileprovision" in z.namelist()
         assert "Payload/Koda.app/PlugIns/KodaWidgetExtension.appex/embedded.mobileprovision" in z.namelist()
+        # the update key went into the app (and only the app), the same key the server checks
+        assert z.read("Payload/Koda.app/OTAKey.txt").decode() == client.app_ref.state.settings.app_key()
+        assert not [n for n in z.namelist() if n.endswith("OTAKey.txt") and n != "Payload/Koda.app/OTAKey.txt"]
+    assert build["ota_key"] is True
+    # without the token: nothing
+    assert client.get(f"/b/{build['id']}/manifest.plist").status_code == 404
+    assert client.get(f"/b/{build['id']}/A.ipa").status_code == 404
     # entitlements handed to the signer
     e = signed_calls[-1]
     assert e["com.koda.ios.t45n44"]["com.apple.developer.siri"] is True
@@ -174,7 +186,7 @@ def test_job_failure_keeps_last_good_build(client, monkeypatch):
     db = client.app_ref.state.db
     assert db.get("job")["state"] == "failed" and "exploded" in db.get("job")["error"]
     assert db.get("current_build") == good
-    assert client.get(f"/b/{good['id']}/A.ipa").status_code == 200
+    assert client.get(f"/b/{good['id']}/A.ipa?t={rid}").status_code == 200
     assert "exploded" in client.get("/admin").text
 
 
@@ -235,8 +247,9 @@ def test_ipa_download_supports_head_and_range(client):
     client.post(f"/admin/requests/{rid}/approve", data={"csrf": csrf})
     client.app_ref.state.pipeline.wait()
     bid = client.app_ref.state.db.get("current_build")["id"]
-    h = client.head(f"/b/{bid}/A.ipa")
+    h = client.head(f"/b/{bid}/A.ipa?t={rid}")
     assert h.status_code == 200 and h.headers["content-type"] == "application/octet-stream"
     assert int(h.headers["content-length"]) > 0 and h.headers["accept-ranges"] == "bytes"
-    r = client.get(f"/b/{bid}/A.ipa", headers={"Range": "bytes=0-9"})
+    r = client.get(f"/b/{bid}/A.ipa?t={rid}", headers={"Range": "bytes=0-9"})
     assert r.status_code == 206 and len(r.content) == 10
+    assert client.head(f"/b/{bid}/A.ipa").status_code == 404

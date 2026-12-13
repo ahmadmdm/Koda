@@ -238,7 +238,8 @@ nonisolated enum AdaptiveHLS {
         }
         func published(_ i: Int) -> (format: AdaptiveFormat, uri: String)? {
             let f = all[i]
-            guard let index = indexes[i], let initRange = f.initRange else { return nil }
+            // `initRange` comes off the network: `end + 1` must not overflow.
+            guard let index = indexes[i], let initRange = f.initRange, initRange.end < Int64.max else { return nil }
             let segmentURI = proxy.proxyURL(f.url, resource: .segment, host: "127.0.0.1", port: port).absoluteString
             let text = mediaPlaylist(uri: segmentURI, initLength: initRange.end + 1, index: index)
             return (f, proxy.publishPlaylist(text, host: "127.0.0.1", port: port).absoluteString)

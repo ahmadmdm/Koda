@@ -90,6 +90,11 @@ nonisolated final class LosslessKeptCache: @unchecked Sendable {
 
     init(root: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Lossless", isDirectory: true)) {
         self.root = root
+        // A fetch cut off by the process ending leaves a whole song in `partial`, which `trim`
+        // doesn't count and nothing else removes. None of this instance's fetches has begun yet.
+        for quality in LosslessQuality.allCases {
+            try? FileManager.default.removeItem(at: directory(quality).appendingPathComponent("partial", isDirectory: true))
+        }
     }
 
     private func directory(_ quality: LosslessQuality) -> URL { root.appendingPathComponent(quality.rawValue, isDirectory: true) }

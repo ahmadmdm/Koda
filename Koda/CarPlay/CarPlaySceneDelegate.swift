@@ -68,8 +68,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     var playingSource: (key: String, ids: Set<String>)?
     /// Pushed pages that follow the library (a playlist's songs, the history).
     var livePages: [LivePage] = []
-    /// Drawn covers, by name, so lists rebuilt every few seconds don't redraw them.
-    var tiles: [String: UIImage] = [:]
+    /// Drawn covers, by name, so lists rebuilt every few seconds don't redraw them (bounded).
+    let tiles = CarPlayTileCache()
     /// The Up Next screen while it is open, its page of rows, and what it last showed
     /// (see `CarPlaySceneDelegate+UpNext.swift`).
     weak var upNextTemplate: CPListTemplate?
@@ -1026,12 +1026,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
+    // `CPNowPlayingTemplateObserver` is not main-actor annotated and nothing documents the thread these
+    // arrive on, so they hop instead of asserting (`MainActor.assumeIsolated` traps off the main thread).
     nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
-        MainActor.assumeIsolated { openUpNext() }
+        Task { @MainActor in self.openUpNext() }
     }
 
     nonisolated func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
-        MainActor.assumeIsolated {
+        Task { @MainActor in
             guard let song = player.current else { return }
             if let albumId = song.albumId {
                 openCollection(MusicCard(kind: .album, id: albumId, title: song.album ?? song.title, subtitle: song.artist))

@@ -22,6 +22,8 @@ services:
       OTA_ENV_FILES: /secrets/asc.env,/secrets/server.env
       ASC_KEY_PATH: /secrets/${ASC_P8_NAME:?set in .env}
       OTA_TRUST_CF_CONNECTING_IP: "1"
+      # end of the keyless update grace period (ISO date); empty = 21 days after this version first started
+      OTA_KEYLESS_UNTIL: ${OTA_KEYLESS_UNTIL:-}
     volumes:
       - ./data:/data
       - ./secrets:/secrets:ro

@@ -152,7 +152,10 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         // An extension the receiver's player recognises, after the encoded URL.
         let ext = resource == .playlist ? ".m3u8" : Self.segmentExtension(upstream)
-        return URL(string: "http://\(Self.hostLiteral(host)):\(port)/\(token)/\(resource.rawValue)/\(encoded)\(ext)")!
+        let path = "/\(token)/\(resource.rawValue)/\(encoded)\(ext)"
+        // `host` can come from a request's Host header (`split(hostHeader:)` vets it); loopback, which always
+        // parses, is the last resort rather than a crash.
+        return URL(string: "http://\(Self.hostLiteral(host)):\(port)\(path)") ?? URL(string: "http://127.0.0.1:\(port)\(path)")!
     }
 
     /// Serves a local file at a new URL until the server stops.
@@ -410,14 +413,28 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
 
     static func split(hostHeader: String, fallbackPort: UInt16) -> (String, UInt16) {
         // "192.168.1.5:50123", "[fe80::1]:50123" or just a host.
+        var host = hostHeader, port = fallbackPort
         if hostHeader.hasPrefix("["), let close = hostHeader.firstIndex(of: "]") {
-            let host = String(hostHeader[hostHeader.index(after: hostHeader.startIndex)..<close])
+            host = String(hostHeader[hostHeader.index(after: hostHeader.startIndex)..<close])
             let rest = hostHeader[hostHeader.index(after: close)...]
-            return (host, rest.hasPrefix(":") ? UInt16(rest.dropFirst()) ?? fallbackPort : fallbackPort)
+            if rest.hasPrefix(":") { port = UInt16(rest.dropFirst()) ?? fallbackPort }
+        } else {
+            let parts = hostHeader.split(separator: ":")
+            if parts.count == 2, let p = UInt16(parts[1]) { (host, port) = (String(parts[0]), p) }
         }
-        let parts = hostHeader.split(separator: ":")
-        if parts.count == 2, let port = UInt16(parts[1]) { return (String(parts[0]), port) }
-        return (hostHeader.isEmpty ? "127.0.0.1" : hostHeader, fallbackPort)
+        // The header is the client's to write, and the host goes into every URI of the rewritten playlist:
+        // anything but a plain name or address ("a b", "<x>", "%zz", "x/y") made `URL(string:)` fail in
+        // `proxyURL`, whose force unwrap then crashed the app.
+        return (isPlainHost(host) ? host : "127.0.0.1", port)
+    }
+
+    /// A DNS name or IPv4 address (letters, digits, dots, dashes), or an IPv6 literal with an optional zone.
+    static func isPlainHost(_ host: String) -> Bool {
+        guard !host.isEmpty, host.utf8.count <= 255, host.allSatisfy(\.isASCII) else { return false }
+        guard host.contains(":") else { return host.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" } }
+        let parts = host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)
+        return parts[0].allSatisfy { $0.isHexDigit || $0 == ":" || $0 == "." }
+            && (parts.count == 1 || (!parts[1].isEmpty && parts[1].allSatisfy { $0.isLetter || $0.isNumber }))
     }
 
     private func streamSegment(_ upstream: URL, range: String?, headOnly: Bool, on connection: NWConnection) {

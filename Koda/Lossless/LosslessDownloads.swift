@@ -27,15 +27,20 @@ enum LosslessDownloads {
     private static func save(_ info: LosslessAudioInfo?, for songId: String) {
         var all = infos()
         all[songId] = info
-        // Only songs still downloaded are worth remembering.
-        let downloaded = Set(LibraryStore.shared.data.downloads.map(\.song.id))
-        all = all.filter { downloaded.contains($0.key) || $0.key == songId }
+        // Only songs still downloaded are worth remembering: by any profile (the files are shared),
+        // not only the active one, whose list would drop the other profiles' lossless downloads.
+        all = all.filter { $0.key == songId || isOnDisk($0.key) }
         UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: infoKey)
     }
 
-    /// Downloads `song` from a lossless server into the downloads folder and records it. True when
-    /// it took care of the song (saved, failed without a fallback, or cancelled).
-    static func handled(_ song: Song, by manager: DownloadManager) async -> Bool {
+    private static func isOnDisk(_ songId: String) -> Bool {
+        ["flac", "m4a"].contains { FileManager.default.fileExists(atPath: DownloadManager.directory.appendingPathComponent("\(songId).\($0)").path) }
+    }
+
+    /// Downloads `song` from a lossless server into the downloads folder and records it in the
+    /// library of `profile`, the one that asked. True when it took care of the song (saved, failed
+    /// without a fallback, or cancelled).
+    static func handled(_ song: Song, by manager: DownloadManager, profile: UUID?) async -> Bool {
         let config = LosslessSettings.shared.read()
         guard config.offersDownloads, !song.isLocal else { return false }
         let quality = config.downloadQuality
@@ -74,8 +79,9 @@ enum LosslessDownloads {
             try FileManager.default.moveItem(at: fetched.url, to: target)
             let bytes = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? Int64) ?? 0
             let library = LibraryStore.shared
-            library.data.downloads.removeAll { $0.song.id == song.id }
-            library.data.downloads.insert(DownloadedSong(song: song, fileName: fileName, bytes: bytes, date: .now), at: 0)
+            if !library.recordDownload(DownloadedSong(song: song, fileName: fileName, bytes: bytes, date: .now), for: profile) {
+                DownloadManager.removeUnlisted(fileName, library: library)
+            }
             save(fetched.info ?? LosslessAudioInfo(sampleRate: 0, bitsPerSample: 0, channels: 0), for: song.id)
             manager.active[song.id] = nil
             manager.pending.removeAll { $0.id == song.id }

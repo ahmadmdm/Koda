@@ -139,6 +139,11 @@ final class LibraryStore {
     @ObservationIgnored private var loading = false
     /// The app's store moves the YouTube account along with the profile; a test's doesn't.
     @ObservationIgnored private let linksAccounts: Bool
+    /// The accounts a profile can be linked to (a test's own list in tests).
+    @ObservationIgnored let accounts: AccountSession
+    /// A profile was switched to while the accounts couldn't be read (locked): its account is
+    /// applied once they can, rather than the profile following whichever account was stored active.
+    @ObservationIgnored private var linkPending = false
     @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
 
     /// Values worked out from `plays`, kept until `data` next changes: Home, Speed dial and CarPlay
@@ -150,9 +155,10 @@ final class LibraryStore {
     }
     @ObservationIgnored private var derived = Derived()
 
-    init(profiles: ProfileStore, linksAccounts: Bool = false) {
+    init(profiles: ProfileStore, linksAccounts: Bool = false, accounts: AccountSession = .shared) {
         self.profiles = profiles
         self.linksAccounts = linksAccounts
+        self.accounts = accounts
         data = LibraryData()
         loadActiveProfile()
         // The debounced save may not get its 400 ms before iOS suspends the app: a like, a playlist
@@ -163,10 +169,7 @@ final class LibraryStore {
             })
         }
         // Launched in the background before the first unlock: the files were unreadable. Read them now.
-        lifecycleObservers.append(NotificationCenter.default.addObserver(
-            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.retryBlockedLoad() }
-        })
+        lifecycleObservers += ProtectedDataRetry.observe { [weak self] in self?.retryBlockedLoad() }
         if linksAccounts {
             // Signing in, switching or signing out in Settings changes the active profile's account.
             lifecycleObservers.append(NotificationCenter.default.addObserver(forName: AccountSession.didChange, object: nil, queue: .main) { [weak self] _ in
@@ -215,6 +218,8 @@ final class LibraryStore {
 
     private func retryBlockedLoad() {
         guard savingBlocked else { return }
+        // The roster's first migration links the default profile to the active account: read it first.
+        if linksAccounts { accounts.reloadIfLocked() }
         profiles.reloadIfNeeded()
         loadActiveProfile()
         if !savingBlocked { NotificationCenter.default.post(name: Self.didSwitchProfile, object: nil) }
@@ -262,30 +267,98 @@ final class LibraryStore {
     /// Whether a downloaded file is still listed by another profile, so deleting it from this
     /// profile's downloads must leave the file on disk.
     func downloadFileIsKeptByAnotherProfile(_ fileName: String) -> Bool {
-        profiles.otherLibraryURLs(than: profiles.activeId).contains { url in
-            guard let raw = try? Data(contentsOf: url) else {
-                // Unreadable (locked) but there: assume it may list the file.
-                return FileManager.default.fileExists(atPath: url.path)
+        // Nil: one of them is there but unreadable (locked), so it may list the file.
+        Self.downloadFileNames(listedIn: profiles.otherLibraryURLs(than: profiles.activeId))?.contains(fileName) ?? true
+    }
+
+    /// The download files these libraries list, each library read and decoded once. Nil when one of
+    /// them is there but can't be read (locked): any file may be listed then. A library that doesn't
+    /// decode lists nothing. Pure file work, for use off the main actor: a library with years of
+    /// plays takes a while to decode.
+    nonisolated static func downloadFileNames(listedIn urls: [URL]) -> Set<String>? {
+        var names = Set<String>()
+        for url in urls {
+            switch ProtectedFile.read(url) {
+            case .missing: continue
+            case .locked: return nil
+            case .data(let raw):
+                guard let other = try? JSONDecoder().decode(LibraryData.self, from: raw) else { continue }
+                names.formUnion(other.downloads.map(\.fileName))
             }
-            guard let other = try? JSONDecoder().decode(LibraryData.self, from: raw) else { return false }
-            return other.downloads.contains { $0.fileName == fileName }
         }
+        return names
+    }
+
+    /// Lists a finished download in the library of `profile`, the profile that asked for it: after a
+    /// switch while it downloaded, that is no longer the library in `data`, and the song must not
+    /// land in the other person's downloads. False when it couldn't be listed anywhere (the profile
+    /// was deleted, or its library can't be read now).
+    @discardableResult
+    func recordDownload(_ entry: DownloadedSong, for profile: UUID?) -> Bool {
+        change(libraryOf: profile) { library in
+            library.downloads.removeAll { $0.song.id == entry.song.id }
+            library.downloads.insert(entry, at: 0)
+        }
+    }
+
+    /// Edits the library of `profile`: `data` when it is the active one (or nil), otherwise its file,
+    /// read, changed and written back. Not loaded, so nothing else writes that file now (the switch
+    /// away flushed it). False when the profile is gone or its file is there but can't be read or
+    /// decoded: it is never replaced then.
+    @discardableResult
+    private func change(libraryOf profile: UUID?, _ edit: (inout LibraryData) -> Void) -> Bool {
+        guard let profile, profile != profiles.activeId else {
+            edit(&data)
+            return true
+        }
+        guard profiles.profile(profile) != nil else { return false }
+        let url = profiles.libraryURL(for: profile)
+        var other = LibraryData()
+        switch ProtectedFile.read(url) {
+        case .locked: return false
+        case .missing: break
+        case .data(let raw):
+            guard let decoded = try? JSONDecoder().decode(LibraryData.self, from: raw) else { return false }
+            other = decoded
+        }
+        edit(&other)
+        guard let encoded = try? JSONEncoder().encode(other) else { return false }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return (try? encoded.write(to: url, options: .atomic)) != nil
     }
 
     private func applyLinkedAccount() {
         guard let profile = profiles.active else { return }
-        let session = AccountSession.shared
-        let target = profile.accountId.flatMap { id in session.all.contains { $0.id == id } ? id : nil }
+        let session = accounts
+        // The accounts can't be read yet (locked after a reboot): "signed out" would be a guess, and
+        // unlinking on it would lose the profile's account for good.
+        guard session.isLoaded else { linkPending = true; return }
+        linkPending = false
+        let target = session.current(for: profile.accountId)
         if session.active?.id != target { session.switchTo(target) }
         if profile.accountId != target { var p = profile; p.accountId = target; profiles.update(p) }
     }
 
     private func followActiveAccount() {
+        guard accounts.isLoaded else { return }
+        if linkPending { applyLinkedAccount(); return }
+        relinkReplacedAccounts()
         guard var profile = profiles.active else { return }
-        let current = AccountSession.shared.active?.id
+        let current = accounts.active?.id
         guard profile.accountId != current else { return }
         profile.accountId = current
         profiles.update(profile)
+    }
+
+    /// Profiles linked to an account row that a new sign-in of the same Google account replaced
+    /// follow it to the new row, rather than being left signed out.
+    private func relinkReplacedAccounts() {
+        for profile in profiles.profiles {
+            guard let linked = profile.accountId, let now = accounts.current(for: linked), now != linked else { continue }
+            var p = profile
+            p.accountId = now
+            profiles.update(p)
+        }
     }
 
     /// Writes the library now, for when the app leaves the screen or quits: the scheduled
@@ -538,11 +611,20 @@ final class LibraryStore {
         if sync { Task { _ = await AccountAPI.setSubscribed(channelId, false) } }
     }
 
-    /// The channels an account subscribes to, fetched as that account.
-    func importSubscriptions(_ channels: [ChannelSummary], account: UUID, complete: Bool) {
-        let updated = FollowedChannels.importing(channels, for: account.uuidString, complete: complete, into: data.subscriptions)
-        // Usually nothing changed: leave the library (and its save and redraw) alone then.
-        if updated != data.subscriptions { data.subscriptions = updated }
+    /// The channels an account subscribes to, fetched as that account, into the library of `profile`
+    /// (the profile that asked; nil for the active one). The fetch takes a while: after a switch to
+    /// another profile meanwhile, they must land in the profile that asked, not the one shown now.
+    @discardableResult
+    func importSubscriptions(_ channels: [ChannelSummary], account: UUID, complete: Bool, into profile: UUID? = nil) -> Bool {
+        guard let profile, profile != profiles.activeId else {
+            let updated = FollowedChannels.importing(channels, for: account.uuidString, complete: complete, into: data.subscriptions)
+            // Usually nothing changed: leave the library (and its save and redraw) alone then.
+            if updated != data.subscriptions { data.subscriptions = updated }
+            return true
+        }
+        return change(libraryOf: profile) { library in
+            library.subscriptions = FollowedChannels.importing(channels, for: account.uuidString, complete: complete, into: library.subscriptions)
+        }
     }
 
     /// Signed out of these accounts: their channels leave the list.
@@ -594,11 +676,37 @@ final class LibraryStore {
     func importBackup(from url: URL) throws {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let raw = try Data(contentsOf: url)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        var restored = try decoder.decode(LibraryData.self, from: Data(contentsOf: url))
+        var restored = try decoder.decode(LibraryData.self, from: raw)
+        // A missing list or entry reads as empty, so another JSON file (a NewPipe export picked by
+        // mistake) decodes as an empty library: it would replace this one and say "restored".
+        guard Self.isBackup(raw, restored: restored) else { throw CocoaError(.fileReadCorruptFile) }
         restored.downloads = data.downloads // downloaded media is not part of a backup
         data = restored
+    }
+
+    /// Whether `raw` is a library backup as `restored` read it: a JSON object with the library's
+    /// lists, none of which lost every entry (entries of another shape, such as NewPipe's channels).
+    nonisolated static func isBackup(_ raw: Data, restored: LibraryData) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return false }
+        let counts: [String: Int] = [
+            "likedSongs": restored.likedSongs.count, "playlists": restored.playlists.count, "plays": restored.plays.count,
+            "savedCollections": restored.savedCollections.count, "followedArtists": restored.followedArtists.count,
+            "musicSearches": restored.musicSearches.count, "videoSearches": restored.videoSearches.count,
+            "videoHistory": restored.videoHistory.count, "watchLater": restored.watchLater.count,
+            "likedVideos": restored.likedVideos.count, "subscriptions": restored.subscriptions.count,
+            "hiddenChannels": restored.hiddenChannels.count, "hiddenVideos": restored.hiddenVideos.count,
+            "downloads": restored.downloads.count, "tasteArtists": restored.tasteArtists.count,
+        ]
+        var lists = 0
+        for (key, count) in counts {
+            guard let list = object[key] as? [Any] else { continue }
+            lists += 1
+            if !list.isEmpty, count == 0 { return false }
+        }
+        return lists > 0
     }
 
     func clearHistory() { data.plays.removeAll(); data.videoHistory.removeAll() }

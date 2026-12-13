@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 
 OID_SIGNED_DATA = bytes.fromhex("2a864886f70d010702")  # 1.2.840.113549.1.7.2
+MAX_DEPTH = 32  # nesting of indefinite-length / constructed values; real blobs use a handful
 
 
 class CMSError(ValueError):
@@ -47,8 +48,14 @@ def _read_tlv(buf: bytes, pos: int, end: int) -> tuple[int, int, int, int]:
     return tag, pos, pos + length, pos + length
 
 
-def _children(buf: bytes, start: int, end: int, indefinite: bool) -> list[tuple[int, int, int]]:
-    """Children of a constructed value -> [(tag, cstart, cend)]; handles indefinite lengths."""
+def _children(buf: bytes, start: int, end: int, indefinite: bool, depth: int = 0) -> list[tuple[int, int, int]]:
+    """Children of a constructed value -> [(tag, cstart, cend)]; handles indefinite lengths.
+
+    Malformed input (anything a client can POST to /enroll) raises CMSError, never IndexError or
+    RecursionError: an indefinite length without its end-of-contents marker, or absurd nesting.
+    """
+    if depth > MAX_DEPTH:
+        raise CMSError("nested too deeply")
     out = []
     pos = start
     while pos < end:
@@ -56,19 +63,31 @@ def _children(buf: bytes, start: int, end: int, indefinite: bool) -> list[tuple[
             return out + [(-1, pos + 2, pos + 2)]  # sentinel: end-of-contents position
         tag, cs, ce, nxt = _read_tlv(buf, pos, end)
         if ce == -1:
-            sub = _children(buf, cs, end, True)
+            sub = _children(buf, cs, end, True, depth + 1)
             ce = sub[-1][1] - 2
             nxt = sub[-1][1]
         out.append((tag, cs, ce))
         pos = nxt
+    if indefinite:
+        raise CMSError("indefinite length without end-of-contents")
     return out
 
 
-def _octets(buf: bytes, tag: int, cs: int, ce: int) -> bytes:
+def _fields(buf: bytes, item: tuple[int, int, int], need: int, what: str) -> list[tuple[int, int, int]]:
+    """The children of `item` (sentinels dropped); CMSError unless there are at least `need`."""
+    fields = [c for c in _children(buf, item[1], item[2], False) if c[0] != -1]
+    if len(fields) < need:
+        raise CMSError(what)
+    return fields
+
+
+def _octets(buf: bytes, tag: int, cs: int, ce: int, depth: int = 0) -> bytes:
+    if depth > MAX_DEPTH:
+        raise CMSError("nested too deeply")
     if tag == 0x04:
         return buf[cs:ce]
     if tag == 0x24:  # constructed OCTET STRING: concatenate the pieces
-        return b"".join(_octets(buf, t, s, e) for t, s, e in _children(buf, cs, ce, False) if t != -1)
+        return b"".join(_octets(buf, t, s, e, depth + 1) for t, s, e in _children(buf, cs, ce, False) if t != -1)
     raise CMSError("expected OCTET STRING")
 
 
@@ -81,16 +100,13 @@ def signed_content(der: bytes) -> bytes:
     top = [c for c in _children(der, cs, ce if ce != -1 else end, ce == -1) if c[0] != -1]
     if len(top) < 2 or top[0][0] != 0x06 or der[top[0][1]:top[0][2]] != OID_SIGNED_DATA:
         raise CMSError("not SignedData")
-    explicit = [c for c in _children(der, top[1][1], top[1][2], False) if c[0] != -1]
-    sd = explicit[0]
-    sd_fields = [c for c in _children(der, sd[1], sd[2], False) if c[0] != -1]
+    sd = _fields(der, top[1], 1, "empty [0] content")[0]
     # SignedData ::= SEQUENCE { version, digestAlgorithms SET, encapContentInfo SEQUENCE, ... }
-    eci = sd_fields[2]
-    eci_fields = [c for c in _children(der, eci[1], eci[2], False) if c[0] != -1]
+    eci = _fields(der, sd, 3, "truncated SignedData")[2]
+    eci_fields = _fields(der, eci, 1, "empty encapContentInfo")
     if len(eci_fields) < 2:
         raise CMSError("detached signature: no content")
-    wrapped = [c for c in _children(der, eci_fields[1][1], eci_fields[1][2], False) if c[0] != -1]
-    t, s, e = wrapped[0]
+    t, s, e = _fields(der, eci_fields[1], 1, "empty eContent")[0]
     return _octets(der, t, s, e)
 
 

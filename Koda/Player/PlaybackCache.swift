@@ -15,6 +15,9 @@ final class PlaybackCache {
         var artist: String
         var bytes: Int64
         var date: Date
+        /// The stream's `loudnessDb`, for volume normalisation when the copy plays (absent in
+        /// entries written before it was kept).
+        var loudness: Double? = nil
     }
 
     static let shared = PlaybackCache()
@@ -28,6 +31,10 @@ final class PlaybackCache {
 
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var taskTokens: [String: UUID] = [:]
+    /// playback-cache.json is there but couldn't be read (locked: launched before the first unlock
+    /// after a reboot). Saving would drop the entry of every song cached before, and with it the
+    /// loudness its volume is normalised by; it is read again once it opens (`retryLockedLoad`).
+    @ObservationIgnored private var isWaitingForFile = false
 
     nonisolated static let directory: URL = {
         var dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -55,17 +62,37 @@ final class PlaybackCache {
     var sortedEntries: [Entry] { entries.values.sorted { $0.date > $1.date } }
 
     init() {
-        if let data = try? Data(contentsOf: Self.metadataURL),
-           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {
-            entries = decoded
+        switch ProtectedFile.read(Self.metadataURL) {
+        case .missing: break
+        case .locked: isWaitingForFile = true
+        case .data(let data):
+            if let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) { entries = decoded }
         }
-        // The system can purge Caches: forget entries whose file is gone.
+        ProtectedDataRetry.observe { [weak self] in self?.retryLockedLoad() }
+        if !isWaitingForFile { tidy(protecting: nil) }
+    }
+
+    /// The system can purge Caches: forget entries whose file is gone, then keep under the limit.
+    private func tidy(protecting id: String?) {
         let present = entries.filter { localURL(for: $0.key) != nil }
         if present.count != entries.count {
             entries = present
             save()
         }
-        trim(protectedID: nil)
+        trim(protectedID: id)
+    }
+
+    /// Reads the file that was locked at launch; songs cached meanwhile keep their newer entries.
+    func retryLockedLoad() {
+        guard isWaitingForFile else { return }
+        let read = ProtectedFile.read(Self.metadataURL)
+        guard read != .locked else { return }
+        isWaitingForFile = false
+        var stored: [String: Entry] = [:]
+        if case .data(let data) = read { stored = (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:] }
+        entries = stored.merging(entries) { _, newer in newer }
+        save()
+        tidy(protecting: MusicPlayer.shared.current?.id)
     }
 
     // MARK: Files
@@ -81,6 +108,9 @@ final class PlaybackCache {
         return url
     }
 
+    /// The loudness of the stream the copy was made from, when it was known.
+    func loudness(for id: String) -> Double? { entries[id]?.loudness }
+
     /// A progressive audio stream; HLS manifests and playlists are not files and are left alone.
     nonisolated static func isCacheable(_ url: URL) -> Bool {
         guard url.scheme == "https" else { return false }
@@ -93,10 +123,10 @@ final class PlaybackCache {
 
     /// The local copy when it is already there; otherwise starts a download and waits up to
     /// `wait` seconds for it (0 starts it in the background and returns nil).
-    func prepare(url: URL, song: Song, wait: Double = 8) async -> URL? {
+    func prepare(url: URL, song: Song, loudness: Double? = nil, wait: Double = 8) async -> URL? {
         if let local = localURL(for: song.id) { return local }
         guard isEnabled, Self.isCacheable(url) else { return nil }
-        start(url: url, song: song)
+        start(url: url, song: song, loudness: loudness)
         guard wait > 0 else { return nil }
         let deadline = Date().addingTimeInterval(wait)
         while Date() < deadline {
@@ -108,12 +138,12 @@ final class PlaybackCache {
     }
 
     /// Starts caching without waiting (the next songs, or a play that fell back to streaming).
-    func prefetch(url: URL, song: Song) {
+    func prefetch(url: URL, song: Song, loudness: Double? = nil) {
         guard isEnabled, localURL(for: song.id) == nil, Self.isCacheable(url) else { return }
-        start(url: url, song: song)
+        start(url: url, song: song, loudness: loudness)
     }
 
-    private func start(url: URL, song: Song) {
+    private func start(url: URL, song: Song, loudness: Double?) {
         guard tasks[song.id] == nil else { return }
         let target = Self.directory.appendingPathComponent(Self.fileName(for: song.id))
         let id = song.id
@@ -130,7 +160,7 @@ final class PlaybackCache {
                 let bytes = try await DownloadManager.fetchRanged(
                     url, userAgent: InnerTube.userAgent(for: url), progress: { _ in }, to: target)
                 guard !Task.isCancelled, let self, self.isEnabled, bytes > 0 else { return }
-                self.record(song, bytes: bytes)
+                self.record(song, bytes: bytes, loudness: loudness)
             } catch {
                 // A cancelled or failed cache write leaves no entry; the player simply streams.
                 try? FileManager.default.removeItem(at: target)
@@ -138,9 +168,9 @@ final class PlaybackCache {
         }
     }
 
-    private func record(_ song: Song, bytes: Int64) {
+    private func record(_ song: Song, bytes: Int64, loudness: Double?) {
         entries[song.id] = Entry(id: song.id, title: song.title, artist: song.artist,
-                                 bytes: bytes, date: .now)
+                                 bytes: bytes, date: .now, loudness: loudness)
         save()
         trim(protectedID: MusicPlayer.shared.current?.id)
     }
@@ -205,7 +235,7 @@ final class PlaybackCache {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+        guard !isWaitingForFile, let data = try? JSONEncoder().encode(entries) else { return }
         try? data.write(to: Self.metadataURL, options: .atomic)
     }
 }

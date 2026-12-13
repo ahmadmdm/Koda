@@ -414,6 +414,7 @@ struct VideoSearchView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(OfflineStore.self) private var offline
     @Environment(NetworkStatus.self) private var network
+    @Environment(AppState.self) private var app
     @State private var query = ""
     @State private var submitted = ""
     @State private var filter: VideoSearchFilter = .all
@@ -535,6 +536,8 @@ struct VideoSearchView: View {
         }
         .onChange(of: filter) { startSearch() }
         .onChange(of: sort) { startSearch() }
+        // ⌘F from a hardware keyboard, as music search does: in video mode it only switched tabs.
+        .onChange(of: app.focusSearch) { searchFocused = true }
         .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() } }
     }
 

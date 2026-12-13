@@ -13,7 +13,12 @@ enum LyricsService {
         else if let plain = await MusicAPI.youtubeLyrics(for: song.id), !plain.isEmpty {
             result = Lyrics(synced: [], plain: plain, source: "YouTube Music")
         }
-        if let result { cache[song.id] = result }
+        if let result {
+            // One entry per song played (word-timed lyrics run to tens of kilobytes): bounded, or a
+            // player left running for days grows until iOS ends it.
+            if cache.count >= 100 { cache.removeAll() }
+            cache[song.id] = result
+        }
         return result
     }
 

@@ -3,6 +3,8 @@
 #
 #   tools/ota-installer/deploy/deploy.sh                       # defaults below
 #   tools/ota-installer/deploy/deploy.sh dev@206.168.214.225 tube.clo0.net
+#   OTA_KEYLESS_UNTIL=2027-01-10 tools/ota-installer/deploy/deploy.sh   # optional: end of the keyless
+#                                       # update grace period (default: 21 days after the first start)
 #
 # 1. rsync the code to <dir>/app and docker-compose.yml to <dir>
 # 2. copy secrets from ../installer-secrets (asc.env, server.env, AuthKey_*.p8) to <dir>/secrets (700/600);
@@ -51,7 +53,9 @@ COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - asc.env server.env "$P8_NAME" | ssh "$T
   "umask 077; mkdir -p '$REMOTE_DIR/secrets' && chmod 700 '$REMOTE_DIR/secrets' && tar -C '$REMOTE_DIR/secrets' -xf - && chmod 600 '$REMOTE_DIR/secrets'/*"
 
 # non-secret compose variables; the container runs as the ssh user's uid so it can read ./secrets
-ssh "$TARGET" "printf 'OTA_PUBLIC_HOST=%s\nASC_P8_NAME=%s\nAPP_UID=%s\nAPP_GID=%s\n' '$DOMAIN' '$P8_NAME' \"\$(id -u)\" \"\$(id -g)\" > '$REMOTE_DIR/.env'"
+KEYLESS_UNTIL="${OTA_KEYLESS_UNTIL:-}"
+[[ "$KEYLESS_UNTIL" =~ ^[0-9T:.+Z-]*$ ]] || { echo "OTA_KEYLESS_UNTIL must be an ISO date like 2027-01-10" >&2; exit 1; }
+ssh "$TARGET" "printf 'OTA_PUBLIC_HOST=%s\nASC_P8_NAME=%s\nAPP_UID=%s\nAPP_GID=%s\nOTA_KEYLESS_UNTIL=%s\n' '$DOMAIN' '$P8_NAME' \"\$(id -u)\" \"\$(id -g)\" '$KEYLESS_UNTIL' > '$REMOTE_DIR/.env'"
 
 # --- build & start ------------------------------------------------------------------------------
 echo "== docker compose up -d --build"

@@ -151,7 +151,10 @@ nonisolated extension String {
     /// "4:27" or "1:02:03" to seconds.
     var durationSeconds: Int? {
         let parts = split(separator: ":").compactMap { Int($0) }
-        guard !parts.isEmpty, parts.count == split(separator: ":").count, parts.count <= 3 else { return nil }
+        // A field of 18 digits (text from a title or channel name that only looks like a length)
+        // would overflow `* 60` and crash: no real length has a field anywhere near this.
+        guard !parts.isEmpty, parts.count == split(separator: ":").count, parts.count <= 3,
+              parts.allSatisfy({ $0.magnitude < 100_000_000 }) else { return nil }
         return parts.reduce(0) { $0 * 60 + $1 }
     }
 }

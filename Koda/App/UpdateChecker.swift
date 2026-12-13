@@ -10,6 +10,11 @@ import os
 /// when the embedded provisioning profile is missing or a development/enterprise one.
 /// Checks at launch and whenever the app becomes active, at most once every 6 hours (plus "check now").
 /// Failures are ignored silently.
+///
+/// The server only hands out download links to callers that prove they are this app: when it re-signs a
+/// build it writes its app key into the bundle as `OTAKey.txt` (sealed by the signature), and the check
+/// sends it as `X-OTA-Key`. Without a key (older builds, Xcode builds) the request is the plain one; the
+/// server then answers with links only during its transition period, otherwise without them (decodes to nil).
 @Observable
 @MainActor
 final class UpdateChecker {
@@ -17,6 +22,10 @@ final class UpdateChecker {
 
     nonisolated static let endpoint = URL(string: "https://tube.clo0.net/api/latest")!
     nonisolated static let interval: TimeInterval = 6 * 3600
+    /// The header that carries the app key to `/api/latest`.
+    nonisolated static let keyHeader = "X-OTA-Key"
+    /// The install server's app key from this build's bundle, if it has one (read once).
+    nonisolated static let appKey: String? = bundledKey()
 
     /// What `/api/latest` returns.
     nonisolated struct Update: Codable, Equatable, Sendable {
@@ -197,15 +206,43 @@ final class UpdateChecker {
         try? JSONDecoder().decode(Update.self, from: data)
     }
 
+    // MARK: - App key
+
+    /// `OTAKey.txt` in `bundle`, written there by the install server when it signs a build; nil when the
+    /// file is missing or does not look like a key.
+    nonisolated static func bundledKey(in bundle: Bundle = .main) -> String? {
+        guard let url = bundle.url(forResource: "OTAKey", withExtension: "txt"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return parseKey(data)
+    }
+
+    /// The server writes URL-safe base64 (letters, digits, `-`, `_`); surrounding whitespace is ignored.
+    nonisolated static func parseKey(_ data: Data) -> String? {
+        guard data.count <= 1024, let text = String(data: data, encoding: .utf8) else { return nil }
+        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+        guard (16...256).contains(key.utf8.count), key.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        return key
+    }
+
     // MARK: - Network
 
-    nonisolated static func fetchLatest() async -> Update? {
+    /// The `/api/latest` request, with the app key when there is one.
+    nonisolated static func latestRequest(key: String?) -> URLRequest {
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 10
-        config.timeoutIntervalForResource = 10
-        let session = URLSession(configuration: config)
+        if let key, !key.isEmpty {
+            request.setValue(key, forHTTPHeaderField: keyHeader)
+        }
+        return request
+    }
+
+    nonisolated static func fetchLatest(key: String? = appKey,
+                                        configuration: URLSessionConfiguration = .ephemeral) async -> Update? {
+        let request = latestRequest(key: key)
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 10
+        let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         do {
             let (data, response) = try await session.data(for: request)

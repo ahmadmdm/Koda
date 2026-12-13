@@ -22,7 +22,7 @@ def test_latest_404_without_build(client):
     r = client.get("/api/latest")
     assert r.status_code == 404
     assert r.json() == {"error": "no build"}
-    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers["cache-control"] == "no-store"
 
 
 def _publish(client, notes="إصلاحات وتحسينات"):
@@ -42,20 +42,25 @@ def _publish(client, notes="إصلاحات وتحسينات"):
 
 def test_latest_reports_current_build(client):
     build, _ = _publish(client)
-    r = client.get("/api/latest")
+    key = client.app_ref.state.settings.app_key()
+    r = client.get("/api/latest", headers={"X-OTA-Key": key})
     assert r.status_code == 200
-    assert r.headers["cache-control"] == "no-cache"
+    assert r.headers["cache-control"] == "no-store" and r.headers["vary"] == "X-OTA-Key"
     j = r.json()
-    assert set(j) == {"version", "build", "manifest_url", "itms_url", "published_at", "notes"}
+    assert list(j) == ["version", "build", "manifest_url", "itms_url", "published_at", "notes"]
     assert j["version"] == "5.4" and j["build"] == "7"
-    assert j["manifest_url"] == f"https://ota.example.test/b/{build['id']}/manifest.plist"
+    assert j["manifest_url"] == f"https://ota.example.test/b/{build['id']}/manifest.plist?k={key}"
     assert j["itms_url"].startswith("itms-services://?action=download-manifest&url=https%3A%2F%2F")
     assert unquote(j["itms_url"].split("url=", 1)[1]) == j["manifest_url"]
     assert j["notes"] == "إصلاحات وتحسينات"
     dt.datetime.strptime(j["published_at"], "%Y-%m-%dT%H:%M:%SZ")
     # nothing about devices, profiles or certificates
     assert "00008140" not in r.text and "udid" not in r.text.lower() and "profile" not in r.text.lower()
-    assert client.get(j["manifest_url"].replace("https://ota.example.test", "")).status_code == 200
+    assert client.get(j["manifest_url"]).status_code == 200
+    # a stranger, once no keyless grace is left: the version and the notes, nothing to download with
+    client.app_ref.state.grace.end_now()
+    j = client.get("/api/latest").json()
+    assert list(j) == ["version", "build", "published_at", "notes"] and j["build"] == "7"
 
 
 def test_latest_notes_from_header_and_null_when_empty(client):

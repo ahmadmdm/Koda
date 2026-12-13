@@ -7,6 +7,8 @@
    there are marked "removed" locally and drop out of the next build; a changed list triggers a rebuild.
 3. Daily SQLite backup (sqlite3 backup API) into <data>/backups/, newest 14 kept.
 4. Old build folders are deleted except the current and the previous one.
+5. Requests that never got past the enrolment profile are deleted once their link has expired (with their
+   one-time tokens); kv "request_audit" keeps how many were deleted.
 
 Never two runs at once (non-blocking lock); every error is logged and recorded, never raised to the loop.
 The result is stored in kv "maintenance" and shown on /admin.
@@ -24,7 +26,8 @@ from pathlib import Path
 
 from . import certs
 from .asc import ASCError
-from .db import DB, now
+from .db import DB, ENROLL_TTL, now
+from .udid import canon
 
 log = logging.getLogger("ota.maintenance")
 
@@ -33,6 +36,8 @@ FIRST_DELAY = 60            # let the server finish starting before talking to A
 RENEW_WITHIN = dt.timedelta(days=14)
 BACKUP_EVERY = 24 * 3600 - 15 * 60   # "daily", tolerant of the 6-hour cadence drifting a little
 BACKUPS_KEPT = 14
+SYNC_REJECTED = "device disabled or removed in App Store Connect"  # requests.error set by the device sync
+PURGE_AFTER = ENROLL_TTL + 3600      # never-enrolled requests: their enrolment link died at ENROLL_TTL
 
 
 def _parse_time(v) -> dt.datetime | None:
@@ -101,6 +106,19 @@ def backup_due(last: float | None, at: float) -> bool:
     return not last or at - last >= BACKUP_EVERY
 
 
+def purge_never_enrolled(db: DB, at: float) -> int:
+    """Delete requests whose enrolment link expired before any device answered (no UDID). The status page of
+    such a request said "expired" anyway; the row only kept two live-looking tokens around."""
+    with db.tx():
+        n = db.x("DELETE FROM requests WHERE status='awaiting_profile' AND udid IS NULL AND created_at<?",
+                 (at - PURGE_AFTER,))
+        if n:
+            audit = db.get("request_audit") or {}
+            db.put("request_audit", {**audit, "never_enrolled_deleted": int(audit.get("never_enrolled_deleted", 0)) + n,
+                                     "last_deleted_at": at})
+    return n
+
+
 # --- runner -----------------------------------------------------------------------------------------
 class Maintenance:
     def __init__(self, settings, db: DB, pipeline, interval: float = INTERVAL):
@@ -164,7 +182,7 @@ class Maintenance:
                 last_backup = started
 
         for name, step in (("renewal + device sync", self._apple_steps), ("backup", backup_step),
-                           ("cleanup", self._cleanup)):
+                           ("cleanup", self._cleanup), ("expired requests", self._purge_requests)):
             try:
                 step(actions)
             except Exception as e:
@@ -197,12 +215,14 @@ class Maintenance:
         reasons += profile_reasons(current, asc_profiles, at)
 
         # 2. device sync
+        listed_at = now()
         enabled = asc.enabled_ios_devices()
         enabled_udids = [d["attributes"]["udid"] for d in enabled]
         if not enabled_udids:
             # never wipe every device because of one odd answer; a build needs at least one device anyway
             raise ASCError(0, "App Store Connect returned no enabled iPhone/iPad devices; device sync skipped")
-        dropped_local = self._sync_devices({u.lower() for u in enabled_udids})
+        dropped_local = self._sync_devices({canon(u) for u in enabled_udids}, listed_at,
+                                           {canon(u) for u in build.get("udids") or []})
         if dropped_local:
             actions.append(f"marked {dropped_local} device(s) removed (disabled or deleted in App Store Connect)")
         added, dropped = device_changes(build.get("udids") or [], enabled_udids)
@@ -220,20 +240,34 @@ class Maintenance:
         else:
             actions.append("certificate, profiles and devices are current")
 
-    def _sync_devices(self, enabled_lower: set[str]) -> int:
+    def _sync_devices(self, enabled: set[str], listed_at: float | None = None,
+                      in_build: set[str] = frozenset()) -> int:
+        """`enabled`, `in_build`: canonical UDIDs. `listed_at`: when the enabled list was requested. A build job
+        runs concurrently with this; a device it registered after that moment is legitimately missing from the
+        list and must not be marked removed (that used to reject the friend's request for good)."""
         changed = 0
-        for d in self.db.q("SELECT udid FROM devices WHERE state='registered'"):
-            if d["udid"].lower() not in enabled_lower:
-                self.db.x("UPDATE devices SET state='removed', error=?, updated_at=? WHERE udid=?",
-                          ("disabled or removed in App Store Connect", now(), d["udid"]))
+        for d in self.db.q("SELECT udid, updated_at FROM devices WHERE state='registered'"):
+            if canon(d["udid"]) not in enabled:
+                if listed_at is not None and d["updated_at"] >= listed_at:
+                    continue  # registered while the list was being fetched; the next run decides
+                if self.db.x("UPDATE devices SET state='removed', error=?, updated_at=? "
+                             "WHERE udid=? AND state='registered'",
+                             ("disabled or removed in App Store Connect", now(), d["udid"])) != 1:
+                    continue
                 self.db.x("UPDATE requests SET status='rejected', error=?, updated_at=? "
                           "WHERE udid=? AND status IN ('ready','approved')",
-                          ("device disabled or removed in App Store Connect", now(), d["udid"]))
+                          (SYNC_REJECTED, now(), d["udid"]))
                 changed += 1
         for d in self.db.q("SELECT udid FROM devices WHERE state='removed'"):
-            if d["udid"].lower() in enabled_lower:  # re-enabled there by the owner
+            if canon(d["udid"]) in enabled:  # re-enabled there by the owner
                 self.db.x("UPDATE devices SET state='registered', error=NULL, updated_at=? WHERE udid=?",
                           (now(), d["udid"]))
+                # the requests this sync rejected come back too (they stayed "rejected" forever): ready if the
+                # published build already has the device, else approved until the rebuild that follows
+                self.db.x("UPDATE requests SET status=?, error=NULL, updated_at=? "
+                          "WHERE udid=? AND status='rejected' AND error=?",
+                          ("ready" if canon(d["udid"]) in in_build else "approved", now(), d["udid"],
+                           SYNC_REJECTED))
         return changed
 
     def _backup(self) -> str:
@@ -268,3 +302,8 @@ class Maintenance:
             shutil.rmtree(d, ignore_errors=True)
         if gone:
             actions.append(f"deleted {len(gone)} old build folder(s)")
+
+    def _purge_requests(self, actions: list[str]) -> None:
+        n = purge_never_enrolled(self.db, now())
+        if n:
+            actions.append(f"deleted {n} expired request(s) that never enrolled a device")

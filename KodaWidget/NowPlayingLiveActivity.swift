@@ -8,12 +8,12 @@ import WidgetKit
 /// Play/pause and next are the app's `AudioPlaybackIntent`s, which run in the app's process.
 struct NowPlayingLiveActivity: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: NowPlayingActivityAttributes.self) { context in
-            LiveActivityLockScreen(state: context.state)
-                .activityBackgroundTint(Color(red: 0.12, green: 0.1, blue: 0.2).opacity(0.85))
-                .activitySystemActionForegroundColor(.white)
-                .widgetURL(URL(string: "koda://nowplaying"))
-        } dynamicIsland: { context in
+        // Both closures (and the Dynamic Island's regions) may be called off the main thread: their parameters
+        // aren't @MainActor, and a main-actor closure would trap there on Swift's isolation check. @Sendable,
+        // they only make view values; the main-actor modifiers sit in `NowPlayingLockScreenRoot`'s body.
+        ActivityConfiguration(for: NowPlayingActivityAttributes.self) { @Sendable context in
+            NowPlayingLockScreenRoot(state: context.state)
+        } dynamicIsland: { @Sendable context in
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -51,6 +51,18 @@ struct NowPlayingLiveActivity: Widget {
             .widgetURL(URL(string: "koda://nowplaying"))
             .keylineTint(Color(red: 0.4, green: 0.31, blue: 0.64))
         }
+    }
+}
+
+/// What the Lock Screen closure returns, from any thread; its body (main actor) adds the activity's modifiers.
+nonisolated struct NowPlayingLockScreenRoot: View {
+    let state: NowPlayingActivityAttributes.ContentState
+
+    @MainActor var body: some View {
+        LiveActivityLockScreen(state: state)
+            .activityBackgroundTint(Color(red: 0.12, green: 0.1, blue: 0.2).opacity(0.85))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(URL(string: "koda://nowplaying"))
     }
 }
 

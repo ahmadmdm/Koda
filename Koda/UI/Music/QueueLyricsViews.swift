@@ -122,8 +122,13 @@ struct LyricsPanel: View {
             guard translate, let synced = lyrics?.synced, !synced.isEmpty else { return }
             translationError = nil
             do {
-                translations = try await Self.translate(session, lines: synced)
+                let found = try await Self.translate(session, lines: synced)
+                // The next song's lyrics came in while this ran: these lines are the old song's, and
+                // keyed by line number they would show under the new song's lines.
+                guard lyrics?.synced == synced else { return }
+                translations = found
             } catch {
+                guard lyrics?.synced == synced else { return }
                 // A missing language pack or a failed request: keep the original lyrics readable.
                 translationError = error.localizedDescription
             }
@@ -153,9 +158,10 @@ struct LyricsPanel: View {
     }
 
     private func requestTranslationIfNeeded() {
-        guard translate, lyrics?.isSynced == true else { translations = [:]; return }
-        translationConfig = nil
-        translationConfig = TranslationSession.Configuration(source: nil, target: targetLanguage)
+        // Whatever arrived for the previous song's lines while these loaded is not for these.
+        translations = [:]
+        guard translate, lyrics?.isSynced == true else { return }
+        translationConfig = LyricsTranslation.configuration(after: translationConfig, target: targetLanguage)
     }
 
     /// Opens "Share lyrics" with the lines shown now, `tapped` (an index into the synced lines) picked.
@@ -264,6 +270,22 @@ struct LyricsPanel: View {
                 .padding(.trailing, 16)
             }
         }
+    }
+}
+
+/// Starting a lyrics translation again for the song now playing.
+nonisolated enum LyricsTranslation {
+    /// The configuration that makes `.translationTask` run for the lines on screen now. A new
+    /// configuration for the same language equals the one in use (both version 0), and setting nil
+    /// then that one in the same update is no change at all, so after the first song nothing was
+    /// translated again: only `invalidate()` starts a translation with the same languages.
+    static func configuration(after current: TranslationSession.Configuration?,
+                              target: Locale.Language) -> TranslationSession.Configuration {
+        guard var config = current, config.target == target else {
+            return TranslationSession.Configuration(source: nil, target: target)
+        }
+        config.invalidate()
+        return config
     }
 }
 

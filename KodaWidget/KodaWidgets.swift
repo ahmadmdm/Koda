@@ -63,8 +63,12 @@ nonisolated struct NowPlayingProvider: TimelineProvider {
 
 struct NowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "KodaNowPlaying", provider: NowPlayingProvider()) { entry in
-            NowPlayingWidgetView(entry: entry)
+        // WidgetKit may call this closure off the main thread: its parameter isn't @MainActor (unlike
+        // RelevanceConfiguration's). Under the target's main-actor default a plain closure here is main-actor
+        // isolated and starts with Swift's isolation check, which traps off the main thread (as WindowGroup's
+        // did in the app). @Sendable, it only makes `NowPlayingWidgetRoot`; the views come from its body.
+        StaticConfiguration(kind: "KodaNowPlaying", provider: NowPlayingProvider()) { @Sendable entry in
+            NowPlayingWidgetRoot(entry: entry)
         }
         .configurationDisplayName("Now Playing")
         .description("The song playing in Koda, with controls and what comes next.")
@@ -72,6 +76,14 @@ struct NowPlayingWidget: Widget {
                             .accessoryRectangular, .accessoryCircular, .accessoryInline])
         .contentMarginsDisabled()
     }
+}
+
+/// What the configuration's closure returns, from any thread; `NowPlayingWidgetView` (main actor, with its
+/// environment) is made in its body.
+nonisolated struct NowPlayingWidgetRoot: View {
+    let entry: NowPlayingEntry
+
+    @MainActor var body: some View { NowPlayingWidgetView(entry: entry) }
 }
 
 struct NowPlayingWidgetView: View {

@@ -88,7 +88,9 @@ final class VideoPlayerModel {
         }
     }
 
-    @ObservationIgnored let player = AVPlayer()
+    /// Replaced after a media services reset, which leaves every AVPlayer made before it dead
+    /// (`mediaServicesWereReset`). Observed, so the watch page's player view takes the new one.
+    private(set) var player = AVPlayer()
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var rateObservation: NSKeyValueObservation?
@@ -142,25 +144,20 @@ final class VideoPlayerModel {
     /// (`AdaptiveHLS`) when YouTube's own HLS can't play; and the videos that already used it.
     @ObservationIgnored private var adaptiveFormats: (id: String, formats: [AdaptiveFormat])?
     @ObservationIgnored private var adaptiveTriedIds: Set<String> = []
+    /// The item whose failure `itemFailed` already took up. One failure is reported twice (the
+    /// status turning `.failed`, and `failedToPlayToEndTime`), and the second report, arriving while
+    /// the proxy fallback was starting, cancelled it or reloaded over the item it then played.
+    @ObservationIgnored private weak var reportedFailure: AVPlayerItem?
+    /// The last position the player reported, by video: a player dead after a media services reset
+    /// may no longer say where it was.
+    @ObservationIgnored private var lastTick: (id: String, time: Double)?
+    /// A video reloaded after a media services reset while it was paused: it stays paused.
+    @ObservationIgnored private var pausedAfterResetId: String?
 
     var library: LibraryStore { .shared }
 
     init() {
-        player.allowsExternalPlayback = true
-        // Koda chooses the audio rendition itself: the original track unless the viewer picks a dub,
-        // rather than AVPlayer's automatic match to the device language.
-        player.appliesMediaSelectionCriteriaAutomatically = false
-        // Keep the sound going when the app leaves the screen without Picture in Picture.
-        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.2, preferredTimescale: 600), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.tick(t.seconds) }
-        }
-        rateObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] p, _ in
-            Task { @MainActor in self?.playbackStateChanged(p.timeControlStatus != .paused) }
-        }
-        speedObservation = player.observe(\.rate) { @Sendable [weak self] _, _ in
-            Task { @MainActor in self?.updateNowPlaying(); self?.rememberChannelSpeed() }
-        }
+        configure(player)
         // Any seek (scrubbing, chapters, SponsorBlock, the Lock Screen) moves the published position.
         jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: nil, queue: .main) { [weak self] note in
             let jumped = (note.object as AnyObject?).map(ObjectIdentifier.init)
@@ -184,7 +181,7 @@ final class VideoPlayerModel {
             let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
             MainActor.assumeIsolated {
                 guard let self, let failed, let current = self.player.currentItem, failed == ObjectIdentifier(current) else { return }
-                self.itemFailed(message)
+                self.reportFailure(of: current, message: message)
             }
         }
         // A car's Bluetooth link returning should resume what was playing; a reset audio system
@@ -198,10 +195,7 @@ final class VideoPlayerModel {
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.current != nil, !self.isCasting else { return }
-                self.retry()
-            }
+            MainActor.assumeIsolated { self?.mediaServicesWereReset() }
         }
         // Leaving the screen or quitting: keep where the video was, and write it now.
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
@@ -214,12 +208,81 @@ final class VideoPlayerModel {
         }
     }
 
+    /// The player's settings and its observers: the first player's, or the one made after a reset.
+    private func configure(_ player: AVPlayer) {
+        player.allowsExternalPlayback = true
+        // Koda chooses the audio rendition itself: the original track unless the viewer picks a dub,
+        // rather than AVPlayer's automatic match to the device language.
+        player.appliesMediaSelectionCriteriaAutomatically = false
+        // Keep the sound going when the app leaves the screen without Picture in Picture.
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.2, preferredTimescale: 600), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.tick(t.seconds) }
+        }
+        // A replaced player's last reports, still on their way, say nothing about the new one.
+        rateObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] p, _ in
+            let id = ObjectIdentifier(p), playing = p.timeControlStatus != .paused
+            Task { @MainActor in
+                guard let self, ObjectIdentifier(self.player) == id else { return }
+                self.playbackStateChanged(playing)
+            }
+        }
+        speedObservation = player.observe(\.rate) { @Sendable [weak self] p, _ in
+            let id = ObjectIdentifier(p)
+            Task { @MainActor in
+                guard let self, ObjectIdentifier(self.player) == id else { return }
+                self.updateNowPlaying()
+                self.rememberChannelSpeed()
+            }
+        }
+    }
+
+    /// The media server restarted (`mediaServicesWereReset`). Every AVPlayer made before is dead and
+    /// the audio session has lost its setup: Apple's answer is a new player and the session set up
+    /// again. Reloading into the old player (as before) left the video silent and still. The new
+    /// player gets the old one's speed and mute, the page's player view follows it, and the video is
+    /// loaded where it was, paused if it was paused.
+    private func mediaServicesWereReset() {
+        playbackLog.error("media services were reset: new video player")
+        let old = player
+        let wasPlaying = isPlaying
+        let position: Double? = current.flatMap { video in
+            let t = elapsed
+            if t > 0 { return t }
+            return lastTick?.id == video.id ? lastTick?.time : nil
+        }
+        if let timeObserver { old.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        rateObservation = nil
+        speedObservation = nil
+        itemStatusObservation = nil
+        old.pause()
+        old.replaceCurrentItem(with: nil)
+        let fresh = AVPlayer()
+        fresh.defaultRate = old.defaultRate
+        fresh.isMuted = old.isMuted
+        player = fresh
+        configure(fresh)
+        if NowPlayingOwner.isVideo { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
+        guard let video = current else { return }
+        // The receiver plays on while cast; `castEnded` brings it back here.
+        guard !isCasting else { return }
+        // Where it was, for the reload to start from (as `itemFailed` does before its reload).
+        if let position, trackingId == video.id, !video.isLive, !IncognitoMode.isOn {
+            library.savePosition(video.id, position, duration: duration)
+        }
+        trackingId = nil
+        pausedAfterResetId = wasPlaying || isLoading ? nil : video.id
+        retry(automatic: true)
+    }
+
     func open(_ video: Video, queue: [Video] = []) {
         open(video, queue: queue, fromUserQueue: false)
     }
 
     /// Reloads the current video after an error, keeping whether it came from the user's queue.
-    func retry() {
+    /// `automatic` when the viewer didn't ask for it (see `reload`).
+    func retry(automatic: Bool = false) {
         guard let video = current else { return }
         failureCounts[video.id] = 0
         failedCacheIds.remove(video.id)
@@ -228,7 +291,7 @@ final class VideoPlayerModel {
         adaptiveTriedIds.remove(video.id)
         stopPlaybackProxy()
         retryTask?.cancel()
-        reload(video, queue: queue, fromUserQueue: playingFromUserQueue)
+        reload(video, queue: queue, fromUserQueue: playingFromUserQueue, automatic: automatic)
     }
 
     /// Starts a loopback proxy for `upstream`, or returns nil when it can't listen.
@@ -286,16 +349,24 @@ final class VideoPlayerModel {
 
     /// Opens the same video again without closing the watch page (the public `open` is a no-op
     /// while the video is current, and a full close would dismiss and re-present the page).
-    private func reload(_ video: Video, queue: [Video], fromUserQueue: Bool) {
+    /// An automatic retry leaves things as they were: a minimized video isn't opened full screen,
+    /// and music the listener started meanwhile keeps playing while the video loads and waits.
+    private func reload(_ video: Video, queue: [Video], fromUserQueue: Bool, automatic: Bool = false) {
+        let presented = isPresented
         current = nil
-        open(video, queue: queue, fromUserQueue: fromUserQueue, isReload: true)
+        open(video, queue: queue, fromUserQueue: fromUserQueue, isReload: true,
+             takesOver: !automatic || NowPlayingOwner.isVideo)
+        if automatic { isPresented = presented }
     }
 
-    private func open(_ video: Video, queue: [Video], fromUserQueue: Bool, isReload: Bool = false) {
-        NowPlayingOwner.claim(.video)
-        MusicPlayer.shared.pause()
+    private func open(_ video: Video, queue: [Video], fromUserQueue: Bool, isReload: Bool = false, takesOver: Bool = true) {
+        if takesOver {
+            NowPlayingOwner.claim(.video)
+            MusicPlayer.shared.pause()
+        }
         if current?.id == video.id { isPresented = true; return }
         if !isReload {
+            pausedAfterResetId = nil
             // A video opened again starts with a clean slate: what failed the last time it played
             // (the proxy already used, the MP4 already tried, the retries spent) must not make this
             // load skip its recovery, or leave its spinner up when the stream can't be resolved.
@@ -346,8 +417,10 @@ final class VideoPlayerModel {
         trackingId = nil
         if isCasting { CastManager.shared.stopMedia() }
         castTask?.cancel()
-        // A load still running would otherwise put the closed video's item back in the player.
+        // A load still running would otherwise put the closed video's item back in the player, and a
+        // retry still waiting would reload the same video if it is opened again within its wait.
         loadTask?.cancel()
+        retryTask?.cancel()
         itemStatusObservation = nil
         isLoading = false
         player.pause()
@@ -438,7 +511,8 @@ final class VideoPlayerModel {
         isLoading = true
         trackingId = nil
         player.replaceCurrentItem(with: nil)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        // Not under music that owns playback (an automatic retry): `play()` sets it when the video plays.
+        if NowPlayingOwner.isVideo { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
         loadTask = Task {
             async let detailsTask = try? VideoAPI.watch(video.id)
             async let segmentsTask = Self.sponsorSegments(video.id)
@@ -458,7 +532,8 @@ final class VideoPlayerModel {
                     watchItem(item, for: video)
                     await loadAudioTracks(item, originalLanguage: nil)
                     let duration = (try? await asset.load(.duration).seconds) ?? 0
-                    if duration.isFinite, duration > 0 { knownDuration = duration }
+                    // Not over the length of a video opened meanwhile.
+                    if duration.isFinite, duration > 0, current?.id == video.id { knownDuration = duration }
                     let start = await resumePosition(item, videoId: video.id, isLive: false)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     guard player.currentItem === item else { break playback }
@@ -523,6 +598,9 @@ final class VideoPlayerModel {
                             playProgressive(video, at: start, url: mp4)
                             break playback
                         }
+                        // `loopbackPlaybackURL` first stops the proxy in use: after the waits above, that
+                        // may be the proxy of a video opened meanwhile.
+                        guard !Task.isCancelled, current?.id == video.id else { return }
                         let missing = check.missing
                         if proxied == nil, !missing.isEmpty, let local = await loopbackPlaybackURL(for: url) {
                             guard !Task.isCancelled, current?.id == video.id else { return }
@@ -578,7 +656,7 @@ final class VideoPlayerModel {
                     retryTask = Task {
                         try? await Task.sleep(for: .seconds(1.5 + Double(attempts) * 1.5))
                         guard !Task.isCancelled, current?.id == video.id else { return }
-                        reload(video, queue: autoQueue, fromUserQueue: fromUserQueue)
+                        reload(video, queue: autoQueue, fromUserQueue: fromUserQueue, automatic: true)
                         retryTask = nil
                     }
                     updateNowPlaying()
@@ -674,10 +752,13 @@ final class VideoPlayerModel {
             fallbackTask = Task {
                 let proxied = await loopbackPlaybackURL(for: hls.url)
                 guard !Task.isCancelled else { return }
-                guard let proxied, current?.id == video.id else {
+                guard current?.id == video.id else {
                     usingProxyIds.remove(video.id)
                     return
                 }
+                // The proxy couldn't listen: go on to the next way to play it (the video stays in
+                // `usingProxyIds`, so this isn't tried again) rather than spin with no error.
+                guard let proxied else { itemFailed(message); return }
                 playProxied(video, at: position, url: proxied)
             }
             return
@@ -717,7 +798,7 @@ final class VideoPlayerModel {
             retryTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5 + Double(attempts) * 1.5))
                 guard let self, !Task.isCancelled, self.current?.id == video.id else { return }
-                self.reload(video, queue: autoQueue, fromUserQueue: fromUserQueue)
+                self.reload(video, queue: autoQueue, fromUserQueue: fromUserQueue, automatic: true)
                 self.retryTask = nil
             }
             updateNowPlaying()
@@ -742,7 +823,8 @@ final class VideoPlayerModel {
         errorMessage = nil
         Task {
             if position > 1 { await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
-            guard current?.id == video.id, !Task.isCancelled else { return }
+            // Music started meanwhile (like `startPlayback`): it keeps playing, and the video waits.
+            guard current?.id == video.id, !Task.isCancelled, NowPlayingOwner.isVideo else { return }
             player.play()
             isPlaying = true
             updateNowPlaying()
@@ -770,7 +852,8 @@ final class VideoPlayerModel {
         errorMessage = nil
         Task {
             if position > 1 { await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
-            guard current?.id == video.id, !Task.isCancelled else { return }
+            // Music started meanwhile (like `startPlayback`): it keeps playing, and the video waits.
+            guard current?.id == video.id, !Task.isCancelled, NowPlayingOwner.isVideo else { return }
             player.play()
             isPlaying = true
             updateNowPlaying()
@@ -793,7 +876,8 @@ final class VideoPlayerModel {
         errorMessage = nil
         Task {
             if position > 1 { await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
-            guard current?.id == video.id, !Task.isCancelled else { return }
+            // Music started meanwhile (like `startPlayback`): it keeps playing, and the video waits.
+            guard current?.id == video.id, !Task.isCancelled, NowPlayingOwner.isVideo else { return }
             player.play()
             isPlaying = true
             updateNowPlaying()
@@ -822,9 +906,16 @@ final class VideoPlayerModel {
             let message = item.error?.localizedDescription
             Task { @MainActor in
                 guard let self, self.current?.id == video.id, self.player.currentItem === item else { return }
-                self.itemFailed(message)
+                self.reportFailure(of: item, message: message)
             }
         }
+    }
+
+    /// The player's item failed: recover once per item, however many ways AVFoundation says so.
+    private func reportFailure(of item: AVPlayerItem, message: String?) {
+        guard reportedFailure !== item else { return }
+        reportedFailure = item
+        itemFailed(message)
     }
 
     private func applyCaptions(_ captions: [CaptionTrack]) {
@@ -847,6 +938,7 @@ final class VideoPlayerModel {
 
     private func tick(_ t: Double) {
         guard t.isFinite, !isCasting else { return }
+        if let id = current?.id, trackingId == id { lastTick = (id, t) }
         updateCaption(t)
         skipSponsorSegment(at: t)
         saveProgressPeriodically()
@@ -1070,8 +1162,7 @@ final class VideoPlayerModel {
 
     private func loadAudioTracks(_ item: AVPlayerItem, originalLanguage: String?) async {
         guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible), group.options.count > 1 else { return }
-        audibleGroup = group
-        audibleOptions = [:]
+        var found: [String: AVMediaSelectionOption] = [:]
         var options: [AudioTrackOption] = []
         for option in group.options {
             // The HLS NAME ("العربية - dubbed", "American English - original") is the option's title metadata;
@@ -1086,12 +1177,17 @@ final class VideoPlayerModel {
             let isOriginal = lowerTitle.contains("original")
                 || (!lowerTitle.contains("dubbed") && tag != nil && tag == originalLanguage)
             let name = tag.flatMap { Locale.current.localizedString(forIdentifier: $0) } ?? option.displayName
-            guard audibleOptions[name] == nil else { continue }
-            audibleOptions[name] = option
+            guard found[name] == nil else { continue }
+            found[name] = option
             var track = AudioTrackOption(name: name, language: tag, isOriginal: isOriginal, isDubbed: lowerTitle.contains("dubbed"))
             track.rawName = name
             options.append(track)
         }
+        // Another video (or a fallback item) replaced this one while its renditions loaded: they
+        // aren't the player's, and selecting one would hand the new item another asset's group.
+        guard player.currentItem === item else { return }
+        audibleGroup = group
+        audibleOptions = found
         audioTracks = options.sorted { $0.isOriginal && !$1.isOriginal }
         if let original = audioTracks.first(where: \.isOriginal) ?? audioTracks.first { selectAudio(original) }
     }
@@ -1260,6 +1356,11 @@ extension VideoPlayerModel {
     /// The loaded video starts: on the receiver while a Cast session is up, else here.
     fileprivate func startPlayback(at start: Double) {
         guard NowPlayingOwner.isVideo else { return }
+        // Reloaded after a media services reset while it was paused: it stays paused, ready.
+        if let held = pausedAfterResetId, held == current?.id {
+            pausedAfterResetId = nil
+            return
+        }
         if CastManager.shared.isConnected {
             let t = player.currentTime().seconds
             castCurrent(at: max(start, t.isFinite ? t : 0), autoplay: true)

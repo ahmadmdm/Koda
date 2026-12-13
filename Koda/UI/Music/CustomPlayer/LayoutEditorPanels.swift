@@ -242,6 +242,11 @@ struct AddBlockPanel: View {
     var model: LayoutEditorModel
     var onCarry: (LayoutBlockKind, LayoutAction?, CGPoint) -> Void
     var onDrop: (LayoutBlockKind, LayoutAction?, CGPoint) -> Void
+    /// The carry ended without a drop: the system cancelled it (the scroll view took the touch, a call).
+    var onCancel: () -> Void = {}
+    /// True while a piece is carried. A cancelled gesture never calls `onEnded`, and without this the
+    /// piece's picture stayed over the editor and the panel stayed faded.
+    @GestureState private var carrying = false
 
     private struct Piece: Hashable {
         var kind: LayoutBlockKind
@@ -274,6 +279,8 @@ struct AddBlockPanel: View {
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 28, style: .continuous))
         .padding(.horizontal, Spacing.xs)
+        // After a drop `onDrop` has already put the piece down; after a cancel this takes it away.
+        .onChange(of: carrying) { _, isCarrying in if !isCarrying { onCancel() } }
     }
 
     private func group(_ title: LocalizedStringKey, _ pieces: [Piece]) -> some View {
@@ -305,6 +312,9 @@ struct AddBlockPanel: View {
         }
         .gesture(LongPressGesture(minimumDuration: 0.25)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(EditorSpace.root)))
+            .updating($carrying) { value, isCarrying, _ in
+                if case .second(true, _?) = value { isCarrying = true }
+            }
             .onChanged { value in
                 if case .second(true, let drag?) = value { onCarry(piece.kind, piece.action, drag.location) }
             }

@@ -145,7 +145,12 @@ nonisolated enum Mp4FlacDemuxer {
         default: size = size32
         }
         guard size >= header else { return nil }
-        return Box(type: type, payloadStart: position + header, end: min(position + size, limit))
+        // The server's file is not trusted: a 64-bit size near UInt64.max would overflow `position +
+        // size`, and a 16-byte header past the parent's end would put the payload after the box's
+        // end (`end - payloadStart` then underflows). Both trap; clamp, or there is no box.
+        let end = size > limit - position ? limit : position + size
+        guard position + header <= end else { return nil }
+        return Box(type: type, payloadStart: position + header, end: end)
     }
 
     private static func find(_ handle: FileHandle, from: Box, path: [String]) throws -> Box? {

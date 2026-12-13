@@ -7,6 +7,7 @@ any bundle are signed by rcodesign as part of their parent, without entitlements
 """
 from __future__ import annotations
 
+import hashlib
 import plistlib
 import shutil
 import struct
@@ -112,8 +113,29 @@ def code_signature_blobs(binary: Path) -> list[dict[int, bytes]]:
     return result
 
 
-def verify_bundle(bundle: Path, expected_entitlements: dict, profile: bytes) -> list[str]:
-    """Structural checks of a signed bundle. Returns a list of problems (empty = OK)."""
+def sealed_problems(bundle: Path, sealed: dict[str, bytes]) -> list[str]:
+    """Each file (path relative to the bundle) must hold exactly these bytes and be listed with their SHA-256
+    in the signature's sealed resources (CodeResources `files2`); otherwise iOS refuses the install."""
+    problems = []
+    try:
+        files2 = plistlib.loads((bundle / "_CodeSignature" / "CodeResources").read_bytes()).get("files2") or {}
+    except (OSError, plistlib.InvalidFileException, ValueError):
+        files2 = {}
+    for rel, data in sealed.items():
+        entry = files2.get(rel)
+        digest = entry.get("hash2") if isinstance(entry, dict) else None
+        f = bundle / rel
+        if not f.is_file() or f.is_symlink() or f.read_bytes() != data:
+            problems.append(f"{bundle.name}: {rel} is missing or changed")
+        elif digest != hashlib.sha256(data).digest():
+            problems.append(f"{bundle.name}: {rel} is not sealed by the signature")
+    return problems
+
+
+def verify_bundle(bundle: Path, expected_entitlements: dict, profile: bytes,
+                  sealed: dict[str, bytes] | None = None) -> list[str]:
+    """Structural checks of a signed bundle. Returns a list of problems (empty = OK).
+    `sealed`: files that must be covered by the signature (see `sealed_problems`)."""
     problems = []
     emb = bundle / "embedded.mobileprovision"
     if not emb.exists():
@@ -122,6 +144,8 @@ def verify_bundle(bundle: Path, expected_entitlements: dict, profile: bytes) -> 
         problems.append(f"{bundle.name}: embedded.mobileprovision is not the new profile")
     if not (bundle / "_CodeSignature" / "CodeResources").exists():
         problems.append(f"{bundle.name}: _CodeSignature/CodeResources missing")
+    elif sealed:
+        problems += sealed_problems(bundle, sealed)
     with open(bundle / "Info.plist", "rb") as f:
         exe = bundle / plistlib.load(f)["CFBundleExecutable"]
     for i, blobs in enumerate(code_signature_blobs(exe)):

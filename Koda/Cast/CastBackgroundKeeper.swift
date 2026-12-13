@@ -44,6 +44,14 @@ enum CastBackgroundKeeper {
         castLog.info("background keeper stopped")
     }
 
+    /// The media server restarted: the loop's player died with it, and a silent app is suspended
+    /// in the background (taking the receiver's proxy with it). A new one, if it was running.
+    static func restartAfterReset() {
+        guard player != nil else { return }
+        player = nil
+        start()
+    }
+
     /// After an interruption (a call) iOS stops every player; casting goes on, so does the loop.
     static func resumeIfNeeded() {
         guard let player, !player.isPlaying else { return }

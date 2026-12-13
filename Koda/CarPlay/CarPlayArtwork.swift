@@ -25,15 +25,19 @@ enum CarPlayArtwork {
     static func image(_ url: URL?) async -> UIImage? {
         guard let url else { return nil }
         if let hit = cache.object(forKey: url as NSURL) { return hit }
-        let image: UIImage?
-        if url.isFileURL {
-            image = UIImage(contentsOfFile: url.path)
-        } else {
-            image = (try? await session.data(from: url)).flatMap { UIImage(data: $0.0) }
+        var data: Data?
+        if !url.isFileURL {
+            data = try? await session.data(from: url).0
+            if data == nil { return nil }
         }
-        // Covers come at 544 px; the largest CarPlay slot is far smaller.
-        guard let image else { return nil }
-        let small = image.preparingThumbnail(of: CGSize(width: 300, height: 300)) ?? image
+        // Reading the file and decoding (`preparingThumbnail` decodes the whole cover) happen off the main
+        // actor: a page of a hundred songs used to decode a hundred covers on it, stalling both screens.
+        let small = await Task.detached(priority: .utility) { [data] () -> UIImage? in
+            guard let image = data.flatMap(UIImage.init(data:)) ?? (url.isFileURL ? UIImage(contentsOfFile: url.path) : nil) else { return nil }
+            // Covers come at 544 px; the largest CarPlay slot is far smaller.
+            return image.preparingThumbnail(of: CGSize(width: 300, height: 300)) ?? image
+        }.value
+        guard let small else { return nil }
         cache.setObject(small, forKey: url as NSURL)
         return small
     }
@@ -91,5 +95,68 @@ enum CarPlayArtwork {
     static func color(argb: UInt32) -> UIColor {
         UIColor(red: CGFloat((argb >> 16) & 0xff) / 255, green: CGFloat((argb >> 8) & 0xff) / 255,
                 blue: CGFloat(argb & 0xff) / 255, alpha: 1)
+    }
+}
+
+/// The drawn tiles (mixes, moods, playlists without a cover, Up Next), by name, so lists rebuilt
+/// every few seconds don't draw them again. Each is about 1 MB (480 px square), and a dictionary
+/// kept one per playlist and mood for the whole drive. Bounded by what the tiles weigh, the least
+/// recently used going first, and emptied on a memory warning; a tile that went is drawn again.
+@MainActor
+final class CarPlayTileCache {
+    private var tiles: [String: (image: UIImage, cost: Int)] = [:]
+    /// Names, least recently used first.
+    private var order: [String] = []
+    private var total = 0
+    private let costLimit: Int
+    private var observer: NSObjectProtocol?
+
+    init(costLimit: Int = 32 * 1024 * 1024) {
+        self.costLimit = costLimit
+        observer = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.removeAll() }
+        }
+    }
+
+    isolated deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    subscript(name: String) -> UIImage? {
+        get {
+            guard let entry = tiles[name] else { return nil }
+            order.removeAll { $0 == name }
+            order.append(name)
+            return entry.image
+        }
+        set {
+            remove(name)
+            guard let newValue else { return }
+            let cost = Self.cost(of: newValue)
+            tiles[name] = (newValue, cost)
+            order.append(name)
+            total += cost
+            // The newest stays even alone over the limit: it is on screen.
+            while total > costLimit, order.count > 1 { remove(order[0]) }
+        }
+    }
+
+    func removeAll() {
+        tiles.removeAll()
+        order.removeAll()
+        total = 0
+    }
+
+    private func remove(_ name: String) {
+        guard let entry = tiles.removeValue(forKey: name) else { return }
+        order.removeAll { $0 == name }
+        total -= entry.cost
+    }
+
+    /// The decoded bitmap's size in bytes.
+    nonisolated static func cost(of image: UIImage) -> Int {
+        let pixels = image.size.width * image.scale * image.size.height * image.scale
+        return pixels.isFinite ? Int(pixels) * 4 : 0
     }
 }

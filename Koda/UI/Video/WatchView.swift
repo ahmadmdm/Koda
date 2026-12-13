@@ -302,6 +302,12 @@ struct WatchView: View {
     @State private var width: CGFloat = 0
     /// How far the page is pulled down by a drag on the video or the top bar (see `pullEnded`).
     @State private var pull: CGFloat = 0
+    /// True while the top bar is being dragged. A drag the system cancels (a call, Control Center,
+    /// a sheet taking the touch) never calls `onEnded`, and the page stayed pulled down and shrunk;
+    /// this resetting is what notices.
+    @GestureState private var draggingBar = false
+    /// A top-bar drag moved the page and `onEnded` hasn't settled it yet.
+    @State private var barPulling = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     enum SidePanel: Hashable { case related, comments }
@@ -354,6 +360,16 @@ struct WatchView: View {
         .offset(y: pull)
         .opacity(1 - min(pull / 1000, 0.3))
         .onAppear { pull = 0 }
+        .onChange(of: draggingBar) { _, dragging in
+            guard !dragging else { return }
+            // Checked a moment later, whichever SwiftUI reports first: after `onEnded` the page has
+            // already sprung back or gone; after a cancel it springs back here.
+            Task { @MainActor in
+                guard barPulling else { return }
+                barPulling = false
+                pullEnded(0, velocity: 0)
+            }
+        }
         .sheet(isPresented: $showComments) {
             if let token = model.details?.commentsToken { CommentsView(token: token, count: model.details?.commentCount) }
         }
@@ -431,12 +447,15 @@ struct WatchView: View {
         .contentShape(Rectangle())
         // Pulling the bar down minimizes too; taps still reach its buttons.
         .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($draggingBar) { _, dragging, _ in dragging = true }
             .onChanged { v in
                 guard pull > 0 || (v.translation.height > 0 && v.translation.height > abs(v.translation.width) * 1.5) else { return }
+                if !barPulling { barPulling = true }
                 pull = max(0, v.translation.height)
             }
             .onEnded { v in
-                guard pull > 0 else { return }
+                guard barPulling else { return }
+                barPulling = false
                 pullEnded(max(0, v.translation.height), velocity: v.velocity.height)
             })
     }

@@ -39,7 +39,14 @@ nonisolated enum SubscriptionImport {
 
     enum ImportError: LocalizedError {
         case tooLarge
-        var errorDescription: String? { String(localized: "That file is too large to be a subscriptions export.") }
+        /// Another profile became active while the handles were resolved.
+        case profileChanged
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge: String(localized: "That file is too large to be a subscriptions export.")
+            case .profileChanged: String(localized: "The profile changed while importing, so no channels were followed. Import the file again.")
+            }
+        }
     }
 
     /// Reads whichever export the file at `url` is.
@@ -334,6 +341,8 @@ enum SubscriptionImporter {
     static func run(_ url: URL, library: LibraryStore = .shared) async throws -> Summary {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
+        // The profile the list is for: the profiles stay switchable while handles resolve.
+        let profile = library.profiles.activeId
         let file = try await Task.detached(priority: .userInitiated) { try SubscriptionImport.read(contentsOf: url) }.value
         var summary = Summary(foreign: file.foreignServiceEntries)
         var channels: [ChannelSummary] = []
@@ -348,6 +357,7 @@ enum SubscriptionImporter {
                 summary.unresolved += 1
             }
         }
+        guard library.profiles.activeId == profile else { throw SubscriptionImport.ImportError.profileChanged }
         let outcome = library.followOnDevice(channels)
         summary.added = outcome.added.count
         summary.existing = outcome.existing

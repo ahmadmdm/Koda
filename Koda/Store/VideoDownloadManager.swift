@@ -87,8 +87,13 @@ final class VideoDownloadManager {
     @ObservationIgnored private var loading = true
     /// The store couldn't be read: leave the offline packages alone rather than delete what it no longer lists.
     @ObservationIgnored private var skipOrphanCleanup = false
-    /// The store file exists but couldn't be opened: never overwrite it with an empty one.
+    /// The store file exists but couldn't be opened (locked: launched before the first unlock after
+    /// a reboot): never overwrite it with an empty one, and leave the session's tasks alone until
+    /// it has been read (`retryLockedStore`).
     @ObservationIgnored private var storeBlocked = false
+    /// Session events that came while the store was locked: whose download they are isn't known
+    /// until it has been read. Handled in order once it has.
+    @ObservationIgnored private var lockedEvents: [() -> Void] = []
     /// Auto-retries after a refused stream, so a cancel in the meantime wins.
     @ObservationIgnored private var retryTokens: [String: UUID] = [:]
 
@@ -112,25 +117,14 @@ final class VideoDownloadManager {
     private struct Store: Codable { var items: [DownloadedVideo] = []; var pending: [String: PendingVideoDownload] = [:] }
 
     init() {
-        var raw = try? Data(contentsOf: Self.storeURL)
-        if raw == nil, FileManager.default.fileExists(atPath: Self.storeURL.path) {
+        if let read = Self.readStore() {
+            items = read.store.items
+            pending = read.store.pending
+            skipOrphanCleanup = !read.intact
+        } else {
             // The file is there but couldn't be read (still locked, say): don't replace it.
             skipOrphanCleanup = true
             storeBlocked = true
-            raw = nil
-        }
-        if let raw {
-            if let store = try? JSONDecoder().decode(Store.self, from: raw) {
-                items = store.items
-                pending = store.pending
-            } else {
-                // Keep the unreadable file aside (a schema from another build, a bad restore) and,
-                // above all, don't let the orphan sweep delete packages it still refers to.
-                skipOrphanCleanup = true
-                let aside = Self.storeURL.deletingPathExtension()
-                    .appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
-                try? FileManager.default.moveItem(at: Self.storeURL, to: aside)
-            }
         }
         loading = false
         Self.removeStalePartials()
@@ -138,7 +132,54 @@ final class VideoDownloadManager {
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
         session = AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: delegate, delegateQueue: .main)
+        ProtectedDataRetry.observe { [weak self] in self?.retryLockedStore() }
         Task { await reattach() }
+    }
+
+    /// The store file's downloads, and whether it was read whole; nil while it is there but locked.
+    /// One that doesn't decode is kept aside (a schema from another build, a bad restore) and,
+    /// above all, the orphan sweep mustn't delete packages it still refers to (`intact` false).
+    private static func readStore() -> (store: Store, intact: Bool)? {
+        switch ProtectedFile.read(storeURL) {
+        case .missing: return (Store(), true)
+        case .locked: return nil
+        case .data(let raw):
+            if let store = try? JSONDecoder().decode(Store.self, from: raw) { return (store, true) }
+            let aside = storeURL.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date.now.timeIntervalSince1970)).json")
+            try? FileManager.default.moveItem(at: storeURL, to: aside)
+            return (Store(), false)
+        }
+    }
+
+    /// Reads the store that was locked at launch, handles what the session reported meanwhile, and
+    /// only then picks up its running tasks: `reattach` cancelled every task the empty store didn't
+    /// list, losing all the downloads in progress.
+    private func retryLockedStore() {
+        guard storeBlocked, let read = Self.readStore() else { return }
+        let merged = Self.merged(stored: read.store.items, storedPending: read.store.pending, memory: items, memoryPending: pending)
+        loading = true
+        items = merged.items
+        pending = merged.pending
+        loading = false
+        storeBlocked = false
+        skipOrphanCleanup = !read.intact
+        save()
+        let events = lockedEvents
+        lockedEvents = []
+        for event in events { event() }
+        Task { await reattach() }
+    }
+
+    /// The store read late, with what changed in memory before it could be: the downloads it lists
+    /// plus any that finished or started meanwhile (those are newer, so they win).
+    nonisolated static func merged(stored: [DownloadedVideo], storedPending: [String: PendingVideoDownload],
+                                   memory: [DownloadedVideo], memoryPending: [String: PendingVideoDownload])
+        -> (items: [DownloadedVideo], pending: [String: PendingVideoDownload]) {
+        let finished = Set(memory.map(\.id))
+        let items = memory + stored.filter { !finished.contains($0.id) }
+        var pending = storedPending.merging(memoryPending) { _, newer in newer }
+        for id in finished { pending[id] = nil }
+        return (items, pending)
     }
 
     // MARK: Queries
@@ -404,6 +445,9 @@ final class VideoDownloadManager {
     /// After a relaunch: picks up the session's running tasks, and marks downloads whose task is gone
     /// (an audio-only download, or a task the system dropped) as failed so they can be retried.
     private func reattach() async {
+        // Which download a task belongs to isn't known while the store is locked; `retryLockedStore`
+        // comes back here once it has been read.
+        guard !storeBlocked else { return }
         let tasks = await session.allTasks
         for task in tasks {
             guard let id = task.taskDescription, let asset = task as? AVAssetDownloadTask else { continue }
@@ -456,6 +500,10 @@ final class VideoDownloadManager {
     }
 
     fileprivate func willDownload(_ id: String, to location: URL, task: Int? = nil) {
+        if storeBlocked {
+            lockedEvents.append { [weak self] in self?.willDownload(id, to: location, task: task) }
+            return
+        }
         guard !isStale(id, task: task) else {
             // The old task's package: nothing will ever refer to it.
             cancelledPaths[id] = Self.relative(location)
@@ -473,6 +521,11 @@ final class VideoDownloadManager {
     }
 
     fileprivate func completed(_ id: String, location: URL?, error: (any Error)?, task: Int? = nil) {
+        if storeBlocked {
+            // Handled as a finish of a download nobody asked for, the package would be deleted.
+            lockedEvents.append { [weak self] in self?.completed(id, location: location, error: error, task: task) }
+            return
+        }
         if let path = cancelledPaths.removeValue(forKey: id) { try? FileManager.default.removeItem(at: Self.absolute(path)) }
         // The cancelled task of an earlier try: the running one owns `pending` and the package.
         if isStale(id, task: task) { return }

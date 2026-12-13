@@ -81,6 +81,9 @@ final class MusicPlayer {
     @ObservationIgnored private var chosenId: String?
     /// Failed loads per song, for a short automatic recovery before showing an error.
     @ObservationIgnored private var failureCounts: [String: Int] = [:]
+    /// Songs whose playback-cache copy failed to play: it was removed, and they stream from now on
+    /// rather than being cached again into the same failure (as `VideoPlayerModel` does).
+    @ObservationIgnored private var failedCacheIds: Set<String> = []
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     /// Crossfade: a second player carries the next song in while the current one fades out.
     @ObservationIgnored private var crossfadePlayer: AVPlayer?
@@ -167,8 +170,10 @@ final class MusicPlayer {
                     if self.isPlaying || self.wantsPlayback { self.stopPlayback() }
                 case .newDeviceAvailable:
                     // A car's Bluetooth link came back: resume what the listener was hearing.
-                    let shouldResume = self.wantsPlayback
-                        || (self.resumeOnBluetooth && self.current != nil && self.currentTime > 5)
+                    let shouldResume = Self.resumesOnNewRoute(
+                        wantsPlayback: self.wantsPlayback, resumeOnBluetooth: self.resumeOnBluetooth,
+                        hasSong: self.current != nil, position: self.currentTime,
+                        isBluetoothOrCar: self.isBluetoothOrCarRoute, videoOwnsPlayback: NowPlayingOwner.isVideo)
                     if shouldResume, !self.isPlaying, self.player.currentItem?.status == .readyToPlay {
                         self.wantsPlayback = true
                         self.player.playImmediately(atRate: self.rate)
@@ -181,12 +186,7 @@ final class MusicPlayer {
             }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.current != nil, !self.isCasting else { return }
-                let position = self.currentTime
-                self.resolved.removeAll()
-                self.load(autoplay: self.wantsPlayback, resumeAt: position)
-            }
+            MainActor.assumeIsolated { self?.mediaServicesWereReset() }
         }
         // Going to the background, keep the play record's listened time current, which is otherwise
         // written every 30 seconds.
@@ -219,6 +219,7 @@ final class MusicPlayer {
         playbackLog.info("play \(songs[startAt].id, privacy: .public) \(songs[startAt].title, privacy: .public) radio=\(radio)")
         retryTask?.cancel()
         failureCounts.removeAll()
+        failedCacheIds.removeAll()
         commitListening()
         // "Don't play this again": a blocked song is left out of what plays after the one picked.
         let blocked = AffinityStore.shared.blockedIds
@@ -281,12 +282,21 @@ final class MusicPlayer {
     }
 
     func move(from source: IndexSet, to destination: Int) {
-        guard current != nil else { return }
         // Offsets are relative to `upNext`.
-        var next = upNext
-        next.move(fromOffsets: source, toOffset: destination)
+        guard current != nil, let next = Self.moving(upNext, from: source, to: destination) else { return }
         queue = Array(queue[...index]) + next
         saveSession()
+    }
+
+    /// `upNext` with the rows at `source` moved to `destination`, or nil when an offset isn't in it
+    /// (a command from another device, a row drawn before the song changed): `move(fromOffsets:)`
+    /// traps on a destination past the end.
+    nonisolated static func moving(_ upNext: [Song], from source: IndexSet, to destination: Int) -> [Song]? {
+        guard !source.isEmpty, source.allSatisfy({ upNext.indices.contains($0) }),
+              (0...upNext.count).contains(destination) else { return nil }
+        var next = upNext
+        next.move(fromOffsets: source, toOffset: destination)
+        return next
     }
 
     func removeFromUpNext(at offsets: IndexSet) {
@@ -318,11 +328,17 @@ final class MusicPlayer {
 
     func play() {
         guard let song = current else { return }
-        // A deliberate Play after the automatic recovery gave up gets a fresh set of attempts.
+        // A deliberate Play after the automatic recovery gave up gets a fresh set of attempts. One
+        // during a retry's wait loads now: the retry is cancelled here, and `isLoading` (still up
+        // from the failure) no longer means a load is running; waiting for it left the spinner up.
+        var cancelledRetry = false
         if player.currentItem == nil {
             failureCounts[song.id] = 0
+            cancelledRetry = retryTask.map { !$0.isCancelled } ?? false
             retryTask?.cancel()
+            retryTask = nil
         }
+        let loadRunning = isLoading && !cancelledRetry
         wantsPlayback = true
         claimAudio()
         if isCasting {
@@ -332,7 +348,7 @@ final class MusicPlayer {
                 cast.play()
                 isPlaying = true
                 updateNowPlaying()
-            } else if isLoading {
+            } else if loadRunning {
                 isPlaying = true
             } else {
                 load(autoplay: true, resumeAt: currentTime)
@@ -347,7 +363,7 @@ final class MusicPlayer {
         if player.currentItem == nil || itemSongId != song.id {
             // The player holds nothing, or still the previous song: let the running load start this
             // one, or load it at the saved position.
-            if isLoading { isPlaying = true; updateNowPlaying() } else { load(autoplay: true, resumeAt: currentTime) }
+            if loadRunning { isPlaying = true; updateNowPlaying() } else { load(autoplay: true, resumeAt: currentTime) }
             return
         }
         player.playImmediately(atRate: rate)
@@ -479,6 +495,9 @@ final class MusicPlayer {
 
     private func load(autoplay: Bool, resumeAt: Double = 0) {
         guard let song = current else { return }
+        // A song picked (or a cast started) during an overlap: the overlap would fade this load's
+        // song out on the shared player and swap in the old queue's next song when it finished.
+        cancelCrossfade()
         loadTask?.cancel()
         learnedId = nil
         statusObservation = nil
@@ -511,7 +530,9 @@ final class MusicPlayer {
                 // readyToPlay or failure is never missed.
                 self.statusObservation = item.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
                     Task { @MainActor in
-                        guard let self, self.current?.id == song.id else { return }
+                        // Only while it's the player's item: a failure also posts `failedToPlayToEndTime`,
+                        // and handling it twice spent two of the three retries on one failure.
+                        guard let self, self.current?.id == song.id, self.player.currentItem === item else { return }
                         if item.status == .readyToPlay {
                             self.isLoading = false
                             // Kept apart from the exact length: AVPlayer misreads fragmented m4a (see TrackTiming).
@@ -560,7 +581,10 @@ final class MusicPlayer {
                     self.retryTask?.cancel()
                     self.retryTask = Task { [weak self] in
                         try? await Task.sleep(for: .seconds(1.0 + Double(attempts)))
-                        guard let self, !Task.isCancelled, self.current?.id == song.id else { return }
+                        // Not cancelled, so still `retryTask`: no longer waiting (see `play()`).
+                        guard let self, !Task.isCancelled else { return }
+                        self.retryTask = nil
+                        guard self.current?.id == song.id else { return }
                         self.load(autoplay: self.wantsPlayback, resumeAt: resume)
                     }
                     self.updateNowPlaying()
@@ -586,6 +610,15 @@ final class MusicPlayer {
         playbackLog.error("item failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
         LosslessStreamSource.shared.playbackFailed(song.id)
         guard current?.id == song.id else { return }
+        // The playback cache's copy is what failed (or ended early): a damaged file fails the same way
+        // every time, and every retry and every later play picked it before the stream. Remove it and
+        // stream instead.
+        if Self.failedFromCache(playing: (player.currentItem?.asset as? AVURLAsset)?.url,
+                                cached: PlaybackCache.shared.localURL(for: song.id), error: error) {
+            playbackLog.error("cached copy of \(song.id, privacy: .public) failed: removed, streaming instead")
+            failedCacheIds.insert(song.id)
+            PlaybackCache.shared.remove(song.id)
+        }
         let attempts = failureCounts[song.id, default: 0]
         // A refused URL is usually an expired link or visitor token. Cars lose and regain the
         // Bluetooth link constantly, so try a few times with fresh links before giving up.
@@ -603,9 +636,11 @@ final class MusicPlayer {
             retryTask?.cancel()
             retryTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.0 + Double(attempts)))
-                guard let self, !Task.isCancelled, self.current?.id == song.id else { return }
-                self.load(autoplay: self.wantsPlayback, resumeAt: resume)
+                // Not cancelled, so still `retryTask`: no longer waiting (see `play()`).
+                guard let self, !Task.isCancelled else { return }
                 self.retryTask = nil
+                guard self.current?.id == song.id else { return }
+                self.load(autoplay: self.wantsPlayback, resumeAt: resume)
             }
             updateNowPlaying()
             return
@@ -627,8 +662,13 @@ final class MusicPlayer {
         }
         if let local = DownloadManager.shared.localURL(for: song.id) { return (local, nil) }
         if !isCasting, let lossless = await LosslessStreamSource.shared.url(for: song) { return (lossless, nil) }
-        // A song played before: its copy survives a dead connection.
-        if let cached = PlaybackCache.shared.localURL(for: song.id) { return (cached, nil) }
+        // A song played before: its copy survives a dead connection. Its loudness goes with it, or
+        // volume normalisation skipped every cached song, and so nearly every song after the first
+        // (the next ones are cached ahead).
+        let useCache = !failedCacheIds.contains(song.id)
+        if useCache, let cached = PlaybackCache.shared.localURL(for: song.id) {
+            return (cached, PlaybackCache.shared.loudness(for: song.id) ?? resolved[song.id]?.loudness)
+        }
         if let cached = resolved[song.id], cached.expires > .now { return (cached.url, cached.loudness) }
         let info: StreamInfo
         do {
@@ -654,12 +694,14 @@ final class MusicPlayer {
         // Keep the audio locally so a dropped connection (a car's Bluetooth link, a tunnel) does
         // not end the song. Wait briefly for the first play, then fall back to streaming while
         // the copy finishes in the background.
-        if let local = await PlaybackCache.shared.prepare(url: url, song: song, wait: cacheWait) {
+        if useCache, let local = await PlaybackCache.shared.prepare(url: url, song: song, loudness: info.loudnessDb, wait: cacheWait) {
             return (local, info.loudnessDb)
         }
-        // Only when it differs: writing `queue` re-saves the session and redraws Up Next.
-        if let i = queue.firstIndex(where: { $0.id == song.id }), info.duration > 0, queue[i].duration != Int(info.duration) {
-            queue[i].duration = Int(info.duration)
+        // Only when it differs: writing `queue` re-saves the session and redraws Up Next. The length
+        // comes off the network: `Int(_:)` traps on an infinite or out-of-range value.
+        if let i = queue.firstIndex(where: { $0.id == song.id }), info.duration > 0,
+           let seconds = Int(exactly: info.duration.rounded(.down)), queue[i].duration != seconds {
+            queue[i].duration = seconds
         }
         return (url, info.loudnessDb)
     }
@@ -710,8 +752,13 @@ final class MusicPlayer {
     private func installTimeObserver(on player: AVPlayer) {
         player.automaticallyWaitsToMinimizeStalling = true
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
-            // While casting, the position comes from the receiver (`castTick`).
-            MainActor.assumeIsolated { if self?.isCasting == false { self?.tick(time.seconds) } }
+            MainActor.assumeIsolated {
+                // While casting, the position comes from the receiver (`castTick`). The previous song's
+                // item, still in the player while the next song loads, reports its time once more when
+                // `load` pauses it: taken as the new song's position, a retried load resumed there.
+                guard let self, !self.isCasting, self.itemSongId == self.current?.id else { return }
+                self.tick(time.seconds)
+            }
         }
         // A stall (a weak signal in the car) keeps `isPlaying` but stops the audio: Now Playing
         // must stop counting too, or the car's elapsed time runs ahead of the song.
@@ -727,6 +774,51 @@ final class MusicPlayer {
     private func removeTimeObserver(from player: AVPlayer) {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+    }
+
+    /// Whether a failed item was playing the playback cache's copy of its song, which is then damaged.
+    /// Not when it streamed or played a download, nor when the media server restarted: that fails
+    /// every item, the file is fine.
+    nonisolated static func failedFromCache(playing: URL?, cached: URL?, error: (any Error)?) -> Bool {
+        guard let playing, let cached, playing.isFileURL else { return false }
+        if let error = error as NSError?, error.domain == AVFoundationErrorDomain,
+           error.code == AVError.Code.mediaServicesWereReset.rawValue { return false }
+        return playing.standardizedFileURL == cached.standardizedFileURL
+    }
+
+    /// The media server restarted (`mediaServicesWereReset`). Every AVPlayer made before is dead and
+    /// the audio session has lost its setup: Apple's answer is a new player and the session set up
+    /// again, not a new item in the old player (which stayed silent). The song is loaded into the new
+    /// one where it was, playing only if the listener wanted it to.
+    private func mediaServicesWereReset() {
+        playbackLog.error("media services were reset: new player")
+        let position = currentTime
+        cancelCrossfade()
+        loadTask?.cancel()
+        retryTask?.cancel()
+        retryTask = nil
+        statusObservation = nil
+        removeTimeObserver(from: player)
+        player.replaceCurrentItem(with: nil)
+        player = AVPlayer()
+        installTimeObserver(on: player)
+        itemSongId = nil
+        if !NowPlayingOwner.isVideo {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+        }
+        // Casting: the receiver plays on; the silent loop that keeps A! running died with the server.
+        if isCasting {
+            CastBackgroundKeeper.restartAfterReset()
+            return
+        }
+        guard current != nil else {
+            isPlaying = false
+            isLoading = false
+            updateNowPlaying()
+            return
+        }
+        resolved.removeAll()
+        load(autoplay: wantsPlayback && !NowPlayingOwner.isVideo, resumeAt: position)
     }
 
     private func normalizedVolume(_ loudness: Double?) -> Float {
@@ -1125,6 +1217,16 @@ final class MusicPlayer {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains {
             $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .carAudio
         }
+    }
+
+    /// Whether an output that just appeared carries the music on: what the listener wanted to hear,
+    /// or with "Resume when Bluetooth connects" the paused song on a Bluetooth or car route. Never
+    /// while a video owns playback (it started over the video), nor for wired headphones plugged
+    /// in while paused.
+    nonisolated static func resumesOnNewRoute(wantsPlayback: Bool, resumeOnBluetooth: Bool, hasSong: Bool,
+                                              position: Double, isBluetoothOrCar: Bool, videoOwnsPlayback: Bool) -> Bool {
+        guard !videoOwnsPlayback else { return false }
+        return wantsPlayback || (resumeOnBluetooth && isBluetoothOrCar && hasSong && position > 5)
     }
 
     func stop() {

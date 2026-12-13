@@ -2,12 +2,25 @@
 from __future__ import annotations
 
 import plistlib
+import unicodedata
 import uuid
 from pathlib import Path
 
 from . import cms
+from .udid import canon
 
 ATTRIBUTES = ["UDID", "PRODUCT", "VERSION", "DEVICE_NAME"]  # no IMEI / serial
+# bidi embeddings/overrides/isolates: they reorder the text around them on /admin and in Telegram
+_BIDI_CONTROLS = frozenset(map(chr, (*range(0x202A, 0x202F), *range(0x2066, 0x206A))))
+
+
+def one_line(value, limit: int) -> str:
+    """Client-supplied text (device name/model/version, the name typed on the landing page) as one plain
+    display line. The device answer is not authenticated, so these are attacker-controlled: line breaks
+    forged extra lines (e.g. a fake link) in the owner's Telegram message, bidi overrides disguised names."""
+    text = "".join(" " if ch in _BIDI_CONTROLS or unicodedata.category(ch) in ("Cc", "Zl", "Zp") else ch
+                   for ch in str(value))
+    return " ".join(text.split())[:limit]
 
 
 def build(base_url: str, enroll_token: str, *, title: str = "A!", identifier: str = "com.koda.ota.enroll") -> bytes:
@@ -50,13 +63,16 @@ def parse_device_response(body: bytes) -> dict:
         info = plistlib.loads(content)
     except Exception as e:
         raise ValueError("device response is not a property list") from e
+    if not isinstance(info, dict):  # a plist array/string used to escape as AttributeError (HTTP 500)
+        raise ValueError("device response is not a dictionary")
     udid = str(info.get("UDID", "")).strip()
-    if not udid or len(udid) > 64 or not all(c.isalnum() or c == "-" for c in udid):
+    # ASCII only: str.isalnum() also accepts e.g. Arabic-Indic digits, which no UDID has
+    if not udid or len(udid) > 64 or not udid.isascii() or not all(c.isalnum() or c == "-" for c in udid):
         raise ValueError("device response has no valid UDID")
     return {
-        "udid": udid,
-        "product": str(info.get("PRODUCT", ""))[:64],
-        "version": str(info.get("VERSION", ""))[:32],
-        "device_name": str(info.get("DEVICE_NAME", ""))[:100],
+        "udid": canon(udid),
+        "product": one_line(info.get("PRODUCT", ""), 64),
+        "version": one_line(info.get("VERSION", ""), 32),
+        "device_name": one_line(info.get("DEVICE_NAME", ""), 100),
         "challenge": str(info.get("CHALLENGE", "")),
     }

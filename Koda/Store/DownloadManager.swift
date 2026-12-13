@@ -47,11 +47,13 @@ final class DownloadManager {
     }
 
     func download(_ songs: [Song]) {
+        // The profile asking: a switch before a download finishes must not list it in the other one.
+        let profile = library.profiles.activeId
         for song in songs where !song.isLocal && !isDownloaded(song.id) && active[song.id] == nil {
             active[song.id] = .queued
             pending.append(song)
             let token = UUID()
-            tasks[song.id] = (token, Task { await self.run(song, token: token) })
+            tasks[song.id] = (token, Task { await self.run(song, token: token, profile: profile) })
         }
     }
 
@@ -70,12 +72,47 @@ final class DownloadManager {
         library.data.downloads.removeAll { $0.song.id == id }
     }
 
+    /// Removes several downloads at once (smart downloads turned off, or trimming its list). Whether
+    /// another profile still lists a file is read once for all of them, off the main actor: `delete`
+    /// decodes every other profile's whole library for each song, and thirty songs took seconds on
+    /// the main thread.
+    func delete(_ ids: Set<String>, bySmartDownloads: Bool) async {
+        if !bySmartDownloads { for id in ids { SmartDownloads.shared.userRemoved(id) } }
+        let removed = library.data.downloads.filter { ids.contains($0.song.id) }
+        guard !removed.isEmpty else { return }
+        library.data.downloads.removeAll { ids.contains($0.song.id) }
+        let others = library.profiles.otherLibraryURLs(than: library.profiles.activeId)
+        let keptElsewhere = await Task.detached(priority: .utility) { LibraryStore.downloadFileNames(listedIn: others) }.value
+        // Nil: another profile's library can't be read now (locked), and may list any of them.
+        guard let keptElsewhere else { return }
+        // Listed again meanwhile (downloaded once more, or the library of a profile switched to): kept.
+        let files = Self.filesToRemove(removed, keptElsewhere: keptElsewhere, listedNow: Set(library.data.downloads.map(\.fileName)))
+        let directory = Self.directory
+        await Task.detached(priority: .utility) {
+            for name in files { try? FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
+        }.value
+    }
+
+    /// The files of `removed` that nothing lists any more: not another profile, not the library now.
+    nonisolated static func filesToRemove(_ removed: [DownloadedSong], keptElsewhere: Set<String>, listedNow: Set<String>) -> [String] {
+        var seen = Set<String>()
+        return removed.map(\.fileName).filter { !keptElsewhere.contains($0) && !listedNow.contains($0) && seen.insert($0).inserted }
+    }
+
     func retry(_ song: Song) { active[song.id] = nil; pending.removeAll { $0.id == song.id }; download([song]) }
 
     var totalBytes: Int64 { library.data.downloads.reduce(0) { $0 + $1.bytes } }
 
-    private func run(_ song: Song, token: UUID) async {
-        if await LosslessDownloads.handled(song, by: self) { if tasks[song.id]?.token == token { tasks[song.id] = nil }; return }
+    /// A finished file no profile could list (its profile was deleted meanwhile): nothing would
+    /// ever show or remove it.
+    static func removeUnlisted(_ fileName: String, library: LibraryStore) {
+        guard !library.data.downloads.contains(where: { $0.fileName == fileName }),
+              !library.downloadFileIsKeptByAnotherProfile(fileName) else { return }
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
+    }
+
+    private func run(_ song: Song, token: UUID, profile: UUID?) async {
+        if await LosslessDownloads.handled(song, by: self, profile: profile) { if tasks[song.id]?.token == token { tasks[song.id] = nil }; return }
         let fileName = "\(song.id).m4a"
         let target = Self.directory.appendingPathComponent(fileName)
         do {
@@ -88,16 +125,19 @@ final class DownloadManager {
             // Cancelled (or replaced by a newer download of this song) while the last bytes arrived.
             guard tasks[song.id]?.token == token, !Task.isCancelled else {
                 // Remove an orphan file, but never the completed file of a newer download recorded
-                // meanwhile (its task cleared itself, so `tasks` alone cannot tell the two apart).
-                if tasks[song.id] == nil, !library.data.downloads.contains(where: { $0.song.id == song.id }) {
+                // meanwhile (its task cleared itself, so `tasks` alone cannot tell the two apart),
+                // nor the file another profile downloaded the same song into.
+                if tasks[song.id] == nil, !library.data.downloads.contains(where: { $0.song.id == song.id }),
+                   !library.downloadFileIsKeptByAnotherProfile(fileName) {
                     try? FileManager.default.removeItem(at: target)
                 }
                 return
             }
             var saved = song
             if saved.duration == nil, info.duration > 0 { saved.duration = Int(info.duration) }
-            library.data.downloads.removeAll { $0.song.id == song.id }
-            library.data.downloads.insert(DownloadedSong(song: saved, fileName: fileName, bytes: bytes, date: .now), at: 0)
+            if !library.recordDownload(DownloadedSong(song: saved, fileName: fileName, bytes: bytes, date: .now), for: profile) {
+                Self.removeUnlisted(fileName, library: library)
+            }
             active[song.id] = nil
             pending.removeAll { $0.id == song.id }
         } catch {

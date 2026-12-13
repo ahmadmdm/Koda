@@ -11,8 +11,12 @@ nonisolated enum AccountAPI {
 
     /// Name, handle and picture from `account/account_menu`, stored on the account that asked.
     @concurrent static func refreshProfile() async {
-        guard let account = AccountSession.shared.active,
-              let root = try? await api.music("account/account_menu", [:]) else { return }
+        guard let account = AccountSession.shared.active else { return }
+        // Signed as that account, not whichever is active when the request goes out: a profile or
+        // account switch meanwhile would otherwise store the other account's name and picture on it.
+        guard let root = try? await AccountSession.$signingAccount.withValue(account.id, operation: {
+            try await api.music("account/account_menu", [:])
+        }) else { return }
         let header = root.first("activeAccountHeaderRenderer")
         // A deleted or expired session is answered with a signed-out 200 without this header:
         // updating the profile then would clear the "expired" warning and keep dead cookies in use.

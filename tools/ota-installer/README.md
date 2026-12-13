@@ -11,6 +11,19 @@
 3. برمز دعوة صالح: يُقبل فورًا. بدونه: ينتظر موافقتك في `/admin` (وتصلك رسالة Telegram إن فعّلتها).
 4. الخادم يسجّل الجهاز، ينشئ ملفات Ad Hoc للتطبيق وللإضافتين (الويدجت والمشاركة)، يوقّع، وتتحول الصفحة إلى زر «تثبيت».
 
+## روابط التنزيل محمية
+
+ملف IPA يحوي ملف التوزيع، وفيه UDID كل أجهزة الأصدقاء؛ لذلك لا يُنزَّل إلا برمز في الرابط نفسه (مثبّت iOS لا يرسل
+كوكيز ولا ترويسات):
+
+- **رابط التثبيت** (`/i/…`) خاص بكل طلب: يحمل رمز الطلب، ويعمل ما دام الطلب جاهزًا (يتوقف إن رُفض أو خرج الجهاز).
+- **مفتاح التطبيق:** سرّ عشوائي يُولَّد مرة واحدة في `data/signing/app.key`، ويضعه الخادم داخل التطبيق
+  (`Koda.app/OTAKey.txt`) **قبل** التوقيع في كل نسخة؛ التطبيق يرسله مع فحص التحديث (`X-OTA-Key`) فيحصل على رابط يعمل.
+- بلا رمز صالح: `/b/…` يرد 404، و`/api/latest` يعطي الإصدار والملاحظات فقط. المحاولات الخاطئة محدودة لكل شبكة.
+- **فترة سماح للنسخ القديمة** (حتى 57، بلا مفتاح): لمدة 21 يومًا بعد أول تشغيل لهذا الإصدار من الخادم (أو حتى
+  `OTA_KEYLESS_UNTIL`) يحصل فحصها على رابط مؤقت (12 ساعة) لتتحدث إلى نسخة تحمل المفتاح. في `/admin` عدد الفحوص
+  بلا مفتاح آخر 7 أيام، وموعد نهاية الفترة، وزر «إنهاء فترة السماح الآن».
+
 ## الأسرار (خارج المستودع)
 
 `/Users/ahmadalmubarak/Documents/koda/installer-secrets/` (صلاحيات 700، والملفات 600):
@@ -85,11 +98,29 @@ with `rcodesign` (Linux), and serves an `itms-services://` install page.
 - **Upload:** `scripts/upload-ipa.sh` (SSH into the container, default) or `--https https://tube.clo0.net`.
 - **Pinned tools:** rcodesign (apple-codesign) 0.29.0, SHA-256 checked in the Dockerfile; Python deps in
   `requirements.txt`.
-- **Update check (public):** `GET /api/latest` -> `{version, build, manifest_url, itms_url, published_at, notes}`
-  of the published build (404 when none; `Cache-Control: no-cache`). Release notes are set at upload:
-  the admin form, `POST /admin/api/upload?notes=...`, or header `X-OTA-Notes` (percent-encoded UTF-8).
+- **Downloads need a credential in the URL** (`ota/access.py`; iOS's installer sends no cookies/headers, and the IPA's
+  profile lists every friend's UDID): `/b/<build>/manifest.plist` and `A.ipa` answer 404 without one, and the
+  manifest repeats it in the IPA URL. `?t=<request id>` from a friend's install page (only while that request is
+  ready); `?k=<app key>` for the app; `?g=<expiry>.<HMAC>` during the keyless grace period. Only the current and the
+  previous build are ever served. Wrong credentials: 20 per 15 min per network, then 429. uvicorn's access log is
+  filtered so credentials and request ids never reach `docker logs`.
+- **App key:** generated once into `<data>/signing/app.key` (600); every re-signed build gets it as
+  `Koda.app/OTAKey.txt`, written before signing so the signature seals it (the job refuses a build where it isn't).
+  The app sends it as `X-OTA-Key`. To rotate: delete the file, restart, publish a build (apps with the old key then
+  update only through their install links or the grace period).
+- **Update check:** `GET /api/latest` -> `{version, build, manifest_url, itms_url, published_at, notes}` with a valid
+  `X-OTA-Key` (links carry `?k=`); without one, `{version, build, published_at, notes}` only -- except during the
+  **keyless grace period** for apps built before the key (<= 57), which get links with a 12-hour token. The period
+  ends at `OTA_KEYLESS_UNTIL` (ISO date; `OTA_KEYLESS_UNTIL=... deploy/deploy.sh` or server.env), else 21 days after
+  this version first started (kv `keyless_grace`), or from /admin ("end it now"; final). /admin counts keyless checks
+  over the last 7 days (with app builds from the User-Agent). 404 when no build; `Cache-Control: no-store`,
+  `Vary: X-OTA-Key`. Release notes are set at upload: the admin form, `POST /admin/api/upload?notes=...`, or header
+  `X-OTA-Notes` (percent-encoded UTF-8).
 - **Maintenance (in the app process, every 6 h, first run ~1 min after start; `OTA_MAINTENANCE=0` disables):**
   renews certificate/profiles 14 days before expiry or when revoked/invalid/missing in App Store Connect,
   re-syncs devices (disabled/deleted there -> dropped from the next build), daily SQLite backup to
-  `<data>/backups/` (newest 14 kept), deletes build folders except current + previous. Status on `/admin`.
+  `<data>/backups/` (newest 14 kept), deletes build folders except current + previous, deletes requests that never
+  enrolled a device once their link expired (count kept in kv `request_audit`). Status on `/admin`.
+- **UDIDs** are stored upper case and compared case-insensitively (`ota/udid.py`); older rows are migrated at start.
+- **Apple's `Retry-After`** is honoured up to 120 s per retry.
 - **If the app's targets or entitlements change:** run `scripts/sync_project_config.py` and redeploy.

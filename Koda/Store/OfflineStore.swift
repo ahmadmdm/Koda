@@ -11,10 +11,27 @@ final class OfflineStore {
 
     private let directory: URL
 
+    /// The most snapshots kept. Every watch page, transcript and search opened leaves one (tens of
+    /// kilobytes), in Application Support, which iOS never purges: without a bound the folder grows
+    /// for as long as the app is used. Home's snapshots are rewritten on each load, so they stay.
+    nonisolated static let maximumFiles = 400
+
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         directory = base.appendingPathComponent("Offline", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = directory
+        Task.detached(priority: .background) { Self.prune(directory, keeping: Self.maximumFiles) }
+    }
+
+    /// Removes all but the `limit` most recently written snapshots.
+    nonisolated static func prune(_ directory: URL, keeping limit: Int) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+                                                  options: .skipsHiddenFiles)) ?? []
+        guard files.count > limit else { return }
+        let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
+        for (file, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(limit) { try? fm.removeItem(at: file) }
     }
 
     // MARK: Generic

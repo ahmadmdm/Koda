@@ -36,6 +36,9 @@ final class VideoPlaybackCache: NSObject {
     /// Videos removed (or cleared) while their copy was still downloading: their late completion
     /// must not bring the entry back.
     @ObservationIgnored private var removedIds: Set<String> = []
+    /// video-playback-cache.json is there but couldn't be read (locked: launched before the first
+    /// unlock after a reboot). Saving would forget every cached video; read again once it opens.
+    @ObservationIgnored private var isWaitingForFile = false
 
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     var limitMB: Int {
@@ -62,13 +65,33 @@ final class VideoPlaybackCache: NSObject {
         config.isDiscretionary = false
         config.timeoutIntervalForRequest = 30
         session = AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: delegate, delegateQueue: .main)
-        if let data = try? Data(contentsOf: Self.metadataURL),
-           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {
-            entries = decoded
+        switch ProtectedFile.read(Self.metadataURL) {
+        case .missing: break
+        case .locked: isWaitingForFile = true
+        case .data(let data):
+            if let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) { entries = decoded }
         }
+        ProtectedDataRetry.observe { [weak self] in self?.retryLockedLoad() }
+        if !isWaitingForFile { tidy() }
+    }
+
+    /// Forgets entries whose package is gone, and keeps the cache under its limit.
+    private func tidy() {
         entries = entries.filter { localURL(for: $0.key) != nil }
         save()
         trim(protectedID: VideoPlayerModel.shared.current?.id)
+    }
+
+    /// Reads the file that was locked at launch; videos cached meanwhile keep their newer entries.
+    func retryLockedLoad() {
+        guard isWaitingForFile else { return }
+        let read = ProtectedFile.read(Self.metadataURL)
+        guard read != .locked else { return }
+        isWaitingForFile = false
+        var stored: [String: Entry] = [:]
+        if case .data(let data) = read { stored = (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:] }
+        entries = stored.filter { !removedIds.contains($0.key) }.merging(entries) { _, newer in newer }
+        tidy()
     }
 
     // MARK: Paths
@@ -217,7 +240,7 @@ final class VideoPlaybackCache: NSObject {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+        guard !isWaitingForFile, let data = try? JSONEncoder().encode(entries) else { return }
         try? data.write(to: Self.metadataURL, options: .atomic)
     }
 

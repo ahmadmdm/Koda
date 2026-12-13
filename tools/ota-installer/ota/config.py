@@ -1,11 +1,14 @@
 """Settings, all read from environment variables (see deploy/ota.env.example)."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from . import access
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 DEFAULT_APP_CONFIG = PACKAGE_DIR.parent / "app_config.json"
@@ -40,6 +43,19 @@ def _bool(v: str | None) -> bool:
     return (v or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def parse_until(v: str | None) -> dt.datetime | None:
+    """OTA_KEYLESS_UNTIL: an ISO date (midnight UTC) or date-time; empty = unset."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        raise SystemExit("OTA_KEYLESS_UNTIL must be an ISO date or date-time, e.g. 2027-01-05 or "
+                         "2027-01-05T18:00:00Z (a past date ends the keyless grace period).") from None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
 @dataclass
 class Settings:
     data_dir: Path
@@ -59,8 +75,10 @@ class Settings:
     secure_cookies: bool = True
     trust_cf_ip: bool = False           # use CF-Connecting-IP as the client address
     maintenance: bool = True            # background renewal / device sync / backups (OTA_MAINTENANCE=0 to disable)
+    keyless_until: dt.datetime | None = None  # OTA_KEYLESS_UNTIL: end of the keyless update grace (see access.py)
     app_config_path: Path = DEFAULT_APP_CONFIG
     app_config: dict = field(default_factory=dict)
+    _app_key: str = field(default="", repr=False, compare=False)
 
     @property
     def base_url(self) -> str:
@@ -102,6 +120,7 @@ class Settings:
             secure_cookies=not _bool(e.get("OTA_INSECURE_COOKIES")),
             trust_cf_ip=_bool(e.get("OTA_TRUST_CF_CONNECTING_IP")),
             maintenance=e.get("OTA_MAINTENANCE", "1").strip().lower() not in {"0", "false", "no", "off"},
+            keyless_until=parse_until(e.get("OTA_KEYLESS_UNTIL")),
             app_config_path=app_config_path,
         )
         s.load_app_config()
@@ -117,9 +136,15 @@ class Settings:
         os.chmod(self.data_dir / "signing", 0o700)
 
     def session_secret(self) -> bytes:
-        """Random per-install secret (for CSRF tokens), kept in the data dir."""
+        """Random per-install secret (for CSRF tokens and grace links), kept in the data dir."""
         f = self.data_dir / "signing" / "session.key"
         if not f.exists():
             f.write_bytes(secrets.token_bytes(32))
             os.chmod(f, 0o600)
         return f.read_bytes()
+
+    def app_key(self) -> str:
+        """The server-wide update key written into every signed build (access.py); generated once, never logged."""
+        if not self._app_key:
+            self._app_key = access.load_or_create_key(self.data_dir / "signing" / access.KEY_FILE)
+        return self._app_key

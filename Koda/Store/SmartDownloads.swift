@@ -101,12 +101,15 @@ final class SmartDownloads {
         task = Task { await run(); task = nil }
     }
 
-    /// Turned off: the songs it added are removed (the listener's own downloads stay).
+    /// Turned off: the songs it added are removed (the listener's own downloads stay). All at once,
+    /// with the other profiles' libraries read once and off the main thread (see `delete(_:bySmartDownloads:)`).
     func disable() {
         task?.cancel()
         task = nil
-        for id in added { DownloadManager.shared.cancel(id); DownloadManager.shared.delete(id, bySmartDownloads: true) }
+        let ids = added
         added = []
+        for id in ids { DownloadManager.shared.cancel(id) }
+        Task { await DownloadManager.shared.delete(ids, bySmartDownloads: true) }
     }
 
     private func run() async {
@@ -118,10 +121,16 @@ final class SmartDownloads {
         let downloaded = Set(library.data.downloads.map(\.song.id)).filter { downloads.isDownloaded($0) }
         let plan = SmartDownloadsMath.plan(target: target, downloaded: downloaded, smartAdded: added, declined: declined)
         Self.log.info("smart downloads: \(target.count) wanted, \(plan.download.count) to fetch, \(plan.remove.count) to remove")
-        for id in plan.remove { downloads.delete(id, bySmartDownloads: true); added.remove(id) }
+        // The plan is this profile's top songs: after a switch to another profile the rest would be
+        // downloaded into its library.
+        let profile = library.profiles.activeId
+        if !plan.remove.isEmpty {
+            added.subtract(plan.remove)
+            await downloads.delete(Set(plan.remove), bySmartDownloads: true)
+        }
         // Three at a time, checking Wi-Fi and power between batches.
         var queue = plan.download[...]
-        while !queue.isEmpty, !Task.isCancelled, isEnabled, conditionsMet {
+        while !queue.isEmpty, !Task.isCancelled, isEnabled, conditionsMet, library.profiles.activeId == profile {
             let batch = Array(queue.prefix(3))
             queue = queue.dropFirst(3)
             added.formUnion(batch.map(\.id))

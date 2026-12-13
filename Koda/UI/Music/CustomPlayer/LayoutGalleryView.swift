@@ -179,10 +179,9 @@ struct LayoutGalleryView: View {
         }
     }
 
-    /// A layout copied as JSON (from this iPhone or another), added under a new id.
+    /// A layout copied as JSON (from this iPhone or another), added under new ids for it and its blocks.
     private func paste() {
-        guard var layout = PlayerLayoutCodec.decodeOne(UIPasteboard.general.string) else { pasteFailed = true; return }
-        layout.id = UUID().uuidString
+        guard var layout = PlayerLayoutCodec.decodePasted(UIPasteboard.general.string) else { pasteFailed = true; return }
         if layout.name.isEmpty { layout.name = String(localized: "Custom") }
         store.save(layout)
         focused = layout.id

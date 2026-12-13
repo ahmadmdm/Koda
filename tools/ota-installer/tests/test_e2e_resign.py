@@ -5,6 +5,7 @@
 
 The result cannot install on a device (the certificate is not Apple's); that is expected.
 """
+import hashlib
 import os
 import plistlib
 import re
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from ota import entitlements as ents, ipa, signer
+from ota import access, entitlements as ents, ipa, signer
 from ota.db import DB
 from ota.pipeline import Pipeline, approve_device
 from ota.asc import load_client
@@ -41,6 +42,7 @@ def test_resign_real_ipa(settings, tmp_path):
     p = Pipeline(settings, db, lambda: load_client(settings))
     assert p.run_once(), db.get("job")
     build = db.get("current_build")
+    key = settings.app_key()
     out_ipa = settings.data_dir / "builds" / build["id"] / "A.ipa"
 
     root = tmp_path / "x"
@@ -59,11 +61,13 @@ def test_resign_real_ipa(settings, tmp_path):
         expected = {"application-identifier": f"{TEAM}.{b.bundle_id}",
                     "com.apple.developer.team-identifier": TEAM, "get-task-allow": False,
                     **declared[b.bundle_id]}
-        # pure-Python check (what the server runs on Linux)
-        assert signer.verify_bundle(b.path, expected, prof_bytes) == []
+        # pure-Python check (what the server runs on Linux); the app's must seal the update key
+        sealed = {access.BUNDLE_KEY_FILE: key.encode()} if b.path == app else None
+        assert signer.verify_bundle(b.path, expected, prof_bytes, sealed=sealed) == []
         exe = b.path / b.info["CFBundleExecutable"]
         v = subprocess.run([RCODESIGN, "verify", str(exe)], capture_output=True, text=True)
         report.append(f"rcodesign verify {b.rel or 'Koda.app'}: exit {v.returncode} {v.stderr.strip()[-200:]}")
+        assert v.returncode == 0, v.stderr
         cms_info = subprocess.run([RCODESIGN, "extract", "cms-info", str(exe)], capture_output=True, text=True).stdout
         assert f"CN=Apple Distribution: Fake Test ({TEAM})" in cms_info
         assert "signature valid: true" in cms_info
@@ -77,7 +81,9 @@ def test_resign_real_ipa(settings, tmp_path):
             assert "warning" not in codesign("-d", "--entitlements", "-", "--xml", str(b.path)).stderr
             e = codesign("-d", "--entitlements", "-", "--xml", str(b.path))
             assert plistlib.loads(e.stdout.encode() if e.stdout else e.stderr.encode()) == expected
-            report.append(f"codesign {b.rel or 'Koda.app'}: identifier/team/authority/entitlements OK")
+            vv = codesign("--verify", "--deep", "--strict", "--verbose=2", str(b.path))
+            assert vv.returncode == 0 and "valid on disk" in vv.stderr, vv.stderr
+            report.append(f"codesign {b.rel or 'Koda.app'}: identifier/team/entitlements OK, --verify --deep --strict OK")
     # frameworks: signed with the same certificate, no entitlements
     for fw in (app / "Frameworks").glob("*.framework"):
         if sys.platform == "darwin":
@@ -89,4 +95,19 @@ def test_resign_real_ipa(settings, tmp_path):
             report.append(f"codesign {fw.name}: signed by the same certificate")
     # executables keep their +x bit through unzip/zip
     assert os.access(app / "Koda", os.X_OK)
+
+    # the update key: in the app (not in its extensions), the server's key, sealed by the app's signature
+    key_file = app / access.BUNDLE_KEY_FILE
+    assert key_file.read_text() == key and build["ota_key"] is True
+    assert [p for p in app.rglob(access.BUNDLE_KEY_FILE)] == [key_file]
+    files2 = plistlib.loads((app / "_CodeSignature" / "CodeResources").read_bytes())["files2"]
+    assert files2[access.BUNDLE_KEY_FILE]["hash2"] == hashlib.sha256(key.encode()).digest()
+    report.append("OTAKey.txt: present in Koda.app and sealed (CodeResources files2 hash2 = SHA-256)")
+    if sys.platform == "darwin":
+        tampered = tmp_path / "tampered" / "Koda.app"
+        shutil.copytree(app, tampered, symlinks=True)
+        (tampered / access.BUNDLE_KEY_FILE).write_text("x" * len(key))
+        t = codesign("--verify", "--strict", str(tampered))
+        assert t.returncode != 0 and "sealed resource is missing or invalid" in t.stderr, t.stderr
+        report.append("codesign: changing OTAKey.txt breaks the signature (sealed resource invalid)")
     print("\n".join(report))

@@ -7,6 +7,8 @@ import threading
 import time
 from pathlib import Path
 
+ENROLL_TTL = 24 * 3600  # how long a new request's enrolment link (.mobileconfig) works
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS requests (
     id TEXT PRIMARY KEY,              -- secret status token in the friend's URL
@@ -16,7 +18,7 @@ CREATE TABLE IF NOT EXISTS requests (
     updated_at REAL NOT NULL,
     note TEXT,                        -- name the friend typed (optional)
     invite_code TEXT,
-    udid TEXT,
+    udid TEXT,                        -- canonical (upper case), see udid.py
     product TEXT,
     os_version TEXT,
     device_name TEXT,

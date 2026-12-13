@@ -993,6 +993,9 @@ struct GestureCardArtwork: View {
             }
             .padding(.bottom, 28)
             .frame(width: geo.size.width, height: geo.size.height)
+            // The drag's translation is in screen points, but an offset is mirrored right to left:
+            // in Arabic the card slid away from the finger and flew out the wrong side.
+            .environment(\.layoutDirection, .leftToRight)
         }
         .accessibilityHint(swipes ? Text("Swipe the card to change the song.") : Text(""))
     }

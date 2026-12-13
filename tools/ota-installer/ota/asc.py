@@ -18,6 +18,7 @@ log = logging.getLogger("ota.asc")
 API = "https://api.appstoreconnect.apple.com"
 AUDIENCE = "appstoreconnect-v1"
 TOKEN_LIFETIME = 15 * 60  # Apple rejects tokens that live longer than 20 minutes
+MAX_RETRY_AFTER = 120.0   # seconds; a huge Retry-After from Apple must not stall a build for hours
 IOS_DEVICE_CLASSES = {"IPHONE", "IPAD", "IPOD"}
 
 
@@ -106,8 +107,9 @@ class ASCClient:
                 self._token = None  # clock skew / expired token: retry once with a fresh one
                 continue
             if (r.status_code == 429 or r.status_code >= 500) and attempt <= self.max_retries:
-                retry_after = r.headers.get("Retry-After")
-                delay = float(retry_after) if retry_after and retry_after.isdigit() else min(5 * 2 ** attempt, 60)
+                retry_after = (r.headers.get("Retry-After") or "").strip()
+                delay = (min(float(retry_after), MAX_RETRY_AFTER) if retry_after.isascii() and retry_after.isdigit()
+                         else min(5 * 2 ** attempt, 60))
                 log.warning("%s: HTTP %s, retrying in %ss", action, r.status_code, delay)
                 self._sleep(delay)
                 continue

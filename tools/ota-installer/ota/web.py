@@ -1,6 +1,7 @@
 """FastAPI app: public pages (Arabic, RTL), enrollment, downloads, and the owner's /admin."""
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import plistlib
@@ -11,24 +12,34 @@ import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.datastructures import UploadFile
 
-from . import auth, invites, manifest, mobileconfig, notify
+from . import access, auth, invites, manifest, mobileconfig, notify, udid as udids
 from .asc import ASCError, load_client
 from .config import PACKAGE_DIR, Settings
-from .db import DB, now
+from .db import DB, ENROLL_TTL, now
 from .maintenance import Maintenance
 from .pipeline import Pipeline, approve_device, clean_work
 
 log = logging.getLogger("ota.web")
-ENROLL_TTL = 24 * 3600
 MAX_IPA = 2 * 1024 ** 3
 MAX_NOTES = 2000
+# Request bodies are capped before anything reads them (413 beyond): every form and API call is tiny,
+# the device's enrolment answer is a few KB, and only the two IPA uploads are large (and authenticated
+# before their body is read). Without a cap an anonymous POST was buffered whole in memory, or spooled
+# to /tmp (a tmpfs in the container) by the multipart parser, before any check ran.
+MAX_FORM_BODY = 64 * 1024
+MAX_ENROLL_BODY = 256 * 1024
+MAX_UPLOAD_FORM = MAX_IPA + 1024 ** 2  # the IPA plus the multipart framing and the small fields
+PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip")
+CREDENTIALS = ("k", "t", "g")  # download credentials in /b/... query strings (access.py), in this order
+KEY_HEADER = "x-ota-key"       # the app key, sent by the app to /api/latest
 
 STATUS_TEXT = {
     "awaiting_profile": "ثبّت ملف التسجيل",
@@ -45,14 +56,20 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     s = settings or Settings.from_env()
     s.ensure_dirs()
     clean_work(s.data_dir)
+    access.install_log_redaction()  # before anything can be logged with a credential in it
     db = DB(s.data_dir / "ota.sqlite3")
+    udids.migrate(db)
     pipeline = Pipeline(s, db, asc_factory or (lambda: load_client(s)))
     maintenance = Maintenance(s, db, pipeline)
     secret = s.session_secret()
+    app_key = s.app_key()
+    grace = access.Grace(db, secret, s.keyless_until.timestamp() if s.keyless_until else None)
     login_ip = auth.RateLimiter(5, 15 * 60)
     login_global = auth.RateLimiter(30, 15 * 60)
     request_ip = auth.RateLimiter(10, 3600)
     enroll_ip = auth.RateLimiter(30, 3600)
+    # wrong download / update credentials per network; no global bucket: anyone could trip that one
+    credential_ip = auth.RateLimiter(20, 15 * 60)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -63,9 +80,10 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         finally:
             maintenance.stop()
 
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, max_body_size=MAX_FORM_BODY)
     app.state.settings, app.state.db, app.state.pipeline = s, db, pipeline
     app.state.maintenance = maintenance
+    app.state.grace = grace
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
     templates.env.filters["utc"] = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     app.mount("/static", StaticFiles(directory=str(PACKAGE_DIR / "static")), name="static")
@@ -80,7 +98,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         resp.headers.setdefault("Content-Security-Policy",
                                 "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
                                 "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-        if request.url.path.startswith(("/admin", "/r/", "/i/", "/api/")):
+        if request.url.path.startswith(("/admin", "/r/", "/i/", "/api/", "/b/")):
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
@@ -93,6 +111,27 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
                 return cf
         return request.client.host if request.client else "?"
 
+    def rate_key(request: Request) -> str:
+        """Rate-limit bucket: the client address, or its /64 for IPv6 -- one subscriber usually owns a whole
+        /64, so per-address buckets were bypassed by simply rotating the address."""
+        addr = ip(request)
+        try:
+            a = ipaddress.ip_address(addr)
+        except ValueError:
+            return addr
+        if a.version == 6:
+            if a.ipv4_mapped is not None:
+                return str(a.ipv4_mapped)
+            return str(ipaddress.IPv6Network((a, 64), strict=False))
+        return str(a)
+
+    def local_cli(request: Request) -> bool:
+        """`python -m ota.cli` inside the container: a direct loopback connection that no proxy relayed.
+        Internet traffic reaches the container through the published port (never from its own loopback)
+        and always carries Caddy's/Cloudflare's forwarding headers."""
+        host = request.client.host if request.client else ""
+        return host in ("127.0.0.1", "::1") and not any(h in request.headers for h in PROXY_HEADERS)
+
     def render(request: Request, name: str, http_status: int = 200, **ctx) -> HTMLResponse:
         build = db.get("current_build")
         return templates.TemplateResponse(request, name, {"title": title, "build": build, **ctx},
@@ -104,13 +143,14 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             raise HTTPException(404)
         return r
 
+    def in_build(build: dict | None, udid: str | None) -> bool:
+        return bool(build and udid) and udids.canon(udid) in {udids.canon(u) for u in build.get("udids") or []}
+
     def effective_status(r) -> str:
         if r["status"] == "awaiting_profile" and now() - r["created_at"] > ENROLL_TTL:
             return "expired"
-        if r["status"] == "ready":
-            build = db.get("current_build")
-            if not build or r["udid"] not in build["udids"]:
-                return "approved"  # e.g. a rebuild dropped the device; next job brings it back
+        if r["status"] == "ready" and not in_build(db.get("current_build"), r["udid"]):
+            return "approved"  # e.g. a rebuild dropped the device; next job brings it back
         return r["status"]
 
     # --- public pages ------------------------------------------------------------------------------
@@ -120,10 +160,10 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
 
     @app.post("/request")
     def new_request(request: Request, name: str = Form(""), code: str = Form("")):
-        if request_ip.blocked(ip(request)):
+        if request_ip.blocked(rate_key(request)):
             return render(request, "landing.html", http_status=429, code=invites.normalize(code),
                           error="طلبات كثيرة من هذه الشبكة. حاول لاحقًا.")
-        request_ip.hit(ip(request))
+        request_ip.hit(rate_key(request))
         code = invites.normalize(code)
         if code and not invites.is_valid(db, code):
             return render(request, "landing.html", http_status=400, code=code,
@@ -131,12 +171,15 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         rid, token = secrets.token_urlsafe(18), secrets.token_urlsafe(24)
         db.x("INSERT INTO requests(id,enroll_token,created_at,updated_at,note,invite_code,status,ip) "
              "VALUES(?,?,?,?,?,?, 'awaiting_profile', ?)",
-             (rid, token, now(), now(), name.strip()[:60], code or None, ip(request)))
+             (rid, token, now(), now(), mobileconfig.one_line(name, 60), code or None, ip(request)))
         return RedirectResponse(f"/r/{rid}", status_code=303)
 
     @app.get("/r/{rid}", response_class=HTMLResponse)
     def status_page(request: Request, rid: str):
-        r = get_request(rid)
+        r = db.one("SELECT * FROM requests WHERE id=?", (rid,))
+        if not r:  # unknown, or a request that never enrolled and was deleted after it expired
+            return render(request, "status.html", http_status=404, r={"id": ""}, status="expired",
+                          status_text=STATUS_TEXT["expired"], job={})
         st = effective_status(r)
         return render(request, "status.html", r=r, status=st, status_text=STATUS_TEXT[st],
                       job=db.get("job") or {})
@@ -159,17 +202,18 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         return Response(body, media_type="application/x-apple-aspen-config",
                         headers={"Content-Disposition": 'attachment; filename="A-enroll.mobileconfig"'})
 
-    @app.post("/enroll")
+    @app.post("/enroll", max_body_size=MAX_ENROLL_BODY)
     async def enroll(request: Request, token: str = ""):
-        if enroll_ip.blocked(ip(request)):
+        if enroll_ip.blocked(rate_key(request)):
             raise HTTPException(429)
-        enroll_ip.hit(ip(request))
-        body = await request.body()
-        if not token or len(body) > 256 * 1024:
+        enroll_ip.hit(rate_key(request))
+        if not token:
             raise HTTPException(400)
+        # the token first: an unknown, used or expired one never gets its body read
         r = db.one("SELECT * FROM requests WHERE enroll_token=?", (token,))
         if not r or r["enroll_used"] or now() - r["created_at"] > ENROLL_TTL:
             raise HTTPException(403, "invalid or used token")
+        body = await request.body()  # at most MAX_ENROLL_BODY bytes; 413 beyond
         try:
             dev = mobileconfig.parse_device_response(body)
         except ValueError as e:
@@ -183,7 +227,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         name = dev["device_name"] or r["note"] or "iPhone"
         build = db.get("current_build")
         known = db.one("SELECT state FROM devices WHERE udid=?", (udid,))
-        if build and udid in build["udids"]:
+        if in_build(build, udid):
             status = "ready"
         elif known and known["state"] in ("registered", "approved"):
             status = "approved"
@@ -202,13 +246,20 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             notify.telegram(s, f"{title}: طلب جديد ينتظر موافقتك: {who}\n{s.base_url}/admin")
         return RedirectResponse(f"/r/{r['id']}", status_code=301)
 
+    def with_credential(url: str, cred: tuple[str, str]) -> str:
+        return f"{url}?{cred[0]}={quote(cred[1], safe='')}"
+
+    def manifest_url(build_id: str, cred: tuple[str, str]) -> str:
+        return with_credential(f"{s.base_url}/b/{build_id}/manifest.plist", cred)
+
     @app.get("/i/{rid}", response_class=HTMLResponse)
     def install_page(request: Request, rid: str):
         r = get_request(rid)
         build = db.get("current_build")
         if effective_status(r) != "ready" or not build:
             return RedirectResponse(f"/r/{rid}", status_code=303)
-        url = manifest.itms_url(f"{s.base_url}/b/{build['id']}/manifest.plist")
+        # this request's own link: it stops working once the request is no longer ready
+        url = manifest.itms_url(manifest_url(build["id"], ("t", r["id"])))
         return render(request, "install.html", r=r, itms=url)
 
     def build_dir(build_id: str) -> Path:
@@ -217,17 +268,62 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             raise HTTPException(404)
         return d
 
+    def builds_on_offer() -> dict[str, dict]:
+        """The current and the previous build: the only ones a credential opens (an install that started
+        just before a new build was published can still finish)."""
+        out = {}
+        for k in ("previous_build", "current_build"):
+            b = db.get(k) or {}
+            if b.get("id"):
+                out[b["id"]] = b
+        return out
+
+    def request_token_ok(token: str) -> bool:
+        if len(token) > 64:
+            return False
+        r = db.one("SELECT * FROM requests WHERE id=?", (token,))
+        return bool(r) and access.same(token, r["id"]) and effective_status(r) == "ready"
+
+    def download_credential(request: Request, build_id: str) -> tuple[tuple[str, str], dict]:
+        """(the query credential that lets this client download `build_id`, that build). Everything else is the
+        same 404 as a file that does not exist (nothing to learn from it); 429 once this network sent too many
+        wrong ones."""
+        q = request.query_params
+        given = next(((p, q[p]) for p in CREDENTIALS if q.get(p)), None)
+        if given is None:
+            raise HTTPException(404)
+        bucket = "credential:" + rate_key(request)
+        if credential_ip.blocked(bucket):
+            raise HTTPException(429)
+        param, value = given
+        if param == "k":
+            valid = access.same(value, app_key)
+        elif param == "t":
+            valid = request_token_ok(value)
+        else:
+            valid = grace.token_ok(value, build_id)
+        if not valid:
+            credential_ip.hit(bucket)
+            raise HTTPException(404)
+        build = builds_on_offer().get(build_id)
+        if build is None:
+            raise HTTPException(404)
+        return (param, value), build
+
     @app.api_route("/b/{build_id}/manifest.plist", methods=["GET", "HEAD"])
-    def manifest_plist(build_id: str):
+    def manifest_plist(request: Request, build_id: str):
+        cred, build = download_credential(request, build_id)
         build_dir(build_id)
-        build = db.get("current_build") or {}
-        body = manifest.build(f"{s.base_url}/b/{build_id}/A.ipa", build.get("bundle_id", s.app_config["main_bundle_id"]),
-                              build.get("version", "1.0"), title, f"{s.base_url}/static/icon-57.png",
+        # the IPA URL carries the same credential: iOS fetches it with nothing else
+        body = manifest.build(with_credential(f"{s.base_url}/b/{build_id}/A.ipa", cred),
+                              build.get("bundle_id") or s.app_config["main_bundle_id"],
+                              build.get("version") or "1.0", title, f"{s.base_url}/static/icon-57.png",
                               f"{s.base_url}/static/icon-512.png")
         return Response(body, media_type="text/xml")
 
     @app.api_route("/b/{build_id}/A.ipa", methods=["GET", "HEAD"])
-    def ipa_file(build_id: str):
+    def ipa_file(request: Request, build_id: str):
+        download_credential(request, build_id)
         return FileResponse(build_dir(build_id) / "A.ipa", media_type="application/octet-stream",
                             filename="A.ipa")
 
@@ -236,22 +332,35 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/latest")
-    def latest():
-        """Public: what the app's update check compares against. No secrets, no device data."""
+    def latest(request: Request):
+        """The app's update check. Download links (manifest_url, itms_url) only for the app key in X-OTA-Key, or,
+        during the keyless grace period, with a short-lived token for apps built before the key existed.
+        Anyone else gets the version, the build, the date and the notes: nothing to download with."""
         build = db.get("current_build")
-        headers = {"Cache-Control": "no-cache"}
+        headers = {"Cache-Control": "no-store", "Vary": "X-OTA-Key"}
         if not build or not build.get("id"):
             return JSONResponse({"error": "no build"}, status_code=404, headers=headers)
-        manifest_url = f"{s.base_url}/b/{build['id']}/manifest.plist"
+        given = request.headers.get(KEY_HEADER, "").strip()
+        cred = None
+        if given:
+            bucket = "credential:" + rate_key(request)
+            if credential_ip.blocked(bucket):
+                return JSONResponse({"error": "too many requests"}, status_code=429, headers=headers)
+            if access.same(given, app_key):
+                cred = ("k", app_key)
+            else:
+                credential_ip.hit(bucket)
+        if cred is None:  # no key, or a wrong one: an app from before the key, or a stranger
+            access.record_keyless(db, now(), bad_key=bool(given), user_agent=request.headers.get("user-agent", ""))
+            if grace.active():
+                cred = ("g", grace.token(build["id"]))
+        body = {"version": build.get("version", ""), "build": build.get("build", "")}
+        if cred:
+            url = manifest_url(build["id"], cred)
+            body.update(manifest_url=url, itms_url=manifest.itms_url(url))
         published = datetime.fromtimestamp(build.get("created") or 0, timezone.utc)
-        return JSONResponse({
-            "version": build.get("version", ""),
-            "build": build.get("build", ""),
-            "manifest_url": manifest_url,
-            "itms_url": manifest.itms_url(manifest_url),
-            "published_at": published.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "notes": build.get("notes") or None,
-        }, headers=headers)
+        body.update(published_at=published.strftime("%Y-%m-%dT%H:%M:%SZ"), notes=build.get("notes") or None)
+        return JSONResponse(body, headers=headers)
 
     # --- admin -----------------------------------------------------------------------------------
     def session_of(request: Request) -> str | None:
@@ -268,10 +377,18 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
 
     def bearer_ok(request: Request) -> bool:
         h = request.headers.get("authorization", "")
-        key = "bearer:" + ip(request)
+        given = h[7:] if h.startswith("Bearer ") else None
+        if local_cli(request):
+            # The in-container CLI (the SSH upload / auto-publish path) reads ADMIN_PASSWORD from the same
+            # environment, so a lockout cannot protect anything here -- but the global lockout below, which
+            # anyone on the internet can keep tripped with a few wrong /admin/login posts, blocked publishing.
+            if given is not None and auth.check_password(given, s.admin_password):
+                return True
+            raise HTTPException(401)
+        key = "bearer:" + rate_key(request)
         if login_ip.blocked(key) or login_global.blocked("all"):
             raise HTTPException(429, "too many failed attempts; wait 15 minutes")
-        if h.startswith("Bearer ") and auth.check_password(h[7:], s.admin_password):
+        if given is not None and auth.check_password(given, s.admin_password):
             return True
         login_ip.hit(key)
         login_global.hit("all")
@@ -291,7 +408,20 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
                       counts=db.get("device_counts"), limit=s.device_limit, base_url=s.base_url,
                       base_ipa=_base_info(), asc_ok=s.asc_configured or s.fake_apple, fake=s.fake_apple,
                       profiles=db.get("profiles") or {}, now=now(), maint=db.get("maintenance") or {},
-                      maint_busy=maintenance.busy, enabled_maint=s.maintenance)
+                      maint_busy=maintenance.busy, enabled_maint=s.maintenance, **_update_info())
+
+    def _update_info() -> dict:
+        st = grace.state()
+        until = grace.until()
+        if st.get("ended_at") and float(st["ended_at"]) <= until:
+            source = "أنهيتها يدويًا"
+        elif s.keyless_until is not None:
+            source = "OTA_KEYLESS_UNTIL"
+        else:
+            source = f"{access.GRACE_DAYS} يومًا بعد أول تشغيل لهذا الإصدار"
+        return {"keyless": access.keyless_stats(db, now()), "grace_active": grace.active(), "grace_until": until,
+                "grace_source": source, "grace_hours": access.GRACE_TOKEN_TTL // 3600,
+                "audit": db.get("request_audit") or {}}
 
     def _base_info():
         f = s.data_dir / "uploads" / "base.ipa"
@@ -300,7 +430,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
 
     @app.post("/admin/login")
     def admin_login(request: Request, password: str = Form("")):
-        key = ip(request)
+        key = rate_key(request)
         if login_ip.blocked(key) or login_global.blocked("all"):
             return render(request, "admin_login.html", http_status=429, error="محاولات كثيرة. انتظر 15 دقيقة.")
         if not auth.check_password(password, s.admin_password):
@@ -357,6 +487,14 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         invites.revoke(db, code)
         return back("تم إلغاء الرمز.")
 
+    @app.post("/admin/keyless/end")
+    def admin_end_grace(request: Request, csrf: str = Form(""), confirm: str = Form("")):
+        require_admin(request, csrf)
+        if confirm != "1":
+            return back(err="ضع علامة التأكيد أولًا.")
+        grace.end_now()
+        return back("انتهت فترة السماح: فحوص التحديث بلا مفتاح لم تعد تحصل على روابط تنزيل.")
+
     @app.post("/admin/rebuild")
     def admin_rebuild(request: Request, csrf: str = Form("")):
         require_admin(request, csrf)
@@ -409,19 +547,31 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         return {"version": str(info.get("CFBundleShortVersionString", "")), "build": str(info.get("CFBundleVersion", "")),
                 "min_os": str(info.get("MinimumOSVersion", ""))}
 
-    @app.post("/admin/upload")
-    async def admin_upload(request: Request, file: UploadFile, csrf: str = Form(""), notes: str = Form("")):
-        require_admin(request, csrf)
-
-        async def gen():
-            while chunk := await file.read(1 << 20):
-                yield chunk
+    @app.post("/admin/upload", max_body_size=MAX_UPLOAD_FORM)
+    async def admin_upload(request: Request):
+        # No File/Form parameters: FastAPI parses those before the handler runs, so an anonymous POST had
+        # its whole multipart body spooled to /tmp first. The session cookie is checked before the body
+        # is touched; the CSRF token (a form field) right after parsing.
+        if not session_of(request):
+            raise HTTPException(401)
+        form = await request.form(max_files=1, max_fields=8)
         try:
-            return back(await _store_ipa(gen(), notes))
-        except HTTPException as e:
-            return back(err=str(e.detail))
+            csrf, notes, file = form.get("csrf"), form.get("notes"), form.get("file")
+            require_admin(request, csrf if isinstance(csrf, str) else None)
+            if not isinstance(file, UploadFile):
+                return back(err="لم يُرفق ملف IPA.")
 
-    @app.post("/admin/api/upload")
+            async def gen():
+                while chunk := await file.read(1 << 20):
+                    yield chunk
+            try:
+                return back(await _store_ipa(gen(), notes if isinstance(notes, str) else ""))
+            except HTTPException as e:
+                return back(err=str(e.detail))
+        finally:
+            await form.close()
+
+    @app.post("/admin/api/upload", max_body_size=MAX_IPA)
     async def api_upload(request: Request, notes: str = ""):
         # release notes: ?notes=... or header X-OTA-Notes (percent-encoded UTF-8, since headers are Latin-1)
         bearer_ok(request)

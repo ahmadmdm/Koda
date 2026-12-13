@@ -181,7 +181,11 @@ struct EditorCanvasFrame<Overlay: View>: View {
             ZStack(alignment: .topLeading) {
                 CustomPlayerCanvas(layout: layout, size: screen, insets: model.insets)
                     .allowsHitTesting(false)
+                // Left to right like the canvas under it, whose blocks sit at absolute positions: in
+                // Arabic a leading-aligned layer mirrors every offset, so outlines and handles landed
+                // on the other side from their blocks and a drag moved the block away from its handle.
                 overlay(s)
+                    .environment(\.layoutDirection, .leftToRight)
             }
             .frame(width: screen.width, height: screen.height, alignment: .topLeading)
             .coordinateSpace(.named(EditorSpace.canvas))

@@ -59,8 +59,13 @@ nonisolated func clipTime(_ seconds: Double) -> String {
 nonisolated func parseClipTime(_ text: String?) -> Double? {
     guard let text else { return nil }
     let fields = text.split(separator: ":").map { Int($0.trimmingCharacters(in: .whitespaces)) }
-    guard !fields.isEmpty, fields.allSatisfy({ $0 != nil }) else { return nil }
-    return Double(fields.reduce(0) { $0 * 60 + $1! })
+    // The text is YouTube's: a field that only looks like a length ("999999999999999999:00") made
+    // the integer `* 60` overflow and trap. Counted in Double, and a negative field isn't a length.
+    guard !fields.isEmpty, fields.count <= 3, fields.allSatisfy({ ($0 ?? -1) >= 0 }) else { return nil }
+    let seconds = fields.reduce(0.0) { $0 * 60 + Double($1 ?? 0) }
+    // No video runs for days; past this the split plan would be millions of parts (and `clipTime`'s
+    // `Int(_:)` would trap on a large enough value).
+    return seconds <= 1_000_000 ? seconds : nil
 }
 
 // MARK: Split sheet

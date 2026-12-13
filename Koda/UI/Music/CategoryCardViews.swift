@@ -162,10 +162,8 @@ private struct CoverFan: View {
     var urls: [URL]
     var size: CGFloat
     var spread: CGFloat
-    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
-        let sign: CGFloat = direction == .rightToLeft ? -1 : 1
         let shown = Array(urls.prefix(3))
         ZStack {
             ForEach(Array(shown.enumerated().reversed()), id: \.offset) { i, url in
@@ -175,8 +173,9 @@ private struct CoverFan: View {
                     .frame(width: size, height: size)
                     .overlay(RoundedRectangle(cornerRadius: size * 0.16, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-                    .rotationEffect(.degrees(Double(sign) * (4 - Double(step) * 8)))
-                    // Offsets already follow the layout direction: the back covers lean inward on both sides.
+                    // Rotations and offsets both follow the layout direction (SwiftUI mirrors them right to
+                    // left): the back covers lean out behind the front one on both sides.
+                    .rotationEffect(.degrees(4 - Double(step) * 8))
                     .offset(x: -step * spread, y: step * 2)
                     .scaleEffect(1 - step * 0.08)
             }
@@ -243,7 +242,6 @@ struct CategoryTile: View {
     var category: RegionalCategory
     var covers: [URL]
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.layoutDirection) private var direction
     @Environment(\.cardPressed) private var pressed
 
     var body: some View {
@@ -259,13 +257,15 @@ struct CategoryTile: View {
                     .animation(.spring(response: 0.35, dampingFraction: 0.8), value: pressed)
                 CategoryArtScrim(edge: .top, strength: AppArt.brightTop.contains(category.id) ? 1.2 : 1)
             } else {
-                // The glyph as a large watermark, leaning out of the trailing corner.
+                // The glyph as a large watermark, leaning out of the trailing corner. Offset and rotation
+                // are mirrored right to left by SwiftUI itself: flipping them here as well put the glyph
+                // inside the card in Arabic, leaning the wrong way.
                 Color.clear.overlay(alignment: .bottomTrailing) {
                     Image(systemName: theme.glyph)
                         .font(.system(size: 70, weight: .bold))
                         .foregroundStyle(.white.opacity(covers.isEmpty ? 0.22 : 0.12))
-                        .rotationEffect(.degrees(direction == .rightToLeft ? 14 : -14))
-                        .offset(x: direction == .rightToLeft ? -14 : 14, y: 16)
+                        .rotationEffect(.degrees(-14))
+                        .offset(x: 14, y: 16)
                 }
                 .accessibilityHidden(true)
                 if !covers.isEmpty {

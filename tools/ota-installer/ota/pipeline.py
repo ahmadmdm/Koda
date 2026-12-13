@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import os
 import secrets
 import shutil
 import threading
@@ -17,9 +18,10 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from . import certs, entitlements as ents, ipa, signer
+from . import access, certs, entitlements as ents, ipa, signer
 from .asc import ASCError
 from .db import DB, now
+from .udid import canon
 
 log = logging.getLogger("ota.pipeline")
 KEEP_BUILDS = 2
@@ -138,7 +140,7 @@ class Pipeline:
 
         # 3. devices for the profiles
         enabled = asc.enabled_ios_devices()
-        udids = sorted(d["attributes"]["udid"] for d in enabled)
+        udids = sorted({canon(d["attributes"]["udid"]) for d in enabled})
         self._note(f"{len(udids)} enabled iPhone/iPad devices in the account")
         try:
             db.put("device_counts", {"counts": asc.device_counts(), "at": now()})
@@ -162,7 +164,15 @@ class Pipeline:
             # 5. profiles: reuse the current ones if nothing changed, else make new ones
             profiles, created = self._profiles(asc, ident, enabled, udids, bundle_ids)
 
-            # 6. entitlements + sign + verify
+            # 6. the update key goes into the app before signing, so the app's signature seals it
+            key = s.app_key()
+            key_file = app / access.BUNDLE_KEY_FILE
+            if key_file.is_symlink() or key_file.exists():
+                key_file.unlink()  # never write through a link that came with the base IPA
+            key_file.write_text(key)
+            os.chmod(key_file, 0o644)
+
+            # 7. entitlements + sign + verify
             warnings: list[str] = []
             team = s.app_config["team_id"]
             entitlement_map, profile_bytes = {}, {}
@@ -180,12 +190,14 @@ class Pipeline:
                                 work / "ent", s.rcodesign, team, ident.chain_path)
             problems = []
             for b in bundles:
-                problems += signer.verify_bundle(b.path, entitlement_map[b.bundle_id], profile_bytes[b.bundle_id])
+                sealed = {access.BUNDLE_KEY_FILE: key.encode()} if b.path == app else None
+                problems += signer.verify_bundle(b.path, entitlement_map[b.bundle_id], profile_bytes[b.bundle_id],
+                                                 sealed=sealed)
             if problems:
                 raise JobError("signature check failed: " + "; ".join(problems))
             self._note(f"signed {len(bundles)} bundles: " + ", ".join(b.rel or b.path.name for b in bundles))
 
-            # 7. publish
+            # 8. publish
             build_id = secrets.token_urlsafe(12)
             out = s.data_dir / "builds" / build_id
             out.mkdir(parents=True)
@@ -199,16 +211,18 @@ class Pipeline:
                                              for k, v in profiles.items()},
                 "size": (out / "A.ipa").stat().st_size, "warnings": warnings, "cert_id": ident.cert_id,
                 "notes": str((db.get("base_ipa") or {}).get("notes") or ""),
+                "ota_key": True,  # OTAKey.txt is inside (the key itself is never stored with the build)
             }
             previous = db.get("current_build")
             if previous:
-                db.put("previous_build", {k: previous.get(k) for k in ("id", "version", "build", "created")})
+                db.put("previous_build", {k: previous.get(k) for k in ("id", "version", "build", "created",
+                                                                         "bundle_id")})
             db.put("current_build", build)
             self._note(f"published build {build['version']} ({build['build']}) for {len(udids)} devices")
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-        # 8. only now that the new build works: delete our older profiles in the account
+        # 9. only now that the new build works: delete our older profiles in the account
         if created:
             keep = {p["id"] for p in profiles.values()}
             try:
@@ -223,10 +237,11 @@ class Pipeline:
                     f.unlink()
         self._prune_builds(build_id)
 
-        # 9. requests whose device is in this build are ready
+        # 10. requests whose device is in this build are ready
         ready = 0
+        in_build = set(udids)
         for r in db.q("SELECT id, udid FROM requests WHERE status IN ('approved','failed') AND udid IS NOT NULL"):
-            if r["udid"] in udids:
+            if canon(r["udid"]) in in_build:
                 db.x("UPDATE requests SET status='ready', error=NULL, updated_at=? WHERE id=?", (now(), r["id"]))
                 ready += 1
         return f"build {build['version']} for {len(udids)} devices; {ready} request(s) ready"
@@ -236,7 +251,8 @@ class Pipeline:
         current = db.get("profiles") or {}
         soon = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=30)).isoformat()
         reusable = all(
-            b in current and current[b]["cert_id"] == ident.cert_id and current[b]["udids"] == udids
+            b in current and current[b]["cert_id"] == ident.cert_id
+            and sorted({canon(u) for u in current[b]["udids"]}) == udids
             and (s.data_dir / "profiles" / current[b]["file"]).exists() and current[b].get("expires", "") > soon
             for b in bundle_ids) and not self.renew_profiles
         if reusable:
@@ -272,6 +288,7 @@ class Pipeline:
 
 def approve_device(db: DB, udid: str, name: str, product: str) -> None:
     """Mark a device approved (registered with Apple by the next job) unless it is already registered."""
+    udid = canon(udid)
     existing = db.one("SELECT state FROM devices WHERE udid=?", (udid,))
     if existing and existing["state"] == "registered":
         return

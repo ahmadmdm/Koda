@@ -172,26 +172,62 @@ final class AffinityStore {
 
     private(set) var data: AffinityData { didSet { scheduleSave() } }
 
-    private static let fileURL: URL = {
+    static let defaultURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("affinity.json")
     }()
-    @ObservationIgnored private let writer = AffinityWriter(url: AffinityStore.fileURL)
+    @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private let writer: AffinityWriter
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The file is there but couldn't be read (locked: launched before the first unlock after a
+    /// reboot). Nothing is saved over it; the changes made meanwhile are kept here and applied to
+    /// it once it has been read (`retryLockedLoad`).
+    @ObservationIgnored private var whileLocked: [(inout AffinityData) -> Void]?
 
-    init() {
-        data = (try? Data(contentsOf: Self.fileURL)).flatMap { try? JSONDecoder().decode(AffinityData.self, from: $0) } ?? AffinityData()
-        observer = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.flush() }
+    init(fileURL: URL = AffinityStore.defaultURL) {
+        self.fileURL = fileURL
+        writer = AffinityWriter(url: fileURL)
+        switch ProtectedFile.read(fileURL) {
+        case .data(let raw): data = (try? JSONDecoder().decode(AffinityData.self, from: raw)) ?? AffinityData()
+        case .missing: data = AffinityData()
+        case .locked:
+            data = AffinityData()
+            whileLocked = []
         }
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        })
+        observers += ProtectedDataRetry.observe { [weak self] in self?.retryLockedLoad() }
+    }
+
+    /// Whether the file couldn't be read yet (and is not being written).
+    var isWaitingForFile: Bool { whileLocked != nil }
+
+    /// Reads the file that was locked at launch, and applies to it what was learned meanwhile.
+    func retryLockedLoad() {
+        guard let pending = whileLocked else { return }
+        let read = ProtectedFile.read(fileURL)
+        guard read != .locked else { return }
+        var loaded = AffinityData()
+        if case .data(let raw) = read, let decoded = try? JSONDecoder().decode(AffinityData.self, from: raw) { loaded = decoded }
+        for edit in pending { edit(&loaded) }
+        whileLocked = nil
+        data = loaded
+    }
+
+    /// Every change goes through here, so one made while the file is locked can be made again on it
+    /// (the first thousand: a phone that stays locked for days loses the rest, not the file).
+    private func change(_ edit: @escaping (inout AffinityData) -> Void) {
+        edit(&data)
+        if let pending = whileLocked, pending.count < 1000 { whileLocked?.append(edit) }
     }
 
     func record(_ outcome: ListenOutcome, for song: Song, now: Date = .now) {
         guard !IncognitoMode.isOn else { return } // Incognito: nothing is recorded.
-        AffinityMath.record(outcome, for: song, in: &data, now: now)
+        change { AffinityMath.record(outcome, for: song, in: &$0, now: now) }
     }
 
     func score(_ song: Song, now: Date = .now) -> Double { AffinityMath.score(song, in: data, now: now) }
@@ -208,15 +244,20 @@ final class AffinityStore {
 
     func block(_ song: Song) {
         guard !isBlocked(song.id) else { return }
-        data.blocked.insert(song, at: 0)
+        change { data in
+            guard !data.blocked.contains(where: { $0.id == song.id }) else { return }
+            data.blocked.insert(song, at: 0)
+        }
     }
 
-    func unblock(_ id: String) { data.blocked.removeAll { $0.id == id } }
+    func unblock(_ id: String) { change { $0.blocked.removeAll { $0.id == id } } }
 
     /// Forgets the skips and listens; the "don't play" list stays (it has its own undo).
     func resetLearning() {
-        data.songs.removeAll()
-        data.artists.removeAll()
+        change {
+            $0.songs.removeAll()
+            $0.artists.removeAll()
+        }
     }
 
     var learnedSongCount: Int { data.songs.count }
@@ -225,12 +266,15 @@ final class AffinityStore {
 
     func flush() {
         saveTask?.cancel()
+        guard whileLocked == nil else { return }
         generation += 1
         writer.write(data, generation: generation)
     }
 
     private func scheduleSave() {
         saveTask?.cancel()
+        // Locked: writing now would replace what was learned before with what was learned since launch.
+        guard whileLocked == nil else { return }
         generation += 1
         let snapshot = data, writer = writer, generation = generation
         saveTask = Task.detached(priority: .utility) {

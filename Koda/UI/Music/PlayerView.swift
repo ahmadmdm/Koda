@@ -280,10 +280,14 @@ struct ArtworkGestures: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
+                // Back on the left and forward on the right in Arabic too, like the seek bar and the
+                // controls under it (and the custom player's cover): in a right-to-left stack the
+                // right half rewound.
                 HStack(spacing: 0) {
                     Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { player.skip(by: -10) }
                     Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { player.skip(by: 10) }
                 }
+                .environment(\.layoutDirection, .leftToRight)
             }
             .onLongPressGesture(minimumDuration: 0.5) { onLongPress() }
             .accessibilityHint("Double-tap either side to seek. Long-press to change the player style.")

@@ -12,6 +12,29 @@ struct ModeSwitcher: View {
     }
 }
 
+/// Which Home load may still put what it fetched on screen and in the saved Home: the newest one,
+/// and only while the account (with the content language and region) it started for is the one
+/// shown. A retry or a reconnect reload runs outside the view's task, so switching accounts doesn't
+/// cancel it: it would show one account's Home, and save it, under another.
+nonisolated struct HomeLoadGate: Equatable, Sendable {
+    struct Ticket: Equatable, Sendable {
+        let number: Int
+        /// The cache key (account, language, region) the load started for.
+        let key: String
+    }
+
+    private(set) var latest = 0
+
+    mutating func begin(for key: String) -> Ticket {
+        latest += 1
+        return Ticket(number: latest, key: key)
+    }
+
+    func accepts(_ ticket: Ticket, currentKey: String) -> Bool {
+        ticket.number == latest && ticket.key == currentKey
+    }
+}
+
 struct MusicHomeView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
@@ -32,6 +55,7 @@ struct MusicHomeView: View {
     @State private var loadStamp: LoadStamp?
     @State private var cachedAt: Date?
     @State private var footerVisible = false
+    @State private var loads = HomeLoadGate()
 
     /// "Quick picks" in the app's supported languages, for filtering YouTube's own shelf.
     private static let quickPicksTitles: Set<String> = Set(["en", "ar"].map {
@@ -159,44 +183,51 @@ struct MusicHomeView: View {
     /// shelf on screen stays, so a load that lands while the page is scrolled doesn't swap it.
     private func load(force: Bool = false, reshuffle: Bool = false) async {
         guard network.isOnline else { return }
+        let ticket = loads.begin(for: cacheKey)
+        /// Still the newest load, for the account on screen: otherwise what it fetched is dropped.
+        func stillCurrent() -> Bool { !Task.isCancelled && loads.accepts(ticket, currentKey: cacheKey) }
         loading = true
         error = nil
-        defer { loading = false }
+        // An older load ending mustn't take the spinner away from the newer one still running.
+        defer { if loads.latest == ticket.number { loading = false } }
         async let homeTask = MusicAPI.home()
         if let seed = library.recentSongs.first ?? library.data.likedSongs.first?.song {
             let picks = (try? await MusicAPI.radio(for: seed.id))?.filter { $0.id != seed.id }.prefix(20).map { $0 } ?? []
-            if !Task.isCancelled { quickPicks = picks }
+            if stillCurrent() { quickPicks = picks }
         }
         if reshuffle || tasteShelf == nil, let artist = library.data.tasteArtists.randomElement(),
-           let (cards, _) = try? await MusicAPI.search(artist, filter: .songs), !Task.isCancelled {
+           let (cards, _) = try? await MusicAPI.search(artist, filter: .songs), stillCurrent() {
             tasteShelf = MusicShelf(title: String(localized: "Because you like \(artist)"), items: Array(cards.prefix(12)))
         }
         do {
             let home = try await homeTask
-            guard !Task.isCancelled else { return }
+            guard stillCurrent() else { return }
             shelves = MusicShelf.appending(home.shelves, to: [])
             continuation = home.continuation
             error = nil
             if quickPicks.isEmpty, let firstSong = home.shelves.flatMap(\.items).compactMap(\.song).first {
                 let picks = (try? await MusicAPI.radio(for: firstSong.id))?.prefix(20).map { $0 } ?? []
-                if !Task.isCancelled { quickPicks = picks }
+                if stillCurrent() { quickPicks = picks }
             }
-            if !Task.isCancelled {
+            if stillCurrent() {
+                // Under the account it was fetched as, never the one active by now.
                 offline.saveMusicHome(MusicHomeSnapshot(home: home, quickPicks: quickPicks, tasteShelf: tasteShelf, date: .now),
-                                      key: cacheKey)
+                                      key: ticket.key)
                 cachedAt = nil
             }
         } catch {
             // A tab switch cancels the request: that is not an error to show on the Home screen.
-            if !Task.isCancelled, !(error is CancellationError) { self.error = error.localizedDescription }
+            if stillCurrent(), !(error is CancellationError) { self.error = error.localizedDescription }
         }
     }
 
     private func loadMore() async {
         guard let token = continuation else { return }
+        let key = cacheKey
         let page = try? await MusicAPI.home(continuation: token)
         // A pull to refresh meanwhile replaced the shelves and the token: this page is for the old ones.
-        guard !Task.isCancelled, continuation == token else { return }
+        // So is one fetched before an account switch.
+        guard !Task.isCancelled, continuation == token, cacheKey == key else { return }
         if let more = page {
             let merged = MusicShelf.appending(more.shelves, to: shelves)
             let added = merged.count - shelves.count

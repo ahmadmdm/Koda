@@ -14,18 +14,34 @@ COOKIE = "ota_admin"
 
 
 class RateLimiter:
-    """Sliding window: at most `limit` events per `window` seconds per key."""
+    """Sliding window: at most `limit` events per `window` seconds per key.
+
+    Keys without events inside the window are dropped, so the table only holds recently active clients
+    (it used to keep an entry for every address that ever made a request, growing without bound).
+    """
+
+    SWEEP_AT = 4096  # sweep idle keys once the table is this big (then again at twice the live size)
 
     def __init__(self, limit: int, window: float, clock=time.monotonic):
         self.limit, self.window, self.clock = limit, window, clock
         self.events: dict[str, list[float]] = {}
         self.lock = threading.Lock()
+        self._next_sweep = self.SWEEP_AT
 
     def _prune(self, key: str) -> list[float]:
         t = self.clock()
-        ev = [e for e in self.events.get(key, []) if t - e < self.window]
-        self.events[key] = ev
+        ev = [e for e in self.events.get(key, ()) if t - e < self.window]
+        if ev:
+            self.events[key] = ev
+        else:
+            self.events.pop(key, None)
         return ev
+
+    def _sweep(self) -> None:
+        t = self.clock()
+        for k in [k for k, ev in self.events.items() if not ev or t - ev[-1] >= self.window]:
+            del self.events[k]
+        self._next_sweep = max(self.SWEEP_AT, 2 * len(self.events))  # amortised O(1) per hit
 
     def blocked(self, key: str) -> bool:
         with self.lock:
@@ -33,7 +49,11 @@ class RateLimiter:
 
     def hit(self, key: str) -> None:
         with self.lock:
-            self._prune(key).append(self.clock())
+            ev = self._prune(key)
+            ev.append(self.clock())
+            self.events[key] = ev
+            if len(self.events) >= self._next_sweep:
+                self._sweep()
 
     def reset(self, key: str) -> None:
         with self.lock:

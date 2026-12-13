@@ -11,6 +11,12 @@ struct AdvancedLayoutEditor: View {
     /// The block being moved or resized, where it is now, and the lines it has caught.
     @State private var live: (id: String, rect: SnapRect)?
     @State private var startRect: SnapRect?
+    /// True while a move or resize is under the finger. A gesture the system cancels (the hold menu
+    /// opening after a small slip, a call, the app leaving) never calls `onEnded`; this resetting
+    /// is what notices, so the block isn't left shown where it was never saved and the next drag
+    /// doesn't start from this one's rectangle.
+    @GestureState private var dragging = false
+    @Environment(\.layoutDirection) private var direction
     @State private var guides = SnapGuides()
     /// A piece from the Add gallery being carried over the player, in the editor's own points.
     @State private var carried: (kind: LayoutBlockKind, action: LayoutAction?, point: CGPoint)?
@@ -55,6 +61,8 @@ struct AdvancedLayoutEditor: View {
         .overlay(alignment: .topLeading) { carriedGhost }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(EditorSpace.root)) } action: { ownFrame = $0 }
         .sensoryFeedback(.alignment, trigger: guides) { old, new in !new.isEmpty && new != old }
+        // After `onEnded` this finds nothing left to land; after a cancel it lands the block where it is shown.
+        .onChange(of: dragging) { _, isDragging in if !isDragging { finishLive() } }
     }
 
     // MARK: Editing layer
@@ -73,7 +81,9 @@ struct AdvancedLayoutEditor: View {
                 })
             ForEach(shown.blocks) { block in
                 let r = LayoutGeometry.areaRect(block, areaWidth: area.width, areaHeight: area.height)
+                // Placed left to right over its block (this layer is); its badge and menu follow the language.
                 blockHandle(block, rect: r, scale: scale)
+                    .environment(\.layoutDirection, direction)
                     .frame(width: r.width, height: r.height)
                     .offset(x: insets.left + r.left, y: insets.top + r.top)
             }
@@ -119,6 +129,7 @@ struct AdvancedLayoutEditor: View {
                 }
             }
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(EditorSpace.canvas))
+                .updating($dragging) { _, isDragging, _ in isDragging = true }
                 .onChanged { v in
                     let start = startRect ?? rect
                     if startRect == nil { startRect = rect; model.selection = block.id }
@@ -174,6 +185,7 @@ struct AdvancedLayoutEditor: View {
                     .contentShape(Rectangle())
                     .offset(x: at.x - size / 2, y: at.y - size / 2)
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(EditorSpace.canvas))
+                        .updating($dragging) { _, isDragging, _ in isDragging = true }
                         .onChanged { v in
                             let start = startRect ?? rect
                             if startRect == nil { startRect = rect }
@@ -233,7 +245,7 @@ struct AdvancedLayoutEditor: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         case .add:
-            AddBlockPanel(model: model, onCarry: carry, onDrop: drop)
+            AddBlockPanel(model: model, onCarry: carry, onDrop: drop, onCancel: { carried = nil })
                 .frame(height: dockHeight)
                 .opacity(carried == nil ? 1 : 0.15)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -284,6 +296,7 @@ struct AdvancedLayoutEditor: View {
             let s = canvasScale
             let sample = model.newBlock(carried.kind, action: carried.action, center: CGPoint(x: 0.5, y: 0.5), skin: model.layout.commonSkin)
             LayoutBlockView(block: sample)
+                .environment(\.layoutDirection, direction)
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(s)
                 .frame(width: size.width * s, height: size.height * s)
@@ -292,6 +305,8 @@ struct AdvancedLayoutEditor: View {
                 .allowsHitTesting(false)
                 .environment(\.playerMiniature, true)
                 .position(x: carried.point.x - ownFrame.minX, y: carried.point.y - ownFrame.minY)
+                // The finger's point is in screen points; a right-to-left position would mirror it.
+                .environment(\.layoutDirection, .leftToRight)
         }
     }
 }

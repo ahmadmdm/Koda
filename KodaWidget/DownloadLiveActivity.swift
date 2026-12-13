@@ -6,15 +6,14 @@ import WidgetKit
 /// Video downloads on the Lock Screen and in the Dynamic Island. While there's an estimated end,
 /// progress and time left run on the clock, as Koda can't send updates while it's suspended.
 struct DownloadLiveActivity: Widget {
-    static let url = URL(string: "koda://downloads")
+    nonisolated static let url = URL(string: "koda://downloads")
 
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
-            DownloadLockScreen(state: context.state, isStale: context.isStale)
-                .activityBackgroundTint(Color(red: 0.12, green: 0.1, blue: 0.2).opacity(0.85))
-                .activitySystemActionForegroundColor(.white)
-                .widgetURL(Self.url)
-        } dynamicIsland: { context in
+        // As in `NowPlayingLiveActivity`: the closures may run off the main thread, so they are @Sendable and
+        // only make view values; the main-actor modifiers sit in `DownloadLockScreenRoot`'s body.
+        ActivityConfiguration(for: DownloadActivityAttributes.self) { @Sendable context in
+            DownloadLockScreenRoot(state: context.state, isStale: context.isStale)
+        } dynamicIsland: { @Sendable context in
             let state = context.state
             let isStale = context.isStale
             return DynamicIsland {
@@ -58,6 +57,19 @@ struct DownloadLiveActivity: Widget {
 }
 
 private let downloadTint = Color(red: 0.62, green: 0.53, blue: 1)
+
+/// What the Lock Screen closure returns, from any thread; its body (main actor) adds the activity's modifiers.
+nonisolated struct DownloadLockScreenRoot: View {
+    let state: DownloadActivityAttributes.ContentState
+    let isStale: Bool
+
+    @MainActor var body: some View {
+        DownloadLockScreen(state: state, isStale: isStale)
+            .activityBackgroundTint(Color(red: 0.12, green: 0.1, blue: 0.2).opacity(0.85))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(DownloadLiveActivity.url)
+    }
+}
 
 struct DownloadLockScreen: View {
     var state: DownloadActivityAttributes.ContentState

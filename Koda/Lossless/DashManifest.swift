@@ -139,10 +139,16 @@ nonisolated enum DashManifest {
                         timeline: inner?.first("SegmentTimeline") ?? outer?.first("SegmentTimeline"))
     }
 
+    /// Far more segments than any song is cut into (four hours in one-second pieces is 14,400). The
+    /// manifest is the server's: a larger count (a huge `r`, a period of years) is broken, and listing
+    /// it would hang the player and run out of memory.
+    static let maxSegments: Int64 = 100_000
+
     private static func fromTemplate(_ template: Template, base: URL, repId: String, bandwidth: Int, codecs: String?,
                                      periodSeconds: Double, totalSeconds: Double) throws -> DashSegments {
         // (number, time, duration) of every segment.
         var segments: [(number: Int64, time: Int64, duration: Int64)] = []
+        let tooMany = LosslessError.malformed("Manifest lists too many segments")
         if let timeline = template.timeline {
             var number = template.startNumber
             var time: Int64 = 0
@@ -151,14 +157,18 @@ nonisolated enum DashManifest {
                 guard let d = Int64(s.attr("d") ?? "") else { continue }
                 var repeatCount = Int64(s.attr("r") ?? "") ?? 0
                 if repeatCount < 0 {
-                    // "Until the end of the period": count from the length.
-                    let end = Int64(periodSeconds * Double(template.timescale))
-                    repeatCount = d > 0 && end > time ? Int64((Double(end - time) / Double(d)).rounded(.up)) - 1 : 0
+                    // "Until the end of the period": count from the length (in Double: a long period
+                    // in a fine timescale is past Int64, and converting it would trap).
+                    let end = periodSeconds * Double(template.timescale)
+                    let count = d > 0 && end > Double(time) ? ((end - Double(time)) / Double(d)).rounded(.up) : 0
+                    repeatCount = count > Double(maxSegments) ? maxSegments : max(0, Int64(count) - 1)
                 }
+                guard repeatCount < maxSegments - Int64(segments.count) else { throw tooMany }
                 for _ in 0...max(0, repeatCount) {
                     segments.append((number, time, d))
-                    number += 1
-                    time += d
+                    // Values past Int64 make wrong addresses (which then fail to load), not a trap.
+                    number &+= 1
+                    time &+= d
                 }
             }
         } else {
@@ -166,9 +176,11 @@ nonisolated enum DashManifest {
                 throw LosslessError.malformed("Template gives neither a timeline nor a segment duration")
             }
             let segmentSeconds = Double(template.duration) / Double(template.timescale)
-            let count = max(1, Int64((periodSeconds / segmentSeconds - 1e-6).rounded(.up)))
+            let wanted = (periodSeconds / segmentSeconds - 1e-6).rounded(.up)
+            guard wanted <= Double(maxSegments) else { throw tooMany }
+            let count = max(1, Int64(wanted))
             for i in 0..<count {
-                segments.append((template.startNumber + i, i * template.duration, template.duration))
+                segments.append((template.startNumber &+ i, i &* template.duration, template.duration))
             }
         }
         guard !segments.isEmpty else { throw LosslessError.malformed("Manifest lists no segments") }
@@ -206,7 +218,8 @@ nonisolated enum DashManifest {
             default: value = nil
             }
             guard let value else { out += whole; continue }
-            out += width.map { String(format: "%0\($0)lld", value) } ?? String(value)
+            // No number needs more than 20 digits; a width of billions would build a gigabyte string.
+            out += width.map { String(format: "%0\(min($0, 64))lld", value) } ?? String(value)
         }
         out += ns.substring(from: cursor)
         return out

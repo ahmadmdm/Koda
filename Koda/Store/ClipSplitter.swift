@@ -97,21 +97,51 @@ final class ClipStore {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Clips", isDirectory: true)
     }
 
-    private static let storeURL: URL = {
+    nonisolated private static let storeURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("clips.json")
     }()
 
     @ObservationIgnored private var loading = true
+    /// clips.json is there but couldn't be read (locked: launched before the first unlock after a
+    /// reboot). Saving would replace the list of every split video with an empty one; it is read
+    /// again once it opens (`retryLockedLoad`).
+    @ObservationIgnored private var isWaitingForFile = false
 
     private init() {
-        if let data = try? Data(contentsOf: Self.storeURL),
-           let stored = try? JSONDecoder().decode([ClipFolder].self, from: data) {
-            folders = stored
+        switch ProtectedFile.read(Self.storeURL) {
+        case .missing: break
+        case .locked: isWaitingForFile = true
+        case .data(let data):
+            if let stored = try? JSONDecoder().decode([ClipFolder].self, from: data) { folders = stored }
         }
         loading = false
         reconcile()
+        ProtectedDataRetry.observe { [weak self] in self?.retryLockedLoad() }
+    }
+
+    /// Reads clips.json once it opens; a video split meanwhile stays in the list with the others.
+    func retryLockedLoad() {
+        guard isWaitingForFile else { return }
+        let read = ProtectedFile.read(Self.storeURL)
+        guard read != .locked else { return }
+        isWaitingForFile = false
+        var stored: [ClipFolder] = []
+        if case .data(let data) = read { stored = (try? JSONDecoder().decode([ClipFolder].self, from: data)) ?? [] }
+        let storedIds = Set(stored.map(\.id))
+        folders = folders.filter { !storedIds.contains($0.id) } + stored
+        reconcile()
+    }
+
+    /// The folder names clips.json lists, read without the store (for the launch clean-up, off the
+    /// main actor). Nil when it can't be read or decoded: which folders are listed isn't known then.
+    nonisolated static func storedFolderNames() -> Set<String>? {
+        switch ProtectedFile.read(storeURL) {
+        case .missing: return []
+        case .locked: return nil
+        case .data(let data): return (try? JSONDecoder().decode([ClipFolder].self, from: data)).map { Set($0.map(\.folderName)) }
+        }
     }
 
     /// Drops parts (and folders) deleted outside Koda, in the Files app say.
@@ -166,7 +196,7 @@ final class ClipStore {
     }
 
     private func save() {
-        guard !loading else { return }
+        guard !loading, !isWaitingForFile else { return }
         do {
             try JSONEncoder().encode(folders).write(to: Self.storeURL, options: .atomic)
         } catch {
@@ -241,6 +271,50 @@ final class ClipSplitter {
         FileManager.default.temporaryDirectory.appendingPathComponent("ClipWork", isDirectory: true)
     }
 
+    // MARK: Unfinished splits
+
+    /// The parts are written into a hidden folder in Documents/Clips named with this prefix, and the
+    /// folder takes the video's name only once every part is in it.
+    nonisolated static let stagingPrefix = ".splitting-"
+    /// This run's mark on its hidden folders, so the launch clean-up never takes one a split started
+    /// in this run is writing.
+    nonisolated static let launchToken = String(UUID().uuidString.prefix(8))
+
+    /// Removes what splits cut off in an earlier run (A! killed, the phone restarting) left in
+    /// Documents/Clips, which nothing lists or removes: their hidden folders, and folders from
+    /// builds that wrote straight into the named folder (`isUnfinishedLegacySplit`) when the clips
+    /// list doesn't hold them. Finished clips and anything else in the folder are left alone.
+    /// `listed` is nil when the clips list can't be read: those older folders then wait.
+    nonisolated static func removeUnfinishedSplits(in root: URL = ClipStore.root, listed: Set<String>?,
+                                                   currentToken: String = launchToken) {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        for entry in entries where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            let name = entry.lastPathComponent
+            if name.hasPrefix(stagingPrefix) {
+                guard !name.hasPrefix(stagingPrefix + currentToken + "-") else { continue }
+                try? fm.removeItem(at: entry)
+                clipLog.info("removed an unfinished split")
+            } else if let listed, !listed.contains(name), isUnfinishedLegacySplit(entry) {
+                try? fm.removeItem(at: entry)
+                clipLog.info("removed an unfinished split from an older build")
+            }
+        }
+    }
+
+    /// A folder only an interrupted split leaves: a part still being written (`.part-3.mp4`, which a
+    /// finished or failed split never leaves behind) and nothing but the split's own parts beside it.
+    nonisolated static func isUnfinishedLegacySplit(_ folder: URL) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        guard files.contains(where: isPartBeingWritten) else { return false }
+        return files.allSatisfy { isPartBeingWritten($0) || isPartFile($0) }
+    }
+
+    nonisolated static func isPartBeingWritten(_ name: String) -> Bool { name.wholeMatch(of: /\.part-\d+\.mp4/) != nil }
+
+    /// "<title> - Part 03 of 12.mp4", in the language the split was made in ("… - جزء 03 من 12.mp4").
+    nonisolated static func isPartFile(_ name: String) -> Bool { name.wholeMatch(of: /.+ - \S+ \d+ \S+ \d+\.mp4/) != nil }
+
     var isRunning: Bool { job?.isRunning == true }
 
     /// Clears a finished or failed job once its result has been seen.
@@ -304,13 +378,15 @@ final class ClipSplitter {
                 job?.currentPart = 1
 
                 try FileManager.default.createDirectory(at: ClipStore.root, withIntermediateDirectories: true)
-                let folderName = ClipStore.uniqueFolderName(for: video.title)
-                let folder = ClipStore.root.appendingPathComponent(folderName, isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                folderURL = folder
+                // Written into a hidden folder that takes the video's name only once every part is in
+                // it: a split cut off (A! killed, the phone restarting) used to leave a half folder
+                // that nothing listed or removed. The next launch removes this one instead.
+                let staging = ClipStore.root.appendingPathComponent("\(Self.stagingPrefix)\(Self.launchToken)-\(UUID().uuidString)", isDirectory: true)
+                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                folderURL = staging
                 let names = plan.map { Self.partFileName(title: video.title, number: $0.number, count: plan.count) }
 
-                let parts = try await Self.exportParts(of: input, plan: plan, names: names, into: folder) { number, p in
+                let parts = try await Self.exportParts(of: input, plan: plan, names: names, into: staging) { number, p in
                     Task { @MainActor in
                         let splitter = ClipSplitter.shared
                         guard splitter.job?.phase == .splitting else { return }
@@ -318,6 +394,9 @@ final class ClipSplitter {
                         splitter.job?.partProgress = p
                     }
                 }
+                let folderName = ClipStore.uniqueFolderName(for: video.title)
+                try FileManager.default.moveItem(at: staging, to: ClipStore.root.appendingPathComponent(folderName, isDirectory: true))
+                folderURL = nil
                 let record = ClipFolder(id: UUID(), videoId: video.id, title: video.title, channel: video.channel,
                                         thumbnailURL: video.thumbnailURL, folderName: folderName, partLength: partLength,
                                         date: .now, parts: parts)

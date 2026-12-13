@@ -49,12 +49,15 @@ final class AccountModel {
     /// subscribes to lose the tag; device-only follows never needed an account and stay.
     private func importSubscriptions(as id: UUID? = nil) async {
         guard let id = id ?? AccountSession.shared.active?.id else { return }
+        // The profile whose library this is for: the list takes a while, and after a switch to another
+        // profile meanwhile it must not be filed under the profile shown by then.
+        let profile = LibraryStore.shared.profiles.activeId
         let result = await AccountSession.$signingAccount.withValue(id) {
             try? await AccountAPI.subscribedChannels()
         }
         // An empty answer is more likely a session YouTube no longer accepts than no channels.
         guard let result, !result.channels.isEmpty, AccountSession.shared.all.contains(where: { $0.id == id }) else { return }
-        LibraryStore.shared.importSubscriptions(result.channels, account: id, complete: result.complete)
+        guard LibraryStore.shared.importSubscriptions(result.channels, account: id, complete: result.complete, into: profile) else { return }
         var done = Set(UserDefaults.standard.stringArray(forKey: Self.importedKey) ?? [])
         if done.insert(id.uuidString).inserted { UserDefaults.standard.set(Array(done), forKey: Self.importedKey) }
     }

@@ -347,6 +347,16 @@ nonisolated enum PlayerLayoutCodec {
         return try? JSONDecoder().decode(PlayerLayout.self, from: data)
     }
 
+    /// A layout pasted from the clipboard, ready to add: see `PlayerLayout.pastedCopy`. Text far
+    /// larger than any layout (a whole document copied by mistake) isn't decoded at all.
+    static func decodePasted(_ string: String?, newId: () -> String = { UUID().uuidString }) -> PlayerLayout? {
+        guard let string, string.utf8.count <= maxPastedBytes else { return nil }
+        return decodeOne(string)?.pastedCopy(newId: newId)
+    }
+
+    /// A layout of `PlayerLayout.maxBlocks` blocks is about 20 KB of JSON.
+    static let maxPastedBytes = 512 * 1024
+
     private struct OptionalLayout: Decodable {
         var value: PlayerLayout?
         init(from decoder: Decoder) throws { value = try? PlayerLayout(from: decoder) }
@@ -562,6 +572,25 @@ extension PlayerLayout {
     nonisolated var commonSkin: LayoutSkin {
         let counts = Dictionary(grouping: blocks, by: \.skin).mapValues(\.count)
         return counts.max { $0.value < $1.value || ($0.value == $1.value && $0.key.rawValue > $1.key.rawValue) }?.key ?? .koda
+    }
+
+    /// The most blocks a pasted layout keeps; the built-in players use about a dozen. Every block is a
+    /// live view on the player, and a pasted list has no limit of its own.
+    nonisolated static let maxBlocks = 60
+
+    /// This layout as pasted from JSON (copied on this iPhone or another, or written by hand): a new
+    /// id, and a new id for every block. The editor finds a block by its id, so blocks sharing one
+    /// (with each other, or with a layout already here that the JSON was copied from) moved, changed
+    /// and deleted together. Keeps the first `maxBlocks` blocks, the ones drawn underneath.
+    nonisolated func pastedCopy(newId: () -> String = { UUID().uuidString }) -> PlayerLayout {
+        var copy = self
+        copy.id = newId()
+        copy.blocks = blocks.prefix(Self.maxBlocks).map { block in
+            var b = block
+            b.id = newId()
+            return b
+        }
+        return copy
     }
 }
 
@@ -951,6 +980,11 @@ final class PlayerLayoutStore {
 
     @ObservationIgnored private let file: URL
     @ObservationIgnored private let log = Logger(subsystem: "Koda", category: "PlayerLayouts")
+    /// The file is there but couldn't be read (locked: launched before the first unlock after a
+    /// reboot). Writing would replace every saved layout with the few in memory; they are added to
+    /// the file's once it has been read (`retryLockedLoad`).
+    @ObservationIgnored private(set) var isWaitingForFile = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     private struct Saved: Codable {
         var active: String?
@@ -961,13 +995,36 @@ final class PlayerLayoutStore {
         let dir = directory ?? URL.applicationSupportDirectory.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         file = dir.appending(path: "layouts.json")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? Data(contentsOf: file),
-           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            activeId = object["active"] as? String
-            if let list = object["layouts"], let listData = try? JSONSerialization.data(withJSONObject: list) {
-                layouts = PlayerLayoutCodec.decodeAll(listData)
-            }
+        switch ProtectedFile.read(file) {
+        case .missing: break
+        case .locked: isWaitingForFile = true
+        case .data(let data): (activeId, layouts) = Self.decode(data)
         }
+        observers = ProtectedDataRetry.observe { [weak self] in self?.retryLockedLoad() }
+    }
+
+    private static func decode(_ data: Data) -> (active: String?, layouts: [PlayerLayout]) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, []) }
+        var layouts: [PlayerLayout] = []
+        if let list = object["layouts"], let listData = try? JSONSerialization.data(withJSONObject: list) {
+            layouts = PlayerLayoutCodec.decodeAll(listData)
+        }
+        return (object["active"] as? String, layouts)
+    }
+
+    /// Reads the file that was locked at launch. Layouts made meanwhile are kept, after the saved ones.
+    func retryLockedLoad() {
+        guard isWaitingForFile else { return }
+        let read = ProtectedFile.read(file)
+        guard read != .locked else { return }
+        isWaitingForFile = false
+        guard case .data(let data) = read else { write(); return }
+        let saved = Self.decode(data)
+        let savedIds = Set(saved.layouts.map(\.id))
+        let made = layouts.filter { !savedIds.contains($0.id) }
+        layouts = saved.layouts + made
+        if activeId == nil || !layouts.contains(where: { $0.id == activeId }) { activeId = saved.active }
+        if !made.isEmpty || activeId != saved.active { write() }
     }
 
     /// The layout the Custom style draws, or nil when none has been made.
@@ -1005,6 +1062,7 @@ final class PlayerLayoutStore {
     }
 
     private func write() {
+        guard !isWaitingForFile else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         do {
