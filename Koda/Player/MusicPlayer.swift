@@ -254,6 +254,15 @@ final class MusicPlayer {
         play([song], radio: true)
     }
 
+    /// Adds the song playing's radio to Up next without interrupting it (CarPlay's Up Next screen,
+    /// when nothing follows). Asked for by the listener, so it works with autoplay radio off too.
+    /// False for a song on this iPhone, with nothing playing, or when the radio can't be reached.
+    @discardableResult
+    func continueWithRadio() async -> Bool {
+        guard let song = current, !song.isLocal else { return false }
+        return await extendWithRadio(seed: song.id, force: true)
+    }
+
     func playNext(_ songs: [Song]) {
         guard current != nil else { play(songs); return }
         let ids = Set(songs.map(\.id))
@@ -733,8 +742,8 @@ final class MusicPlayer {
 
     /// True when it added songs to the queue.
     @discardableResult
-    private func extendWithRadio(seed: String?, thenAdvance: Bool = false) async -> Bool {
-        guard radioEnabled, let seed, !seed.hasPrefix(LocalMusicLibrary.idPrefix) else { return false }
+    private func extendWithRadio(seed: String?, thenAdvance: Bool = false, force: Bool = false) async -> Bool {
+        guard radioEnabled || force, let seed, !seed.hasPrefix(LocalMusicLibrary.idPrefix) else { return false }
         let generation = queueGeneration
         guard let songs = try? await MusicAPI.radio(for: seed) else { return false }
         // The listener may have picked something else, or moved on, while the radio loaded.

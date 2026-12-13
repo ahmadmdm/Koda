@@ -2,6 +2,14 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Playing now": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يُشغَّل الآن" } } } },
+    "Later in the queue": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لاحقًا في قائمة التشغيل" } } } },
+    "Coming up": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "القادمة" } } } },
+    "Previous songs": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "الأغاني السابقة" } } } },
+    "More songs (%lld)": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "أغانٍ أخرى (%lld)" } } } },
+    "No songs up next — start a radio": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لا توجد أغانٍ تالية — شغّل راديو" } } } },
+    "Playing now · Up Next": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يُشغَّل الآن · التالي" } } } },
+    "Next: %@": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "التالي: %@" } } } },
     "%@ - Part %@ of %@": {
       "localizations": {
         "ar": {

@@ -68,6 +68,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     var livePages: [LivePage] = []
     /// Drawn covers, by name, so lists rebuilt every few seconds don't redraw them.
     var tiles: [String: UIImage] = [:]
+    /// The Up Next screen while it is open, its page of rows, and what it last showed
+    /// (see `CarPlaySceneDelegate+UpNext.swift`).
+    weak var upNextTemplate: CPListTemplate?
+    var upNextPage = 0
+    var lastUpNextState = ""
 
     // MARK: Connection
 
@@ -110,6 +115,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         self.interfaceController = nil
         tabBar = nil
         livePages = []
+        upNextTemplate = nil
+        upNextPage = 0
+        lastUpNextState = ""
         songMarks.removeAllObjects()
         playlistMarks.removeAllObjects()
         lastHomeState = ""; lastLibraryState = ""; lastPlaylistsState = nil; lastButtonState = ""; lastMarkState = ""
@@ -128,6 +136,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             refreshPlaylists()
             refreshLibraryTab()
             refreshLivePages()
+            refreshUpNext()
             refreshPlayingMarks()
             refreshNowPlayingButtons()
         } onChange: { [weak self] in
@@ -202,7 +211,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let state = [
             "\(data.plays.count)|\(data.likedSongs.count)|\(data.downloads.count)|\(LocalMusicLibrary.shared.songs.count)",
             data.tasteArtists.joined(separator: ","),
-            "\(current?.id ?? "")|\(paused)|\(homeRemote)|\(quickPicks.count)|\(homeFallback.count)",
+            "\(current?.id ?? "")|\(paused)|\(player.upNext.first?.id ?? "")|\(homeRemote)|\(quickPicks.count)|\(homeFallback.count)",
             Daypart(hour: Calendar.current.component(.hour, from: .now)).rawValue,
             categorySignature,
             homePlaylists().map { "\($0.source.key)\($0.count ?? -1)\($0.title)" }.joined(separator: ","),
@@ -217,6 +226,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if let song = player.current, !player.isPlaying {
             sections.append(Section(header: String(localized: "Continue listening"), items: [continueItem(song)]))
         }
+        // The song playing and what follows: the list to pick the next song, with the mini player.
+        if let song = player.current { sections.append(Section(items: [upNextHomeItem(song)])) }
         let inputs = MixBuilder.inputs()
         let mixes = MixPlanner.mixes(for: inputs, hour: Calendar.current.component(.hour, from: .now), limit: 12)
         if !mixes.isEmpty { sections.append(Section(items: [mixRow(mixes)])) }
@@ -872,6 +883,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let np = CPNowPlayingTemplate.shared
         np.add(self)
         np.upNextTitle = String(localized: "Up Next")
+        // The mini player shows the song playing while the listener is on Up Next or any list.
+        if #available(iOS 27.0, *) { np.allowsMiniPlayer = true }
         lastButtonState = ""
         refreshNowPlayingButtons()
     }
@@ -1008,26 +1021,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
-        MainActor.assumeIsolated {
-            let items = player.upNext.prefix(Int(CPListTemplate.maximumItemCount)).map { song -> CPListItem in
-                let item = CPListItem(text: song.title, detailText: song.artist,
-                                      image: CarPlayArtwork.cached(song.artwork) ?? CarPlayArtwork.placeholder)
-                item.handler = { [weak self] _, completion in
-                    // The queue may have moved on since this list was built: find the song again.
-                    if let self, let offset = self.player.upNext.firstIndex(where: { $0.id == song.id }) {
-                        self.player.jump(toUpNext: offset)
-                    }
-                    self?.interfaceController?.popTemplate(animated: true, completion: nil)
-                    completion()
-                }
-                loadImage(song.artwork, into: item)
-                return item
-            }
-            let t = CPListTemplate(title: String(localized: "Up Next"), sections: [])
-            apply([Section(items: Array(items))], to: t)
-            t.emptyViewTitleVariants = [String(localized: "Radio")]
-            push(t)
-        }
+        MainActor.assumeIsolated { openUpNext() }
     }
 
     nonisolated func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
