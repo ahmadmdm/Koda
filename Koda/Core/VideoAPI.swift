@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated enum VideoSearchFilter: String, CaseIterable, Identifiable, Sendable {
     case all, videos, channels, playlists
@@ -370,7 +371,15 @@ nonisolated enum VideoAPI {
     /// One tab of a channel, or its next page with `continuation`.
     @concurrent static func channelTab(_ channelId: String, tab: ChannelTab, name: String, continuation: String? = nil) async throws -> ChannelTabPage {
         let body: [String: Any] = continuation.map { ["continuation": $0] } ?? ["browseId": channelId, "params": tab.params]
-        return parseChannelTab(try await api.web("browse", body), channelId: channelId, name: name)
+        let page = parseChannelTab(try await api.web("browse", body), channelId: channelId, name: name)
+        // Signed in, some channels' tabs come back with nothing in them (seen on a subscribed channel
+        // with thousands of uploads) while the same request without the account lists them. A
+        // channel's uploads are public: when the account's answer is empty, ask once without it.
+        guard page.videos.isEmpty, page.playlists.isEmpty, page.continuation == nil,
+              continuation == nil, AccountSession.shared.active != nil else { return page }
+        let anonymous = parseChannelTab(try await api.web("browse", body, anonymous: true), channelId: channelId, name: name)
+        playbackLog.info("channel tab \(channelId, privacy: .public) empty signed in; anonymous has \(anonymous.videos.count) videos")
+        return anonymous.videos.isEmpty && anonymous.playlists.isEmpty ? page : anonymous
     }
 
     static func parseChannel(_ root: J, channelId: String) -> ChannelPage {

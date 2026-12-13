@@ -125,12 +125,15 @@ nonisolated final class InnerTube: Sendable {
         ])
     }
 
-    func web(_ endpoint: String, _ body: [String: Any]) async throws -> J {
+    /// `anonymous` sends the request without the signed-in account (public pages that the account's
+    /// own view of returns empty).
+    func web(_ endpoint: String, _ body: [String: Any], anonymous: Bool = false) async throws -> J {
         let vd = await visitorData()
         var b = body
         b["context"] = ["client": ["clientName": "WEB", "clientVersion": Self.webVersion,
                                    "hl": language, "gl": region, "visitorData": vd]]
-        return try await post("https://www.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false", body: b, signedInOrigin: "https://www.youtube.com", headers: [
+        return try await post("https://www.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false", body: b,
+                              signedInOrigin: anonymous ? nil : "https://www.youtube.com", headers: [
             "User-Agent": Self.browserUA, "Origin": "https://www.youtube.com", "Referer": "https://www.youtube.com/",
             "X-Goog-Visitor-Id": vd, "X-YouTube-Client-Name": "1", "X-YouTube-Client-Version": Self.webVersion,
         ])
