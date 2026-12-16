@@ -51,8 +51,7 @@ enum ClipPresenter {
 }
 
 nonisolated func clipTime(_ seconds: Double) -> String {
-    let s = max(0, Int(seconds.rounded()))
-    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    seconds.rounded().formattedDuration
 }
 
 /// "12:34" or "1:02:03" as seconds.

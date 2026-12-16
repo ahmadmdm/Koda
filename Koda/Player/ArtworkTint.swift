@@ -12,7 +12,8 @@ final class ArtworkTint {
     var colors: [Color] = []
     var image: UIImage?
 
-    private let context = CIContext(options: [.workingColorSpace: NSNull()])
+    /// Made on first use, off the main thread: creating it at launch cost 10–25 ms before the first frame.
+    nonisolated private static let context = CIContext(options: [.workingColorSpace: NSNull()])
 
     func update(from url: URL?) async {
         // The same download and decode as the Now Playing artwork, which asks for this cover too.
@@ -28,8 +29,8 @@ final class ArtworkTint {
             return
         }
         self.image = image
-        let extracted = await Task.detached(priority: .utility) { [context] in
-            Self.extract(image, context: context)
+        let extracted = await Task.detached(priority: .utility) {
+            Self.extract(image, context: Self.context)
         }.value
         guard !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.6)) {

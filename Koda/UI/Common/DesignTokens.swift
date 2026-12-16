@@ -86,7 +86,6 @@ enum KodaFont {
     static let largeTitle = display(34, .bold, .largeTitle)
     static let title = display(28, .bold, .title)
     static let title2 = display(22, .bold, .title2)
-    static let title2Medium = display(22, .medium, .title2)
     static let title3 = sans(20, .semibold, .title3)
     static let title3Bold = sans(20, .bold, .title3)
 

@@ -58,6 +58,8 @@ nonisolated enum HLSVariantCheck {
         var missing: Set<String>
         /// At least one variant whose own playlist and audio track (if it names a group) exist.
         var playable: Bool
+        /// False when the master itself couldn't be read: nothing was really checked.
+        var verified = true
     }
 
     /// Fetches the master and checks it. When the master can't be read the stream counts as
@@ -68,7 +70,7 @@ nonisolated enum HLSVariantCheck {
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let text = String(data: data, encoding: .utf8), HLSPlaylistRewriter.isMasterPlaylist(text)
-        else { return Result(missing: [], playable: true) }
+        else { return Result(missing: [], playable: true, verified: false) }
         let base = http.url ?? url
         let missing = await missing(in: text, base: base, session: session)
         return Result(missing: missing, playable: hasPlayableVariant(text, base: base, missing: missing))

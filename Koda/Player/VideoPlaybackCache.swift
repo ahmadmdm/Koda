@@ -76,9 +76,13 @@ final class VideoPlaybackCache: NSObject {
     }
 
     /// Forgets entries whose package is gone, and keeps the cache under its limit.
-    private func tidy() {
-        entries = entries.filter { localURL(for: $0.key) != nil }
-        save()
+    private func tidy(saving: Bool = false) {
+        let present = entries.filter { localURL(for: $0.key) != nil }
+        // Unchanged (every launch, usually): no rewrite of the file on the main thread.
+        if saving || present.count != entries.count {
+            entries = present
+            save()
+        }
         trim(protectedID: VideoPlayerModel.shared.current?.id)
     }
 
@@ -91,7 +95,7 @@ final class VideoPlaybackCache: NSObject {
         var stored: [String: Entry] = [:]
         if case .data(let data) = read { stored = (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:] }
         entries = stored.filter { !removedIds.contains($0.key) }.merging(entries) { _, newer in newer }
-        tidy()
+        tidy(saving: true)
     }
 
     // MARK: Paths

@@ -74,19 +74,20 @@ import Testing
 }
 
 @Suite(.serialized) struct ClipSplitterExportTests {
-    /// Splits a generated 2.5-minute H.264 + AAC video into 1-minute parts and checks each one.
+    /// Splits a generated 25-second H.264 + AAC video into 10-second parts and checks each one (short,
+    /// so generating the source doesn't dominate the suite's run time).
     @Test(.timeLimit(.minutes(3))) func splitsARealVideo() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ClipTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let source = dir.appendingPathComponent("source.mp4")
         let clock = ContinuousClock.now
-        try await TestVideo.write(to: source, seconds: 150)
+        try await TestVideo.write(to: source, seconds: 25)
         print("clip test: wrote source in \(ContinuousClock.now - clock)")
 
         let duration = try await AVURLAsset(url: source).load(.duration).seconds
-        #expect(abs(duration - 150) < 0.5)
-        let plan = ClipPlan.parts(duration: duration, partLength: 60)
+        #expect(abs(duration - 25) < 0.5)
+        let plan = ClipPlan.parts(duration: duration, partLength: 10)
         #expect(plan.count == 3)
         let names = plan.map { ClipSplitter.partFileName(title: "Test Video", number: $0.number, count: plan.count) }
         let out = dir.appendingPathComponent("out", isDirectory: true)
@@ -95,7 +96,7 @@ import Testing
 
         print("clip test: split in \(ContinuousClock.now - clock)")
         #expect(parts.count == 3)
-        let expected = [60.0, 60, 30]
+        let expected = [10.0, 10, 5]
         for (part, want) in zip(parts, expected) {
             let asset = AVURLAsset(url: out.appendingPathComponent(part.fileName))
             let length = try await asset.load(.duration).seconds

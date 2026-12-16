@@ -83,7 +83,8 @@ import UIKit
     }
 
     @Test func rendersArabicAndEnglishCards() throws {
-        let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KODA_CARD_DIR"] ?? "/private/tmp/claude-502/s/643809443027/scratchpad/cards")
+        let dir = ProcessInfo.processInfo.environment["KODA_CARD_DIR"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.temporaryDirectory.appending(path: "lyric-cards", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let art = cover()
         let palettes = LyricCardPalette.palettes(seed: LyricCardPalette.seed(from: art) ?? .systemPurple)

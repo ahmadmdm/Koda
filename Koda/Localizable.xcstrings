@@ -113,42 +113,12 @@
         }
       }
     },
-    "Send what's playing to a device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أرسل ما يُشغَّل الآن إلى جهاز"
-          }
-        }
-      }
-    },
     "Koda Cloud": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "Koda Cloud"
-          }
-        }
-      }
-    },
-    "Syncing…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تجري المزامنة…"
-          }
-        }
-      }
-    },
-    "Your likes, playlists and history on all your devices, end-to-end encrypted, and play across them.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إعجاباتك وقوائمك وسجلك على كل أجهزتك، مشفّرة من طرف إلى طرف، وتشغيل عبرها."
           }
         }
       }
@@ -163,122 +133,12 @@
         }
       }
     },
-    "Couldn't finish": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تعذّر الإكمال"
-          }
-        }
-      }
-    },
-    "Rename device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إعادة تسمية الجهاز"
-          }
-        }
-      }
-    },
-    "Remove this device?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إزالة هذا الجهاز؟"
-          }
-        }
-      }
-    },
-    "It stops syncing and can't read anything written after this. The account moves to new keys.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يتوقف عن المزامنة ولن يستطيع قراءة أي شيء يُكتب بعد ذلك. ينتقل الحساب إلى مفاتيح جديدة."
-          }
-        }
-      }
-    },
     "Server": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الخادم"
-          }
-        }
-      }
-    },
-    "Koda Cloud is end-to-end encrypted: the server keeps your library sealed and can't read it. The default server is %@.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Koda Cloud مشفّر من طرف إلى طرف: يحفظ الخادم مكتبتك مختومة ولا يستطيع قراءتها. الخادم الافتراضي هو %@."
-          }
-        }
-      }
-    },
-    "Join from another device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الانضمام من جهاز آخر"
-          }
-        }
-      }
-    },
-    "Create an account": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إنشاء حساب"
-          }
-        }
-      }
-    },
-    "Recover with your 24 words": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الاستعادة بكلماتك الأربع والعشرين"
-          }
-        }
-      }
-    },
-    "To join, open Koda Cloud on a device that's already in your account, choose Add a device, and scan the code it shows.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "للانضمام، افتح Koda Cloud على جهاز موجود في حسابك، واختر «إضافة جهاز»، ثم امسح الرمز الذي يعرضه."
-          }
-        }
-      }
-    },
-    "Create a Koda Cloud account?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إنشاء حساب في Koda Cloud؟"
-          }
-        }
-      }
-    },
-    "You'll see 24 recovery words once. Write them down: they're the only way back in if you lose every device.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سترى 24 كلمة استعادة مرة واحدة فقط. اكتبها: إنها الطريقة الوحيدة للعودة إن فقدت كل أجهزتك."
           }
         }
       }
@@ -293,122 +153,12 @@
         }
       }
     },
-    "Last synced": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر مزامنة"
-          }
-        }
-      }
-    },
-    "Not yet": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ليس بعد"
-          }
-        }
-      }
-    },
-    "Sync now": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "زامن الآن"
-          }
-        }
-      }
-    },
-    "Likes, saved albums and playlists, your playlists, history, your profile's name and what's kept offline sync, sealed so only your devices read them.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تتزامن الإعجابات والألبومات وقوائم التشغيل المحفوظة وقوائمك والسجل واسم ملفك الشخصي وما يُحفظ دون اتصال، مختومة بحيث لا تقرؤها إلا أجهزتك."
-          }
-        }
-      }
-    },
-    "Not seen for a long time": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لم تُرَ منذ مدة طويلة"
-          }
-        }
-      }
-    },
-    "Unnamed device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "جهاز بلا اسم"
-          }
-        }
-      }
-    },
-    "Not now": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ليس الآن"
-          }
-        }
-      }
-    },
     "New recovery words": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "كلمات استعادة جديدة"
-          }
-        }
-      }
-    },
-    "Leave on this device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الخروج على هذا الجهاز"
-          }
-        }
-      }
-    },
-    "Delete the account": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حذف الحساب"
-          }
-        }
-      }
-    },
-    "New words replace the old ones, which stop working. Leaving keeps the account and your other devices.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الكلمات الجديدة تحل محل القديمة التي تتوقف عن العمل. الخروج يُبقي الحساب وأجهزتك الأخرى."
-          }
-        }
-      }
-    },
-    "Leave Koda Cloud on this device?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الخروج من Koda Cloud على هذا الجهاز؟"
           }
         }
       }
@@ -423,62 +173,12 @@
         }
       }
     },
-    "Delete your Koda Cloud account?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حذف حسابك في Koda Cloud؟"
-          }
-        }
-      }
-    },
-    "Delete for good": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "حذف نهائي"
-          }
-        }
-      }
-    },
-    "Everything the server holds for it goes now, on every device. Your library on each device stays.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يُحذف الآن كل ما يحفظه الخادم له، على كل الأجهزة. تبقى مكتبتك على كل جهاز."
-          }
-        }
-      }
-    },
     "Plan": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الخطة"
-          }
-        }
-      }
-    },
-    "%@ of %@ MB": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ من %2$@ ميغابايت"
-          }
-        }
-      }
-    },
-    "Restore history": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سجل الاستعادة"
           }
         }
       }
@@ -493,102 +193,12 @@
         }
       }
     },
-    "This device is past the plan's device limit, so it only receives changes.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "هذا الجهاز تجاوز حد الأجهزة في الخطة، لذا يستقبل التغييرات فقط."
-          }
-        }
-      }
-    },
-    "Your plan": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "خطتك"
-          }
-        }
-      }
-    },
-    "Another install of this device took over. Reconnect": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تولّى تثبيت آخر لهذا الجهاز الاتصال. أعد الاتصال"
-          }
-        }
-      }
-    },
-    "No other device is on now.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا يوجد جهاز آخر متصل الآن."
-          }
-        }
-      }
-    },
     "Idle": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "خامل"
-          }
-        }
-      }
-    },
-    "On now": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "المتصلة الآن"
-          }
-        }
-      }
-    },
-    "Add a device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إضافة جهاز"
-          }
-        }
-      }
-    },
-    "Your plan's device limit is reached. Remove a device you no longer use to add another.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "وصلت إلى حد الأجهزة في خطتك. أزل جهازًا لم تعد تستخدمه لتضيف آخر."
-          }
-        }
-      }
-    },
-    "Adding a device shows a QR code here. Scan it with the other device, then check that both screens show the same six digits.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إضافة جهاز تعرض رمز QR هنا. امسحه بالجهاز الآخر، ثم تأكد أن الشاشتين تعرضان الأرقام الستة نفسها."
-          }
-        }
-      }
-    },
-    "Sent from your devices": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مُرسلة من أجهزتك"
           }
         }
       }
@@ -623,62 +233,12 @@
         }
       }
     },
-    "Waiting for Wi-Fi": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بانتظار Wi-Fi"
-          }
-        }
-      }
-    },
-    "Kept songs download on each of your devices, and new songs added later download too. Marks from another device wait for Wi-Fi.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تُنزَّل الأغاني المحفوظة على كل جهاز من أجهزتك، وكذلك الأغاني المضافة لاحقًا. ما يُحدَّد من جهاز آخر ينتظر Wi-Fi."
-          }
-        }
-      }
-    },
     "This device": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "هذا الجهاز"
-          }
-        }
-      }
-    },
-    "Not seen yet": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لم يُرَ بعد"
-          }
-        }
-      }
-    },
-    "Last seen %@": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "آخر ظهور %@"
-          }
-        }
-      }
-    },
-    "Write these words down, in order, and keep them somewhere safe. They're shown only now. Anyone with them can open your account.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اكتب هذه الكلمات بالترتيب واحفظها في مكان آمن. لن تُعرض إلا الآن. من يملكها يستطيع فتح حسابك."
           }
         }
       }
@@ -693,82 +253,12 @@
         }
       }
     },
-    "I wrote them down": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "كتبتها"
-          }
-        }
-      }
-    },
-    "On the other device, open Koda Cloud and choose Add a device, then point the camera at the code it shows.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "على الجهاز الآخر، افتح Koda Cloud واختر «إضافة جهاز»، ثم وجّه الكاميرا إلى الرمز الذي يعرضه."
-          }
-        }
-      }
-    },
-    "8-character code": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمز من 8 خانات"
-          }
-        }
-      }
-    },
     "Join": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "انضمام"
-          }
-        }
-      }
-    },
-    "No camera? Type the code": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا توجد كاميرا؟ اكتب الرمز"
-          }
-        }
-      }
-    },
-    "A typed code joins on %@.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الرمز المكتوب ينضم عبر %@."
-          }
-        }
-      }
-    },
-    "Your 24 words": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "كلماتك الأربع والعشرون"
-          }
-        }
-      }
-    },
-    "This device joins the account and the account moves to new keys. Then remove the devices you lost.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ينضم هذا الجهاز إلى الحساب وينتقل الحساب إلى مفاتيح جديدة. ثم أزل الأجهزة التي فقدتها."
           }
         }
       }
@@ -783,112 +273,12 @@
         }
       }
     },
-    "Starting…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "جارٍ البدء…"
-          }
-        }
-      }
-    },
-    "Scan this with the new device's camera in Koda Cloud, Join from another device, or type the code there.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "امسح هذا بكاميرا الجهاز الجديد من Koda Cloud، «الانضمام من جهاز آخر»، أو اكتب الرمز هناك."
-          }
-        }
-      }
-    },
-    "Add the device showing these digits?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إضافة الجهاز الذي يعرض هذه الأرقام؟"
-          }
-        }
-      }
-    },
-    "Do both screens show the same digits?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "هل تعرض الشاشتان الأرقام نفسها؟"
-          }
-        }
-      }
-    },
-    "They don't match": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "غير متطابقة"
-          }
-        }
-      }
-    },
-    "They match": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "متطابقة"
-          }
-        }
-      }
-    },
-    "Waiting for the other device…": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بانتظار الجهاز الآخر…"
-          }
-        }
-      }
-    },
     "Finishing…": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "جارٍ الإنهاء…"
-          }
-        }
-      }
-    },
-    "The device was added.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أُضيف الجهاز."
-          }
-        }
-      }
-    },
-    "This device is in your Koda Cloud account now.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أصبح هذا الجهاز في حسابك في Koda Cloud."
-          }
-        }
-      }
-    },
-    "Join Koda Cloud": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الانضمام إلى Koda Cloud"
           }
         }
       }
@@ -909,56 +299,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "لا شيء يُشغَّل هناك."
-          }
-        }
-      }
-    },
-    "Play there": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "شغّل هناك"
-          }
-        }
-      }
-    },
-    "Open there": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "افتح هناك"
-          }
-        }
-      }
-    },
-    "Send to a device": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إرسال إلى جهاز"
-          }
-        }
-      }
-    },
-    "It's on its way: %@ takes it when it next connects.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "في الطريق: سيستلمه %@ عند اتصاله التالي."
-          }
-        }
-      }
-    },
-    "%@ can't be reached now.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا يمكن الوصول إلى %@ الآن."
           }
         }
       }
@@ -7609,22 +6949,6 @@
         }
       }
     },
-    "Koda scrobbles with your own Last.fm API account. Create one at last.fm/api/account/create (any application name; leave the callback URL empty), then paste its API key and shared secret here. Your password is sent only to Last.fm over HTTPS to start a session and is never stored; the session, key and secret stay in the Keychain on this iPhone. Songs are scrobbled after half their length or 4 minutes; songs of 30 seconds or less are skipped.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يسجّل A! ما تسمعه باستخدام حساب Last.fm API الخاص بك. أنشئ واحدًا من last.fm/api/account/create (أي اسم للتطبيق، واترك رابط الرجوع فارغًا)، ثم الصق مفتاح API والسر المشترك هنا. تُرسَل كلمة المرور إلى Last.fm فقط عبر HTTPS لبدء الجلسة ولا تُحفظ أبدًا؛ وتبقى الجلسة والمفتاح والسر في سلسلة المفاتيح على هذا الآيفون. تُسجَّل الأغنية بعد نصف مدتها أو 4 دقائق، وتُتجاهل الأغاني التي مدتها 30 ثانية أو أقل."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A! scrobbles with your own Last.fm API account. Create one at last.fm/api/account/create (any application name; leave the callback URL empty), then paste its API key and shared secret here. Your password is sent only to Last.fm over HTTPS to start a session and is never stored; the session, key and secret stay in the Keychain on this iPhone. Songs are scrobbled after half their length or 4 minutes; songs of 30 seconds or less are skipped."
-          }
-        }
-      }
-    },
     "Last part": {
       "localizations": {
         "ar": {
@@ -7701,16 +7025,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "أرسل Last.fm ردًا غير متوقع."
-          }
-        }
-      }
-    },
-    "Last.fm username": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اسم مستخدم Last.fm"
           }
         }
       }
@@ -9185,16 +8499,6 @@
         }
       }
     },
-    "Remove API key and secret": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إزالة مفتاح API والسر"
-          }
-        }
-      }
-    },
     "Remove Download": {
       "localizations": {
         "ar": {
@@ -9231,16 +8535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "إزالة من المشاهدة لاحقًا"
-          }
-        }
-      }
-    },
-    "Remove the Last.fm API key?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إزالة مفتاح Last.fm API؟"
           }
         }
       }
@@ -9737,16 +9031,6 @@
         }
       }
     },
-    "Scrobble songs": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تسجيل الأغاني"
-          }
-        }
-      }
-    },
     "Search": {
       "localizations": {
         "ar": {
@@ -9839,16 +9123,6 @@
         }
       }
     },
-    "Send now": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إرسال الآن"
-          }
-        }
-      }
-    },
     "Sepia": {
       "localizations": {
         "ar": {
@@ -9905,26 +9179,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "مشاركة ملف النسخة الاحتياطية"
-          }
-        }
-      }
-    },
-    "Shared secret": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "السر المشترك"
-          }
-        }
-      }
-    },
-    "Shared secret (saved)": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "السر المشترك (محفوظ)"
           }
         }
       }
@@ -9995,16 +9249,6 @@
         }
       }
     },
-    "Sign in to Last.fm": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تسجيل الدخول إلى Last.fm"
-          }
-        }
-      }
-    },
     "Sign in to YouTube": {
       "localizations": {
         "ar": {
@@ -10035,32 +9279,12 @@
         }
       }
     },
-    "Sign out of Last.fm": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تسجيل الخروج من Last.fm"
-          }
-        }
-      }
-    },
     "Sign out of this account?": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تسجيل الخروج من هذا الحساب؟"
-          }
-        }
-      }
-    },
-    "Signed in as": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مسجّل الدخول باسم"
           }
         }
       }
@@ -10883,16 +10107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "في انتظار الرسائل…"
-          }
-        }
-      }
-    },
-    "Waiting to send": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "بانتظار الإرسال"
           }
         }
       }
@@ -12003,16 +11217,6 @@
         }
       }
     },
-    "The Live Activity shows what's playing, and video downloads, on the Lock Screen and in the Dynamic Island.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يعرض النشاط المباشر ما يُشغَّل الآن وتنزيلات الفيديو على شاشة القفل وفي الجزيرة الديناميكية."
-          }
-        }
-      }
-    },
     "Previous": {
       "localizations": {
         "ar": {
@@ -12405,16 +11609,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ستُعاد الأغاني المحفوظة للتشغيل دون اتصال إلى التنزيل عند تشغيلها."
-          }
-        }
-      }
-    },
-    "Audio you play is kept on this iPhone, so a lost connection doesn't stop the queue. Old songs are removed when the limit is reached. Video streams are not cached; download a video to watch it offline.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يُحفظ الصوت الذي تشغّله على هذا الآيفون حتى لا يوقف فقدان الاتصال قائمة التشغيل. تُحذف الأغاني القديمة عند بلوغ الحد. لا تُخزَّن مقاطع الفيديو مؤقتًا؛ نزّل الفيديو لمشاهدته دون اتصال."
           }
         }
       }
@@ -13179,72 +12373,12 @@
         }
       }
     },
-    "Connected as": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "متصل باسم"
-          }
-        }
-      }
-    },
     "Listens": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "الاستماعات"
-          }
-        }
-      }
-    },
-    "Send listens": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إرسال الاستماعات"
-          }
-        }
-      }
-    },
-    "Disconnect ListenBrainz": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "قطع الاتصال بـ ListenBrainz"
-          }
-        }
-      }
-    },
-    "User token": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمز المستخدم"
-          }
-        }
-      }
-    },
-    "Connect ListenBrainz": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الاتصال بـ ListenBrainz"
-          }
-        }
-      }
-    },
-    "Get your user token": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "احصل على رمز المستخدم"
           }
         }
       }
@@ -13259,42 +12393,12 @@
         }
       }
     },
-    "ListenBrainz needs only your user token, which stays in the Keychain on this iPhone. A song counts as a listen after half its length or 4 minutes; songs of 30 seconds or less are skipped. Listens played offline are sent once you are back online. Works with or without Last.fm.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لا يحتاج ListenBrainz إلا إلى رمز المستخدم، ويبقى في سلسلة المفاتيح على هذا الآيفون. تُحتسب الأغنية استماعًا بعد نصف مدتها أو 4 دقائق، وتُتجاهل الأغاني التي مدتها 30 ثانية أو أقل. تُرسل الاستماعات التي تمت دون اتصال حين تعود متصلًا. يعمل مع Last.fm أو بدونه."
-          }
-        }
-      }
-    },
-    "Disconnect ListenBrainz?": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "قطع الاتصال بـ ListenBrainz؟"
-          }
-        }
-      }
-    },
     "Disconnect": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "قطع الاتصال"
-          }
-        }
-      }
-    },
-    "Listens not sent yet are removed from this iPhone.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ستُحذف من هذا الآيفون الاستماعات التي لم تُرسل بعد."
           }
         }
       }

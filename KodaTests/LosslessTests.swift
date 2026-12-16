@@ -6,9 +6,9 @@ import Testing
 
 /// Which lossless containers AVPlayer plays on this iOS, against fixtures made on the Mac with
 /// `afconvert` and AVAssetWriter, served by a Range-capable server on 127.0.0.1:8765. Skipped when
-/// the fixtures aren't there (they live outside the repo).
+/// the fixtures aren't there (they live outside the repo: KODA_LOSSLESS_FX, else /tmp/koda-lossless-fx).
 @Suite(.serialized) struct LosslessContainerProbeTests {
-    nonisolated static let dir = "/private/tmp/claude-502/s/643809443027/scratchpad/lossless-fx"
+    nonisolated static let dir = ProcessInfo.processInfo.environment["KODA_LOSSLESS_FX"] ?? "/tmp/koda-lossless-fx"
     nonisolated static var available: Bool { FileManager.default.fileExists(atPath: dir + "/sweep.flac") && serverUp }
 
     /// The fixtures' stand-in server is started by hand on the Mac; without it these tests skip.

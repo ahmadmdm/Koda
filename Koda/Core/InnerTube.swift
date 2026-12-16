@@ -1,5 +1,6 @@
 import os
 import Foundation
+import Synchronization
 
 nonisolated enum InnerTubeError: LocalizedError {
     case http(Int), unplayable(String), noStream, empty
@@ -44,12 +45,29 @@ nonisolated final class InnerTube: Sendable {
 
     private static let visitorKey = "visitorData", visitorAtKey = "visitorDataAt"
 
+    /// The visitor_id request under way: every caller that finds the token missing or old at once
+    /// (a launch after six hours fires a dozen Home and player requests together) shares this one.
+    private let visitorFetch = Mutex<Task<String?, Never>?>(nil)
+
     func visitorData(forceNew: Bool = false) async -> String {
         let defaults = UserDefaults.standard
         if !forceNew, let token = defaults.string(forKey: Self.visitorKey),
            Date().timeIntervalSince1970 - defaults.double(forKey: Self.visitorAtKey) < 6 * 3600 {
             return token
         }
+        let task = visitorFetch.withLock { running -> Task<String?, Never> in
+            if let running { return running }
+            let task = Task { await self.fetchVisitorData() }
+            running = task
+            return task
+        }
+        let token = await task.value
+        visitorFetch.withLock { if $0 == task { $0 = nil } }
+        return token ?? defaults.string(forKey: Self.visitorKey) ?? ""
+    }
+
+    private func fetchVisitorData() async -> String? {
+        let defaults = UserDefaults.standard
         let body: [String: Any] = ["context": ["client": ["clientName": "WEB", "clientVersion": Self.webVersion, "hl": "en", "gl": region]]]
         var request = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")!)
         request.httpMethod = "POST"
@@ -64,7 +82,7 @@ nonisolated final class InnerTube: Sendable {
             defaults.set(Date().timeIntervalSince1970, forKey: Self.visitorAtKey)
             return token
         }
-        return defaults.string(forKey: Self.visitorKey) ?? ""
+        return nil
     }
 
     // MARK: Requests

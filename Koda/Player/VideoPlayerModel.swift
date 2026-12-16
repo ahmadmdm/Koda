@@ -139,6 +139,12 @@ final class VideoPlayerModel {
     /// its item in the player over the new one (or report the new load as failed).
     @ObservationIgnored private var fallbackTask: Task<Void, Never>?
     @ObservationIgnored private var hlsStream: (id: String, url: URL)?
+    /// The variant check (`HLSVariantCheck`) running beside the direct item's start, and a failure of
+    /// that item that waits for it: the check decides which fallback fits.
+    @ObservationIgnored private var variantCheck: (id: String, item: AVPlayerItem, task: Task<Void, Never>)?
+    @ObservationIgnored private var deferredFailure: (item: AVPlayerItem, message: String?)?
+    /// Videos whose HLS master was checked this session with nothing missing: not checked again.
+    @ObservationIgnored private var checkedCompleteIds: Set<String> = []
     @ObservationIgnored private var usingProxyIds: Set<String> = []
     /// The current video's adaptive formats (visionOS), for an HLS stream built on the iPhone
     /// (`AdaptiveHLS`) when YouTube's own HLS can't play; and the videos that already used it.
@@ -294,11 +300,13 @@ final class VideoPlayerModel {
         reload(video, queue: queue, fromUserQueue: playingFromUserQueue, automatic: automatic)
     }
 
-    /// Starts a loopback proxy for `upstream`, or returns nil when it can't listen.
-    private func loopbackPlaybackURL(for upstream: URL) async -> URL? {
+    /// Starts a loopback proxy for `upstream`, or returns nil when it can't listen. `checkedMissing`
+    /// is what the app's own check of the master found, so the proxy doesn't check it again.
+    private func loopbackPlaybackURL(for upstream: URL, checkedMissing: Set<String>? = nil) async -> URL? {
         stopPlaybackProxy()
         let generation = proxyGeneration
         let proxy = CastProxyServer(filtersForCast: false)
+        if let checkedMissing { proxy.useCheckedMissing(checkedMissing, forMaster: upstream) }
         do {
             let port = try await proxy.start()
             guard generation == proxyGeneration else { proxy.stop(); return nil }
@@ -412,6 +420,7 @@ final class VideoPlayerModel {
 
     func close() {
         saveProgress()
+        cancelVariantCheck()
         fallbackTask?.cancel()
         stopPlaybackProxy()
         trackingId = nil
@@ -497,6 +506,7 @@ final class VideoPlayerModel {
 
     private func load(_ video: Video) {
         loadTask?.cancel()
+        cancelVariantCheck()
         fallbackTask?.cancel()
         stopPlaybackProxy()
         itemStatusObservation = nil
@@ -572,45 +582,14 @@ final class VideoPlayerModel {
                     hlsStream = (video.id, url)
                     adaptiveFormats = info.adaptiveFormats.isEmpty ? nil : (video.id, info.adaptiveFormats)
                     // A fresh upload can list qualities whose playlists still answer 404; AVPlayer
-                    // stalls on the first of them. Check first, and when some are missing play through
-                    // the loopback proxy, which serves the master without them.
-                    var proxied: URL?
-                    if !info.isLive, !usingProxyIds.contains(video.id) {
-                        let check = await HLSVariantCheck.check(master: url)
-                        guard !Task.isCancelled, current?.id == video.id else { return }
-                        // Nothing playable yet (every variant or every audio track still 404): an HLS
-                        // stream built here from the adaptive formats plays the whole video in every
-                        // quality, instead of a stalled player and "URL not found".
-                        if !check.playable, let adaptive = await adaptivePlaybackURL(for: video.id) {
-                            guard !Task.isCancelled, current?.id == video.id else { return }
-                            // YouTube's HLS has nothing to offer the loopback proxy fallback.
-                            usingProxyIds.insert(video.id)
-                            proxied = adaptive
-                        }
-                        // Last resort: the 360p MP4 (googlevideo may stop it after the first megabytes).
-                        var fallbackMP4 = info.progressiveURL
-                        if !check.playable, proxied == nil, fallbackMP4 == nil { fallbackMP4 = await InnerTube.shared.progressiveStream(videoId: video.id) }
-                        if !check.playable, proxied == nil, !failedProgressiveIds.contains(video.id), let mp4 = fallbackMP4 {
-                            guard !Task.isCancelled, current?.id == video.id else { return }
-                            progressive = (video.id, mp4)
-                            applyCaptions(info.captions)
-                            let start = WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0
-                            playProgressive(video, at: start, url: mp4)
-                            break playback
-                        }
-                        // `loopbackPlaybackURL` first stops the proxy in use: after the waits above, that
-                        // may be the proxy of a video opened meanwhile.
-                        guard !Task.isCancelled, current?.id == video.id else { return }
-                        let missing = check.missing
-                        if proxied == nil, !missing.isEmpty, let local = await loopbackPlaybackURL(for: url) {
-                            guard !Task.isCancelled, current?.id == video.id else { return }
-                            usingProxyIds.insert(video.id)
-                            proxied = local
-                        }
-                    }
+                    // stalls on the first of them. The check of every playlist (a second or more)
+                    // runs beside the item's start instead of before it: when it finds some missing,
+                    // `applyVariantCheck` moves playback to the loopback proxy (which serves the
+                    // master without them) or, with nothing playable, to a stream built here.
+                    let checksVariants = !info.isLive && !usingProxyIds.contains(video.id) && !checkedCompleteIds.contains(video.id)
                     // The HLS URL is bound to the client that resolved it: without this User-Agent
                     // a device's AVPlayer gets HTTP 403 and reports "the resource is unavailable".
-                    let asset = proxied.map { AVURLAsset(url: $0) } ?? AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": [
+                    let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": [
                         "User-Agent": InnerTube.userAgent(for: url),
                         "Referer": "https://www.youtube.com/",
                         "Origin": "https://www.youtube.com",
@@ -620,6 +599,7 @@ final class VideoPlayerModel {
                     item.externalMetadata = Self.metadata(title: info.title, artist: info.author)
                     player.replaceCurrentItem(with: item)
                     watchItem(item, for: video)
+                    if checksVariants { startVariantCheck(video, item: item, master: url) }
                     applyCaptions(info.captions)
                     originalAudioLanguage = info.originalAudioLanguage
                     await loadAudioTracks(item, originalLanguage: info.originalAudioLanguage)
@@ -680,6 +660,68 @@ final class VideoPlayerModel {
         }
     }
 
+    private func cancelVariantCheck() {
+        variantCheck?.task.cancel()
+        variantCheck = nil
+        deferredFailure = nil
+    }
+
+    private func startVariantCheck(_ video: Video, item: AVPlayerItem, master: URL) {
+        cancelVariantCheck()
+        let task = Task {
+            let check = await HLSVariantCheck.check(master: master)
+            guard !Task.isCancelled, variantCheck?.item === item else { return }
+            // Still marked as running while the fallback starts: a failure meanwhile waits for it.
+            await applyVariantCheck(check, video: video, item: item, master: master)
+            guard !Task.isCancelled, variantCheck?.item === item else { return }
+            variantCheck = nil
+            let failure = deferredFailure?.item === item ? deferredFailure : nil
+            deferredFailure = nil
+            // The item failed while this ran and nothing replaced it: the usual recovery takes over.
+            if let failure, current?.id == video.id, player.currentItem === item { itemFailed(failure.message) }
+        }
+        variantCheck = (video.id, item, task)
+    }
+
+    /// The check of the direct item's master finished. Nothing missing: playback goes on untouched.
+    /// Some missing: the loopback proxy plays the master without them; none playable: the adaptive
+    /// stream, else the muxed MP4.
+    private func applyVariantCheck(_ check: HLSVariantCheck.Result, video: Video, item: AVPlayerItem, master: URL) async {
+        guard current?.id == video.id else { return }
+        if check.verified, check.missing.isEmpty { checkedCompleteIds.insert(video.id) }
+        // A fallback (cached copy, MP4, proxy) already replaced the item, or the video is cast.
+        guard player.currentItem === item, !usingProxyIds.contains(video.id), !isCasting else { return }
+        guard !check.missing.isEmpty else { return }
+        playbackLog.info("video \(video.id, privacy: .public): \(check.missing.count) HLS playlist(s) missing, playable=\(check.playable)")
+        let now = player.currentTime().seconds
+        let position = now.isFinite && now > 1 ? now : (WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0)
+        if !check.playable {
+            // Nothing playable yet (every variant or every audio track still 404): an HLS stream built
+            // here from the adaptive formats plays the whole video in every quality.
+            if let adaptive = await adaptivePlaybackURL(for: video.id) {
+                guard current?.id == video.id, player.currentItem === item else { return }
+                // YouTube's HLS has nothing to offer the loopback proxy fallback.
+                usingProxyIds.insert(video.id)
+                playProxied(video, at: position, url: adaptive)
+                return
+            }
+            // Last resort: the 360p MP4 (googlevideo may stop it after the first megabytes).
+            var mp4 = progressive?.id == video.id ? progressive?.url : nil
+            if mp4 == nil { mp4 = await InnerTube.shared.progressiveStream(videoId: video.id) }
+            guard current?.id == video.id, player.currentItem === item else { return }
+            if let mp4, !failedProgressiveIds.contains(video.id) {
+                progressive = (video.id, mp4)
+                playProgressive(video, at: position, url: mp4)
+                return
+            }
+        }
+        if let local = await loopbackPlaybackURL(for: master, checkedMissing: check.missing) {
+            guard current?.id == video.id, player.currentItem === item else { return }
+            usingProxyIds.insert(video.id)
+            playProxied(video, at: position, url: local)
+        }
+    }
+
     /// Waits until the item can seek (a seek sent earlier can be dropped), then moves to where the
     /// video was left. Returns the position it starts from.
     private func resumePosition(_ item: AVPlayerItem, videoId: String, isLive: Bool) async -> Double {
@@ -721,6 +763,15 @@ final class VideoPlayerModel {
     private func itemFailed(_ message: String?) {
         guard let video = current else { return }
         itemStatusObservation = nil
+        // The variant check of this item is still running: what it finds decides the fallback
+        // (a proxy without the missing playlists rather than the 360p MP4).
+        if let check = variantCheck, check.id == video.id, let item = player.currentItem, check.item === item {
+            deferredFailure = (item, message)
+            isLoading = true
+            isPlaying = false
+            errorMessage = nil
+            return
+        }
         isLoading = false
         isPlaying = false
         trackingId = nil
@@ -749,8 +800,10 @@ final class VideoPlayerModel {
             errorMessage = nil
             let position = elapsed
             fallbackTask?.cancel()
+            // A master the app checked with nothing missing needs no second check in the proxy.
+            let checked: Set<String>? = checkedCompleteIds.contains(video.id) ? [] : nil
             fallbackTask = Task {
-                let proxied = await loopbackPlaybackURL(for: hls.url)
+                let proxied = await loopbackPlaybackURL(for: hls.url, checkedMissing: checked)
                 guard !Task.isCancelled else { return }
                 guard current?.id == video.id else {
                     usingProxyIds.remove(video.id)
@@ -1132,7 +1185,8 @@ final class VideoPlayerModel {
         } else if let url = video.thumbnailURL, artworkLoadingId != video.id {
             artworkLoadingId = video.id
             Task {
-                let image = (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }.map(Self.removingLetterbox)
+                // Through the artwork loader's disk cache: the watch page has usually downloaded this thumbnail already.
+                let image = await ArtworkLoader.shared.fullImage(url).map(Self.removingLetterbox)
                 if self.artworkLoadingId == video.id { self.artworkLoadingId = nil }
                 // The video may have changed while the thumbnail loaded.
                 guard let image, self.current?.id == video.id else { return }

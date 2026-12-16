@@ -123,7 +123,14 @@ final class MusicPlayer {
     }
 
     init() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+        // A blocking call to the audio server (40–130 ms of the first frame in the simulator): made off the main
+        // thread, as nothing plays before the listener asks. A video opened by a link in the meantime
+        // has set its own mode, which this must not replace.
+        Task.detached(priority: .userInitiated) {
+            let session = AVAudioSession.sharedInstance()
+            guard session.mode != .moviePlayback else { return }
+            try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        }
         installTimeObserver(on: player)
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             // Compare identities, so the non-Sendable notification never crosses into the main actor.

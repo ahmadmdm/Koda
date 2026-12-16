@@ -39,6 +39,9 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     /// Connections whose request head hasn't arrived yet.
     private var awaitingHead: Set<ObjectIdentifier> = []
+    /// Masters the app has already checked (`HLSVariantCheck`), by upstream URL: their missing
+    /// playlists, so serving the master doesn't fetch every variant playlist a second time.
+    private var checkedMissing: [String: Set<String>] = [:]
 
     /// False for the loopback proxy the iPhone's own player uses: it keeps every quality.
     private let filtersForCast: Bool
@@ -378,6 +381,11 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         return request
     }
 
+    /// Tells the proxy what the app's own check of `master` found missing (possibly nothing).
+    func useCheckedMissing(_ missing: Set<String>, forMaster master: URL) {
+        queue.sync { checkedMissing[master.absoluteString] = missing }
+    }
+
     private func servePlaylist(_ upstream: URL, requestHost: String, fallbackPort: UInt16, headOnly: Bool, on connection: NWConnection) {
         // Rewritten URIs use the address and port the receiver reached this server on.
         let (host, port) = Self.split(hostHeader: requestHost, fallbackPort: fallbackPort)
@@ -402,6 +410,10 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
             // The phone's own player (not Cast): drop the variants and audio tracks YouTube lists but
             // hasn't made yet (HTTP 404 on a fresh upload), or AVPlayer stalls on the first of them.
             guard !self.filtersForCast, HLSPlaylistRewriter.isMasterPlaylist(text) else { respond(text); return }
+            if let known = self.queue.sync(execute: { self.checkedMissing[upstream.absoluteString] }) {
+                respond(HLSVariantCheck.removingMissing(text, base: base, missing: known))
+                return
+            }
             let session = self.session
             Task {
                 let missing = await HLSVariantCheck.missing(in: text, base: base, session: session)
