@@ -25,12 +25,12 @@ struct IllustratedEmptyState<Actions: View>: View {
                 .padding(.bottom, Spacing.xxs)
             VStack(spacing: Spacing.xs) {
                 title
-                    .font(KodaFont.sans(20, .bold, .title3))
+                    .font(KodaFont.emptyTitle)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let message {
                     message
-                        .font(KodaFont.sans(15, .regular, .subheadline))
+                        .font(KodaFont.emptyMessage)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -60,5 +60,34 @@ extension IllustratedEmptyState where Actions == EmptyView {
         self.title = Text(title)
         self.message = Text(verbatim: message)
         self.actions = EmptyView()
+    }
+}
+
+/// The app's plain empty state: `ContentUnavailableView` with its title and message in Thmanyah, so
+/// every empty screen matches `IllustratedEmptyState` instead of falling back to the system face.
+struct EmptyState<Actions: View>: View {
+    var title: Text
+    var systemImage: String
+    var description: Text?
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                title.font(KodaFont.emptyTitle)
+            } icon: {
+                Image(systemName: systemImage).symbolRenderingMode(.hierarchical)
+            }
+        } description: {
+            if let description { description.font(KodaFont.emptyMessage) }
+        } actions: {
+            actions
+        }
+    }
+}
+
+extension EmptyState where Actions == EmptyView {
+    init(_ title: LocalizedStringKey, systemImage: String, description: Text? = nil) {
+        self.init(title: Text(title), systemImage: systemImage, description: description) { EmptyView() }
     }
 }

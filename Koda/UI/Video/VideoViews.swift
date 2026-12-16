@@ -50,21 +50,21 @@ struct VideoCard: View {
     }
 
     private var thumbnail: some View {
-        Artwork(url: video.thumbnailURL, cornerRadius: compact ? 10 : 16, placeholderIcon: "play.rectangle")
+        Artwork(url: video.thumbnailURL, cornerRadius: compact ? Radius.medium : Radius.thumbnail, placeholderIcon: "play.rectangle")
             .overlay(alignment: .bottomTrailing) {
                 if video.isLive {
-                    Text("LIVE").font(KodaFont.sans(11, .bold, .caption2)).padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.red, in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(6)
+                    Text("LIVE").font(KodaFont.badge).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.red, in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)).foregroundStyle(.white).padding(6)
                 } else if let d = video.durationText {
-                    Text(d).font(.caption2.weight(.semibold).monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(6)
+                    Text(d).font(KodaFont.badge).padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)).foregroundStyle(.white).padding(6)
                 }
             }
             .overlay(alignment: .topLeading) {
                 if downloads.isDownloaded(video.id) {
                     Image(systemName: "arrow.down.circle.fill").font(KodaFont.sans(11, .bold, .caption2))
                         .padding(.horizontal, 5).padding(.vertical, 3)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4)).foregroundStyle(.white).padding(6)
+                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)).foregroundStyle(.white).padding(6)
                         .accessibilityLabel("Downloaded")
                 }
             }
@@ -75,7 +75,7 @@ struct VideoCard: View {
                         Rectangle().fill(.red).frame(width: g.size.width * fraction, height: 3)
                     }
                     .frame(height: 3)
-                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: compact ? 10 : 16, bottomTrailingRadius: compact ? 10 : 16))
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: compact ? Radius.medium : Radius.thumbnail, bottomTrailingRadius: compact ? Radius.medium : Radius.thumbnail, style: .continuous))
                 }
             }
     }
@@ -305,11 +305,11 @@ struct VideoHomeView: View {
                 IllustratedEmptyState(image: AppArt.emptyOffline, title: "Nothing saved for this topic",
                                       message: "Open this topic while online and it will be here next time.")
             } else if store.loadingKey == key || (store.feeds[key] == nil && store.errors[key] == nil) {
-                LoadingView()
+                VideoFeedSkeleton()
             } else if let error = store.errors[key] {
                 ErrorView(message: error) { Task { await load(key: key, force: true) } }
             } else {
-                ContentUnavailableView("Nothing here right now", systemImage: topic.icon,
+                EmptyState("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
             }
         } else if shelves.count == 1, shelves[0].playlists.isEmpty {
@@ -440,7 +440,7 @@ struct VideoSearchView: View {
                 }
                 .onDelete { if suggestions.isEmpty { library.data.videoSearches.remove(atOffsets: $0) } }
                 if items.isEmpty {
-                    ContentUnavailableView("Search YouTube", systemImage: "play.rectangle.on.rectangle", description: Text("Videos, channels and playlists."))
+                    EmptyState("Search YouTube", systemImage: "play.rectangle.on.rectangle", description: Text("Videos, channels and playlists."))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
@@ -678,7 +678,10 @@ struct ChannelView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let banner = page.banner {
-                    Artwork(url: URL(string: banner), cornerRadius: 16).frame(height: 110).clipped().padding(.horizontal)
+                    Artwork(url: URL(string: banner), cornerRadius: Radius.thumbnail).frame(height: 110).clipped()
+                        // A hairline edge, so a dark banner keeps its shape on the dark background.
+                        .overlay(RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+                        .padding(.horizontal)
                 }
                 HStack(spacing: 14) {
                     Artwork(url: page.avatar.flatMap(URL.init(string:)), cornerRadius: 40, placeholderIcon: "person.fill").frame(width: 80, height: 80)
@@ -753,7 +756,7 @@ struct ChannelView: View {
     @ViewBuilder private func tabItems(_ items: ChannelTabPage, tab: ChannelTab?, page: ChannelPage) -> some View {
         if tab?.kind == .playlists || tab?.kind == .podcasts {
             if items.playlists.isEmpty {
-                ContentUnavailableView("No playlists", systemImage: "list.bullet.rectangle")
+                EmptyState("No playlists", systemImage: "list.bullet.rectangle")
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 14, alignment: .top)], alignment: .leading, spacing: 18) {
                     ForEach(items.playlists) { VideoPlaylistCard(playlist: $0, showsChannel: false) }
@@ -770,7 +773,7 @@ struct ChannelView: View {
             .padding(.horizontal)
             if uploads.isEmpty {
                 // While more pages are coming, the spinner below says so (a first page can be all Shorts).
-                if items.continuation == nil || tab == nil { ContentUnavailableView("No videos", systemImage: "play.rectangle") }
+                if items.continuation == nil || tab == nil { EmptyState("No videos", systemImage: "play.rectangle") }
             } else {
                 VideoGrid(videos: sortNewest ? videos : videos.reversed(), spacing: 20)
             }
@@ -873,7 +876,7 @@ struct VideoPlaylistView: View {
         .readableContentWidth()
         .overlay {
             if videos.isEmpty && error == nil {
-                if loaded { ContentUnavailableView("No videos", systemImage: "list.bullet.rectangle", description: Text("This playlist is empty.")) }
+                if loaded { EmptyState("No videos", systemImage: "list.bullet.rectangle", description: Text("This playlist is empty.")) }
                 else { LoadingView() }
             }
         }
@@ -965,7 +968,7 @@ struct SubscriptionsView: View {
                     if feed.isEmpty {
                         ErrorView(message: String(localized: "Couldn't load your subscriptions. Check your connection and try again.")) { Task { await load() } }
                     } else if visible.isEmpty {
-                        ContentUnavailableView("No videos", systemImage: "line.3.horizontal.decrease.circle", description: Text("Nothing matches these filters."))
+                        EmptyState("No videos", systemImage: "line.3.horizontal.decrease.circle", description: Text("Nothing matches these filters."))
                     }
                 }
             }
@@ -973,7 +976,7 @@ struct SubscriptionsView: View {
         }
         .overlay {
             if !hasFollows {
-                ContentUnavailableView("No subscriptions", systemImage: "rectangle.stack.badge.person.crop", description: Text("Subscribe to channels from their page. Follows stay on this iPhone."))
+                EmptyState("No subscriptions", systemImage: "rectangle.stack.badge.person.crop", description: Text("Subscribe to channels from their page. Follows stay on this iPhone."))
             }
         }
         .navigationTitle("Subscriptions")
@@ -1122,7 +1125,7 @@ struct VideoListView: View {
         }
         .listStyle(.plain)
         .readableContentWidth()
-        .overlay { if videos.isEmpty { ContentUnavailableView("Nothing here yet", systemImage: "play.rectangle") } }
+        .overlay { if videos.isEmpty { EmptyState("Nothing here yet", systemImage: "play.rectangle") } }
         .navigationTitle(kind == .history ? Text("History") : kind == .watchLater ? Text("Watch Later") : Text("Liked videos"))
     }
 }
@@ -1187,7 +1190,7 @@ struct AccountHistoryView: View {
             .overlay {
                 if loading { LoadingView() }
                 else if let error, videos.isEmpty { ErrorView(message: error) { Task { await load() } } }
-                else if videos.isEmpty { ContentUnavailableView("Nothing here yet", systemImage: "clock") }
+                else if videos.isEmpty { EmptyState("Nothing here yet", systemImage: "clock") }
             }
             .navigationTitle("Watch history")
             .task { await load() }

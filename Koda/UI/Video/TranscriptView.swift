@@ -38,7 +38,7 @@ struct TranscriptView: View {
                     if loading {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if matches.isEmpty {
-                        ContentUnavailableView(query.isEmpty ? "No transcript" : "No matches",
+                        EmptyState(query.isEmpty ? "No transcript" : "No matches",
                                                systemImage: "captions.bubble",
                                                description: Text(query.isEmpty ? "This video has no captions to search." : "Try a different word."))
                     } else {

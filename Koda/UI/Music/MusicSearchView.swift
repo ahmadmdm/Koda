@@ -49,7 +49,7 @@ struct MusicSearchView: View {
                         HStack { Text("Recent"); Spacer(); Button("Clear") { library.data.musicSearches.removeAll() }.font(KodaFont.caption) }
                     }
                 } else {
-                    ContentUnavailableView("Search YouTube Music", systemImage: "music.magnifyingglass",
+                    EmptyState("Search YouTube Music", systemImage: "music.magnifyingglass",
                                            description: Text("Songs, albums, artists, playlists and videos."))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)

@@ -29,7 +29,8 @@ struct UpdateBanner: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .frame(width: 28, height: 28)
-                            .contentShape(.circle)
+                            // A 44pt target around the small glyph.
+                            .contentShape(.circle.inset(by: -8))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Dismiss update"))

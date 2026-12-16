@@ -152,11 +152,11 @@ struct SongRow: View {
                     Text("\(index)").font(KodaFont.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 26)
                 }
                 if showArtwork {
-                    Artwork(url: song.artwork, cornerRadius: 6)
+                    Artwork(url: song.artwork, cornerRadius: Radius.small)
                         .frame(width: 50, height: 50)
                         .overlay {
                             if player.currentId == song.id {
-                                RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.45))
+                                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(.black.opacity(0.45))
                                 Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
                                     .foregroundStyle(.white)
                             }
@@ -251,7 +251,7 @@ struct MusicCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Artwork(url: card.artwork, cornerRadius: card.kind == .artist ? width / 2 : 12,
+            Artwork(url: card.artwork, cornerRadius: card.kind == .artist ? width / 2 : Radius.medium,
                     placeholderIcon: card.kind == .artist ? "person.fill" : "music.note")
                 .frame(width: width, height: card.kind == .video ? width * 9 / 16 : width)
             Text(card.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(1)
@@ -343,10 +343,9 @@ struct ErrorView: View {
     var message: String
     var retry: () -> Void
     var body: some View {
-        ContentUnavailableView {
-            Label("Couldn't load", systemImage: "wifi.exclamationmark")
-        } description: { Text(message) } actions: {
-            Button("Try Again", action: retry).buttonStyle(.glassProminent)
+        EmptyState(title: Text("Couldn't load"), systemImage: "wifi.exclamationmark", description: Text(verbatim: message)) {
+            Button(action: retry) { Text("Try Again").font(KodaFont.headline) }
+                .buttonStyle(.glassProminent)
         }
     }
 }

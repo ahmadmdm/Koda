@@ -153,7 +153,7 @@ struct LocalPlaylistView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 if playlist.songs.isEmpty {
-                    ContentUnavailableView("Empty playlist", systemImage: "music.note.list", description: Text("Add songs from any song's menu."))
+                    EmptyState("Empty playlist", systemImage: "music.note.list", description: Text("Add songs from any song's menu."))
                 }
                 // By position: an imported CSV or a saved queue can hold the same song twice.
                 ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
@@ -199,7 +199,7 @@ struct LocalPlaylistView: View {
                 Button("Cancel", role: .cancel) {}
             }
         } else {
-            ContentUnavailableView("Playlist deleted", systemImage: "trash")
+            EmptyState("Playlist deleted", systemImage: "trash")
         }
     }
 }
@@ -216,7 +216,7 @@ struct LikedSongsView: View {
                 .onDelete { idx in idx.map { songs[$0] }.forEach(library.toggleLike) }
         }
         .listStyle(.plain)
-        .overlay { if songs.isEmpty { ContentUnavailableView("No liked songs", systemImage: "heart", description: Text("Tap the heart on any song.")) } }
+        .overlay { if songs.isEmpty { EmptyState("No liked songs", systemImage: "heart", description: Text("Tap the heart on any song.")) } }
         .readableContentWidth()
         .navigationTitle("Liked songs")
         .toolbar {
@@ -311,7 +311,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .overlay { if days.isEmpty { ContentUnavailableView("No history", systemImage: "clock") } }
+        .overlay { if days.isEmpty { EmptyState("No history", systemImage: "clock") } }
         .readableContentWidth()
         .navigationTitle("History")
         .toolbar { Button("Clear", role: .destructive) { confirmClear = true }.disabled(days.isEmpty) }
@@ -333,7 +333,7 @@ struct SavedCollectionsView: View {
             }
             .padding()
         }
-        .overlay { if library.data.savedCollections.isEmpty { ContentUnavailableView("Nothing saved", systemImage: "square.stack", description: Text("Save albums and playlists from their menu.")) } }
+        .overlay { if library.data.savedCollections.isEmpty { EmptyState("Nothing saved", systemImage: "square.stack", description: Text("Save albums and playlists from their menu.")) } }
         .navigationTitle("Albums & playlists")
     }
 }
@@ -347,7 +347,7 @@ struct FollowedArtistsView: View {
             }
             .padding()
         }
-        .overlay { if library.data.followedArtists.isEmpty { ContentUnavailableView("No artists", systemImage: "music.microphone", description: Text("Follow artists from their page.")) } }
+        .overlay { if library.data.followedArtists.isEmpty { EmptyState("No artists", systemImage: "music.microphone", description: Text("Follow artists from their page.")) } }
         .navigationTitle("Artists")
     }
 }

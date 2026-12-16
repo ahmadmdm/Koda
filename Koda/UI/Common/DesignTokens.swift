@@ -21,6 +21,18 @@ enum Radius {
     static let large: CGFloat = 20
     /// Hero artwork and full-width cards.
     static let xLarge: CGFloat = 28
+    /// Video thumbnails in feeds (compact rows use `medium`).
+    static let thumbnail: CGFloat = 16
+    /// Duration, LIVE and download badges over a thumbnail.
+    static let badge: CGFloat = 4
+}
+
+/// Shared animation curves, so state changes (loading → content, selection, panels) move alike.
+enum Motion {
+    /// Loading placeholders giving way to content.
+    static let reveal = Animation.easeOut(duration: 0.3)
+    /// Selection and toggle changes.
+    static let select = Animation.snappy(duration: 0.25)
 }
 
 /// Sizes of the round glass controls floating over the player, the watch page and Shorts.
@@ -96,4 +108,10 @@ enum KodaFont {
     static let footnote = sans(13, .regular, .footnote)
     static let caption = sans(12, .regular, .caption)
     static let caption2 = sans(11, .regular, .caption2)
+
+    /// Empty states (`EmptyState`, `IllustratedEmptyState`).
+    static let emptyTitle = sans(20, .bold, .title3)
+    static let emptyMessage = sans(15, .regular, .subheadline)
+    /// Duration and LIVE badges over thumbnails.
+    static let badge = sans(11, .bold, .caption2).monospacedDigit()
 }

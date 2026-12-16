@@ -63,6 +63,10 @@ nonisolated struct ClipPart: Codable, Hashable, Identifiable, Sendable {
     var start: Double
     var duration: Double
     var bytes: Int64
+    /// The group the part is in (1-based); nil in a split without groups (and splits from before them).
+    var group: Int? = nil
+    /// The group's folder inside the split's folder ("Group 01 (1–10)"); nil when the part is at the top.
+    var folder: String? = nil
 }
 
 /// A video split into parts: one folder in Documents/Clips.
@@ -77,9 +81,13 @@ nonisolated struct ClipFolder: Codable, Hashable, Identifiable, Sendable {
     var partLength: Double
     var date: Date
     var parts: [ClipPart]
+    /// Clips per group; nil when they're all in one folder (and in splits from before groups).
+    var groupSize: Int? = nil
+    /// The groups marked as shared, so the user can go through them one upload at a time.
+    var sharedGroups: [Int]? = nil
 
     var url: URL { ClipStore.root.appendingPathComponent(folderName, isDirectory: true) }
-    func url(of part: ClipPart) -> URL { url.appendingPathComponent(part.fileName) }
+    func url(of part: ClipPart) -> URL { ClipGrouping.location(of: part, in: url) }
     var partURLs: [URL] { parts.map(url(of:)) }
     var totalBytes: Int64 { parts.reduce(0) { $0 + $1.bytes } }
 }
@@ -171,7 +179,41 @@ final class ClipStore {
             try? FileManager.default.removeItem(at: folder.url(of: part))
         }
         let left = folder.parts.filter { !parts.contains($0.id) }
+        for name in Set(folder.parts.compactMap(\.folder)).subtracting(left.compactMap(\.folder)) {
+            ClipGrouping.removeIfEmpty(folder.url.appendingPathComponent(name, isDirectory: true))
+        }
         if left.isEmpty { delete(folder) } else { folders[index].parts = left }
+    }
+
+    /// Marks a group as shared (or not), for "Share Next Group".
+    func setShared(_ shared: Bool, group: Int, in folderID: UUID) {
+        guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        var marks = Set(folders[index].sharedGroups ?? [])
+        if shared { marks.insert(group) } else { marks.remove(group) }
+        folders[index].sharedGroups = marks.sorted()
+    }
+
+    func resetShared(in folderID: UUID) {
+        guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        folders[index].sharedGroups = []
+    }
+
+    /// Puts a split's parts into groups of `size` (nil: one folder) by moving the files, without
+    /// re-encoding anything. The shared marks start over, since the groups are new.
+    func regroup(_ folderID: UUID, size: Int?) async {
+        guard let folder = folder(folderID) else { return }
+        let target = ClipGrouping.assign(folder.parts, size: size)
+        let base = folder.url
+        let old = folder.parts
+        let moved = await Task.detached(priority: .userInitiated) {
+            ClipGrouping.move(from: old, to: target, in: base)
+        }.value
+        guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+        // Parts deleted while the files moved stay deleted.
+        let still = Set(folders[index].parts.map(\.id))
+        folders[index].parts = moved.filter { still.contains($0.id) }
+        folders[index].groupSize = size
+        folders[index].sharedGroups = []
     }
 
     /// A folder name from the title that isn't taken yet: "Title", "Title (2)", …
@@ -328,7 +370,7 @@ final class ClipSplitter {
     /// The numbers are always Western digits, zero-padded to the count's width: localized digits
     /// (١٢) sort out of order in Files, Finder, Windows and chat apps' file pickers, and part 10
     /// must never sort before part 2.
-    static func partFileName(title: String, number: Int, count: Int) -> String {
+    nonisolated static func partFileName(title: String, number: Int, count: Int) -> String {
         let base = ClipStore.sanitize(title, fallback: String(localized: "Video"))
         let total = String(max(count, number))
         let part = String(number)
@@ -337,7 +379,7 @@ final class ClipSplitter {
         return name + ".mp4"
     }
 
-    func start(_ download: DownloadedVideo, partLength: Double, startAt: Double = 0) {
+    func start(_ download: DownloadedVideo, partLength: Double, startAt: Double = 0, groupSize: Int? = nil) {
         guard !isRunning else { AppState.current?.showToast("Another video is being split."); return }
         guard !download.isAudioOnly else { return }
         guard let source = VideoDownloadManager.shared.localURL(for: download.id) else {
@@ -351,7 +393,6 @@ final class ClipSplitter {
         beginBackgroundTask()
         task = Task {
             let work = Self.workRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            var folderURL: URL?
             defer {
                 try? FileManager.default.removeItem(at: work)
                 endBackgroundTask()
@@ -377,16 +418,8 @@ final class ClipSplitter {
                 job?.partCount = plan.count
                 job?.currentPart = 1
 
-                try FileManager.default.createDirectory(at: ClipStore.root, withIntermediateDirectories: true)
-                // Written into a hidden folder that takes the video's name only once every part is in
-                // it: a split cut off (A! killed, the phone restarting) used to leave a half folder
-                // that nothing listed or removed. The next launch removes this one instead.
-                let staging = ClipStore.root.appendingPathComponent("\(Self.stagingPrefix)\(Self.launchToken)-\(UUID().uuidString)", isDirectory: true)
-                try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-                folderURL = staging
-                let names = plan.map { Self.partFileName(title: video.title, number: $0.number, count: plan.count) }
-
-                let parts = try await Self.exportParts(of: input, plan: plan, names: names, into: staging) { number, p in
+                let written = try await Self.writeSplit(of: input, plan: plan, title: video.title, groupSize: groupSize,
+                                                        root: ClipStore.root) { number, p in
                     Task { @MainActor in
                         let splitter = ClipSplitter.shared
                         guard splitter.job?.phase == .splitting else { return }
@@ -394,17 +427,15 @@ final class ClipSplitter {
                         splitter.job?.partProgress = p
                     }
                 }
-                let folderName = ClipStore.uniqueFolderName(for: video.title)
-                try FileManager.default.moveItem(at: staging, to: ClipStore.root.appendingPathComponent(folderName, isDirectory: true))
-                folderURL = nil
+                let folderName = written.folderName
+                let parts = written.parts
                 let record = ClipFolder(id: UUID(), videoId: video.id, title: video.title, channel: video.channel,
                                         thumbnailURL: video.thumbnailURL, folderName: folderName, partLength: partLength,
-                                        date: .now, parts: parts)
+                                        date: .now, parts: parts, groupSize: groupSize, sharedGroups: [])
                 ClipStore.shared.add(record)
                 job?.phase = .done(record.id)
                 AppState.current?.showToast("Split into \(parts.count) clips")
             } catch {
-                if let folderURL { try? FileManager.default.removeItem(at: folderURL) }
                 let cancelled = error is CancellationError || Task.isCancelled
                 if expired {
                     job?.phase = .failed(SplitError.backgroundExpired.localizedDescription)
@@ -440,6 +471,30 @@ final class ClipSplitter {
     }
 
     // MARK: Export
+
+    /// Writes the parts of `plan` into a hidden folder in `root`, puts them in groups of `groupSize`
+    /// (nil: all in one folder), and gives the folder the video's name once every part is in it: a
+    /// split cut off (A! killed, the phone restarting) used to leave a half folder that nothing listed
+    /// or removed. The next launch removes a hidden one instead. Returns the folder's name and parts.
+    @concurrent nonisolated static func writeSplit(of input: URL, plan: [ClipPlan.Part], title: String, groupSize: Int?, root: URL,
+                                                    progress: @escaping @Sendable (_ part: Int, _ fraction: Double) -> Void) async throws -> (folderName: String, parts: [ClipPart]) {
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let staging = root.appendingPathComponent("\(stagingPrefix)\(launchToken)-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            let names = plan.map { partFileName(title: title, number: $0.number, count: plan.count) }
+            let written = try await exportParts(of: input, plan: plan, names: names, into: staging, progress: progress)
+            try Task.checkCancellation()
+            let parts = ClipGrouping.move(from: written, to: ClipGrouping.assign(written, size: groupSize), in: staging)
+            let folderName = ClipStore.uniqueFolderName(for: title, in: root)
+            try fm.moveItem(at: staging, to: root.appendingPathComponent(folderName, isDirectory: true))
+            return (folderName, parts)
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw error
+        }
+    }
 
     nonisolated private struct SessionBox: @unchecked Sendable { let session: AVAssetExportSession }
 

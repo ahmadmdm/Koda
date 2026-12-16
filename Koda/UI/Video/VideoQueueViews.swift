@@ -82,7 +82,7 @@ struct VideoQueueEditor: View {
             .environment(\.editMode, .constant(.active))
             .overlay {
                 if model.userQueue.isEmpty {
-                    ContentUnavailableView("Queue is empty", systemImage: "list.bullet.rectangle",
+                    EmptyState("Queue is empty", systemImage: "list.bullet.rectangle",
                                            description: Text("Use Play Next or Add to Queue on any video."))
                 }
             }

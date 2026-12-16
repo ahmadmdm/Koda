@@ -529,7 +529,7 @@ struct LayoutTitleView: View {
                     if block.showDetail {
                         HStack(spacing: 6) {
                             Text("BY").font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary).kerning(2)
-                            Text(player.current?.artist ?? "").font(.title3.weight(.semibold).italic()).lineLimit(1)
+                            Text(player.current?.artist ?? "").font(KodaFont.display(20, .medium, .title3)).lineLimit(1)
                         }
                     }
                 }

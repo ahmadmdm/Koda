@@ -194,6 +194,8 @@ struct ControlButton: View {
         Button(intent: intent) {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.42, weight: .bold))
+                // Play and pause morph into each other when the intent flips the state.
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: size, height: size)
                 .background(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.18)), in: Circle())
                 .foregroundStyle(prominent ? Color.black : .white)
@@ -276,6 +278,7 @@ struct MediumView: View {
                         Image(systemName: snapshot.isLiked ? "heart.fill" : "heart")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(snapshot.isLiked ? .pink : .white.opacity(0.8))
+                            .contentTransition(.symbolEffect(.replace))
                             // A bare symbol is too small to hit with a finger.
                             .frame(width: 36, height: 36)
                             .contentShape(Rectangle())

@@ -27,9 +27,16 @@ enum ClipPresenter {
 
     /// The system share sheet with the files themselves, so Snapchat, WhatsApp, Instagram and the rest
     /// receive videos rather than links.
-    static func share(_ urls: [URL]) {
+    /// `onComplete` hears whether the share went out (false when the sheet was dismissed).
+    static func share(_ urls: [URL], onComplete: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         guard !urls.isEmpty, let top = MediaExporter.topViewController() else { return }
         let controller = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        if let onComplete {
+            // Nonisolated and hopping to the main actor: UIKit doesn't promise which thread calls it.
+            controller.completionWithItemsHandler = { @Sendable _, completed, _, _ in
+                Task { @MainActor in onComplete(completed) }
+            }
+        }
         if let popover = controller.popoverPresentationController {
             popover.sourceView = top.view
             popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 80, width: 1, height: 1)
@@ -79,6 +86,8 @@ struct SplitClipsSheet: View {
     @State private var customMinutes = 4
     @State private var startAt: Double = 0
     @State private var duration: Double?
+    /// Clips per group, kept for next time; 0 is all in one folder.
+    @AppStorage(ClipGrouping.defaultsKey) private var groupSize = ClipGrouping.snapchatSize
 
     private static let presets: [Double] = [15, 30, 60, 120, 180, 300]
     private var splitter: ClipSplitter { .shared }
@@ -113,7 +122,8 @@ struct SplitClipsSheet: View {
                 }
                 if job == nil {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Split") { splitter.start(download, partLength: partLength, startAt: startAt) }
+                        Button("Split") { splitter.start(download, partLength: partLength, startAt: startAt,
+                                                       groupSize: ClipGrouping.size(fromStored: groupSize)) }
                             .disabled(splitter.isRunning || partCount == 0)
                     }
                 }
@@ -192,6 +202,8 @@ struct SplitClipsSheet: View {
         } footer: {
             Text("The parts are saved in A! under Clips, and in the Files app in A! › Clips.")
         }
+
+        ClipGroupSizeSection(stored: $groupSize, partCount: duration == nil ? nil : partCount)
     }
 
     private var lastPartLength: Double? {
@@ -226,7 +238,13 @@ struct SplitClipsSheet: View {
             if let folder = ClipStore.shared.folder(id) {
                 Section {
                     Label("Split into \(folder.parts.count) clips", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Share All Clips", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }
+                    if folder.isGrouped, let next = folder.nextUnsharedGroup {
+                        Text(verbatim: ClipGroupSizeSection.summary(partCount: folder.parts.count, size: folder.groupSize))
+                            .font(KodaFont.caption).foregroundStyle(.secondary)
+                        Button("Share Group \(next.number)", systemImage: "square.and.arrow.up") { ClipPresenter.shareGroup(next, of: folder) }
+                    } else {
+                        Button("Share All Clips", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }
+                    }
                     Button("Save All to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos(folder.partURLs) }
                     NavigationLink { ClipFolderView(folderID: id) } label: { Label("Show Clips", systemImage: "film.stack") }
                 }
@@ -287,9 +305,16 @@ struct ClipsView: View {
                             Button("Delete", systemImage: "trash", role: .destructive) { deleting = folder }
                         }
                         .swipeActions(edge: .leading) {
-                            Button("Share", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }.tint(.blue)
+                            if folder.isGrouped, let next = folder.nextUnsharedGroup {
+                                Button("Share Group \(next.number)", systemImage: "square.and.arrow.up") { ClipPresenter.shareGroup(next, of: folder) }.tint(.blue)
+                            } else {
+                                Button("Share", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }.tint(.blue)
+                            }
                         }
                         .contextMenu {
+                            if folder.isGrouped, let next = folder.nextUnsharedGroup {
+                                Button("Share Next Group (\(next.number))", systemImage: "square.and.arrow.up.on.square") { ClipPresenter.shareGroup(next, of: folder) }
+                            }
                             Button("Share All Clips", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }
                             Button("Save All to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos(folder.partURLs) }
                             Divider()
@@ -341,6 +366,16 @@ private struct ClipFolderRow: View {
                 Text(folder.title).font(KodaFont.subheadline).lineLimit(2)
                 Text("\(folder.parts.count) clips • \(SplitClipsSheet.label(for: folder.partLength)) • \(ByteCountFormatter.string(fromByteCount: folder.totalBytes, countStyle: .file))")
                     .font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                if folder.isGrouped {
+                    let groups = folder.groups.count
+                    let shared = folder.sharedGroupCount
+                    Label {
+                        Text(shared == 0 ? String(localized: "\(groups) groups") : String(localized: "Shared \(shared) of \(groups) groups"))
+                    } icon: {
+                        Image(systemName: shared == groups ? "checkmark.circle.fill" : "rectangle.stack")
+                    }
+                    .font(KodaFont.caption).foregroundStyle(shared == groups ? AnyShapeStyle(.green) : AnyShapeStyle(.tint)).lineLimit(1)
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -356,6 +391,7 @@ struct ClipFolderView: View {
     @State private var playing: URL?
     @State private var confirmDeleteParts: Set<String>?
     @State private var confirmDeleteFolder = false
+    @State private var regrouping: ClipFolder?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -370,34 +406,34 @@ struct ClipFolderView: View {
     }
 
     private func content(_ folder: ClipFolder) -> some View {
-        let selectedURLs = folder.parts.filter { selection.contains($0.id) }.map(folder.url(of:))
+        let selectedURLs = folder.parts.sorted { $0.number < $1.number }.filter { selection.contains($0.id) }.map(folder.url(of:))
+        let groups = folder.groups
         return List(selection: $selection) {
             Section {
-                ForEach(folder.parts) { part in
-                    ClipPartRow(part: part, count: folder.parts.count, url: folder.url(of: part), fallback: folder.thumbnailURL)
-                        .contentShape(Rectangle())
-                        .onTapGesture { if editMode == .inactive { playing = folder.url(of: part) } }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction(named: "Play") { playing = folder.url(of: part) }
-                        .swipeActions(edge: .trailing) {
-                            Button("Delete", systemImage: "trash", role: .destructive) { confirmDeleteParts = [part.id] }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("Share", systemImage: "square.and.arrow.up") { ClipPresenter.share([folder.url(of: part)]) }.tint(.blue)
-                        }
-                        .contextMenu {
-                            Button("Play", systemImage: "play.fill") { playing = folder.url(of: part) }
-                            Button("Share…", systemImage: "square.and.arrow.up") { ClipPresenter.share([folder.url(of: part)]) }
-                            Button("Save to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos([folder.url(of: part)]) }
-                            Divider()
-                            Button("Delete", systemImage: "trash", role: .destructive) { confirmDeleteParts = [part.id] }
-                        }
-                        .tag(part.id)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(folder.title).font(KodaFont.headline).lineLimit(3)
+                    Text(verbatim: ClipGroupSizeSection.summary(partCount: folder.parts.count, size: groups.count > 1 ? folder.groupSize : nil))
+                        .font(KodaFont.caption).foregroundStyle(.secondary)
+                    if groups.count > 1 {
+                        Text("Shared \(folder.sharedGroupCount) of \(groups.count) groups")
+                            .font(KodaFont.caption).foregroundStyle(.secondary)
+                    }
                 }
-            } header: {
-                Text(folder.title).textCase(nil).lineLimit(2)
+                .accessibilityElement(children: .combine)
             } footer: {
-                Text("Share several clips at once to post them in order, one after another.")
+                Text("Share a group to post its clips in order, one after another. Snapchat takes up to 10 per upload.")
+            }
+            ForEach(groups) { group in
+                Section {
+                    if !editMode.isEditing {
+                        ClipGroupActions(folder: folder, group: group)
+                    }
+                    ForEach(group.parts) { part in
+                        partRow(part, in: folder)
+                    }
+                } header: {
+                    ClipGroupHeader(group: group, shared: folder.isShared(group.number))
+                }
             }
         }
         .environment(\.editMode, $editMode)
@@ -408,6 +444,14 @@ struct ClipFolderView: View {
                 Button(editMode.isEditing ? "Done" : "Select") {
                     withAnimation { editMode = editMode.isEditing ? .inactive : .active }
                     if !editMode.isEditing { selection = [] }
+                }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Change Groups…", systemImage: "rectangle.stack") { regrouping = folder }
+            }
+            if groups.count > 1 && folder.sharedGroupCount > 0 {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button("Clear Shared Marks", systemImage: "arrow.counterclockwise") { store.resetShared(in: folder.id) }
                 }
             }
             ToolbarItem(placement: .secondaryAction) {
@@ -425,12 +469,27 @@ struct ClipFolderView: View {
                         .disabled(selection.isEmpty)
                     Button("Delete", systemImage: "trash", role: .destructive) { confirmDeleteParts = selection }
                         .disabled(selection.isEmpty)
+                } else if groups.count > 1, let next = folder.nextUnsharedGroup {
+                    Button("Save All to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos(folder.partURLs) }
+                        .labelStyle(.iconOnly)
+                    Spacer()
+                    Button {
+                        ClipPresenter.shareGroup(next, of: folder)
+                    } label: {
+                        Label("Share Next Group", systemImage: "square.and.arrow.up.on.square")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityValue(Text("Group \(next.number)"))
                 } else {
                     Button("Save All to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos(folder.partURLs) }
                     Spacer()
                     Button("Share All Clips", systemImage: "square.and.arrow.up") { ClipPresenter.share(folder.partURLs) }
                 }
             }
+        }
+        .sheet(item: $regrouping) { folder in
+            ClipRegroupSheet(folder: folder)
         }
         .fullScreenCover(item: Binding(get: { playing.map(PlayingClip.init) }, set: { playing = $0?.url })) { clip in
             ClipPlayerScreen(url: clip.url)
@@ -448,6 +507,31 @@ struct ClipFolderView: View {
                 dismiss()
             }
         } message: { Text("The clips will be removed from this iPhone. The downloaded video stays.") }
+    }
+}
+
+extension ClipFolderView {
+    fileprivate func partRow(_ part: ClipPart, in folder: ClipFolder) -> some View {
+        let url = folder.url(of: part)
+        return ClipPartRow(part: part, count: folder.parts.count, url: url, fallback: folder.thumbnailURL)
+            .contentShape(Rectangle())
+            .onTapGesture { if editMode == .inactive { playing = url } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Play") { playing = url }
+            .swipeActions(edge: .trailing) {
+                Button("Delete", systemImage: "trash", role: .destructive) { confirmDeleteParts = [part.id] }
+            }
+            .swipeActions(edge: .leading) {
+                Button("Share", systemImage: "square.and.arrow.up") { ClipPresenter.share([url]) }.tint(.blue)
+            }
+            .contextMenu {
+                Button("Play", systemImage: "play.fill") { playing = url }
+                Button("Share…", systemImage: "square.and.arrow.up") { ClipPresenter.share([url]) }
+                Button("Save to Photos", systemImage: "photo.on.rectangle") { ClipPresenter.saveToPhotos([url]) }
+                Divider()
+                Button("Delete", systemImage: "trash", role: .destructive) { confirmDeleteParts = [part.id] }
+            }
+            .tag(part.id)
     }
 }
 

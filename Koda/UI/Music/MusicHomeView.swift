@@ -107,7 +107,7 @@ struct MusicHomeView: View {
                 // the content language, which is not always the app language.
                 ForEach(shelves.filter { quickPicks.isEmpty || !Self.quickPicksTitles.contains($0.title) }) { ShelfView(shelf: $0) }
 
-                if loading && shelves.isEmpty { LoadingView() }
+                if loading && shelves.isEmpty { HomeShelvesSkeleton() }
                 else if !network.isOnline, shelves.isEmpty {
                     IllustratedEmptyState(image: AppArt.emptyOffline, title: "No saved Home yet",
                                           message: "Open Home once while online and it will be here next time.")
@@ -241,9 +241,9 @@ struct MusicHomeView: View {
     private func spotlight(_ song: Song) -> some View {
         Button { player.play([song], radio: true) } label: {
             ZStack(alignment: .bottomLeading) {
-                Artwork(url: song.largeArtwork ?? song.artwork, cornerRadius: 28).frame(height: 240)
+                Artwork(url: song.largeArtwork ?? song.artwork, cornerRadius: Radius.xLarge).frame(height: 240)
                 LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.xLarge, style: .continuous))
                 VStack(alignment: .leading) {
                     Text("SPOTLIGHT").font(KodaFont.sans(12, .bold, .caption)).kerning(2)
                     Text(song.title).font(KodaFont.title).lineLimit(2)
@@ -316,6 +316,7 @@ struct MusicHomeView: View {
             .contentShape(.rect(cornerRadius: Radius.large))
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .medium), trigger: spinning)
         .padding(.horizontal)
         .disabled(pool.isEmpty)
         .opacity(pool.isEmpty ? 0.5 : 1)

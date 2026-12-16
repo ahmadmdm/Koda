@@ -70,7 +70,7 @@ struct StatsView: View {
         }
         .readableContentWidth()
         .navigationTitle("Statistics")
-        .overlay { if library.data.plays.isEmpty { ContentUnavailableView("No plays yet", systemImage: "chart.bar", description: Text("Statistics come only from plays on this device.")) } }
+        .overlay { if library.data.plays.isEmpty { EmptyState("No plays yet", systemImage: "chart.bar", description: Text("Statistics come only from plays on this device.")) } }
     }
 
     private func stat(_ value: String, _ label: LocalizedStringKey) -> some View {
@@ -100,7 +100,7 @@ struct RecapView: View {
                 Picker("Period", selection: $period) { ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented)
                 if top.isEmpty {
-                    ContentUnavailableView("Your recap is waiting", systemImage: "sparkles", description: Text("Play some music and come back."))
+                    EmptyState("Your recap is waiting", systemImage: "sparkles", description: Text("Play some music and come back."))
                 } else {
                     storyCard(colors: [.purple, .indigo]) {
                         Text("You listened for").font(KodaFont.title3)

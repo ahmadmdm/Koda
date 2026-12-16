@@ -6,10 +6,11 @@ struct MiniPlayer: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(CastManager.self) private var cast
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @State private var playTaps = 0
 
     var body: some View {
         HStack(spacing: 10) {
-            Artwork(url: player.current?.artwork, cornerRadius: 6)
+            Artwork(url: player.current?.artwork, cornerRadius: Radius.small)
                 .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 0) {
                 Text(player.current?.title ?? String(localized: "Not Playing")).font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
@@ -27,7 +28,7 @@ struct MiniPlayer: View {
             if player.isLoading {
                 ProgressView().controlSize(.small).frame(width: 32)
             } else {
-                Button { player.togglePlay() } label: {
+                Button { playTaps += 1; player.togglePlay() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(KodaFont.title3)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 32, height: 32)
@@ -36,11 +37,12 @@ struct MiniPlayer: View {
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             }
             if placement != .inline {
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title3).frame(width: 32, height: 32).miniPlayerHitArea() }
+                Button { playTaps += 1; player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title3).frame(width: 32, height: 32).miniPlayerHitArea() }
                     .accessibilityLabel("Next")
             }
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
         .padding(.horizontal, 12)
         .contentShape(Rectangle())
     }
@@ -51,7 +53,7 @@ struct VideoMiniPlayer: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Artwork(url: video.current?.thumbnailURL, cornerRadius: 6, placeholderIcon: "play.rectangle")
+            Artwork(url: video.current?.thumbnailURL, cornerRadius: Radius.small, placeholderIcon: "play.rectangle")
                 .frame(width: 52, height: 30)
             Text(video.current?.title ?? "").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
             Spacer(minLength: 4)

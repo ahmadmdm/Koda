@@ -119,7 +119,7 @@ struct RegionalCategoryView: View {
             .listRowSeparator(.hidden)
 
             if songs.isEmpty {
-                ContentUnavailableView("No songs in this category right now.", systemImage: "music.note")
+                EmptyState("No songs in this category right now.", systemImage: "music.note")
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             } else {

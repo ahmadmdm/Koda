@@ -74,7 +74,7 @@ struct DontPlayListView: View {
         }
         .overlay {
             if affinity.data.blocked.isEmpty {
-                ContentUnavailableView("No Blocked Songs", systemImage: "hand.thumbsdown",
+                EmptyState("No Blocked Songs", systemImage: "hand.thumbsdown",
                                        description: Text("Songs you mark \"Don't Play This Song Again\" appear here. Radio and mixes leave them out."))
             }
         }

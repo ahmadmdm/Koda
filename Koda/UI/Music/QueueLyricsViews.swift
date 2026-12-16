@@ -98,7 +98,7 @@ struct LyricsPanel: View {
                     .padding(.trailing, 16)
                 }
             } else {
-                ContentUnavailableView("No lyrics", systemImage: "quote.bubble", description: Text("No provider has lyrics for this song yet."))
+                EmptyState("No lyrics", systemImage: "quote.bubble", description: Text("No provider has lyrics for this song yet."))
             }
         }
         .frame(maxHeight: .infinity)

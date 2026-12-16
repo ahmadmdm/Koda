@@ -227,7 +227,9 @@ struct PlayerView: View {
         GlassEffectContainer(spacing: 20) {
             HStack(spacing: 18) {
                 Button { showLyrics.toggle() } label: {
-                    Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble").frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
+                    Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
                 }
                 .glassIconButton()
                 .accessibilityLabel("Lyrics")
@@ -244,7 +246,9 @@ struct PlayerView: View {
             }
         }
         .font(KodaFont.title3)
-        .padding(.horizontal, 28).padding(.bottom, Spacing.s)
+        .sensoryFeedback(.selection, trigger: showLyrics)
+        // The same side inset as the header, so the corner buttons line up top and bottom.
+        .padding(.horizontal, Spacing.l).padding(.bottom, Spacing.s)
     }
 }
 
@@ -300,6 +304,7 @@ struct TitleBlock: View {
     /// Off where Like is a block of its own (the Custom player).
     var showsLike = true
     var showsArtist = true
+    @State private var likeTaps = 0
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
@@ -319,13 +324,14 @@ struct TitleBlock: View {
             }
             .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
             if showsLike, let song = player.current {
-                Button { library.toggleLike(song) } label: {
+                Button { likeTaps += 1; library.toggleLike(song) } label: {
                     Image(systemName: library.isLiked(song) ? "heart.fill" : "heart")
                         .font(KodaFont.title2).foregroundStyle(library.isLiked(song) ? .pink : .primary)
                         .symbolEffect(.bounce, value: library.isLiked(song))
                         .frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
                 }
                 .glassIconButton()
+                .sensoryFeedback(.impact(weight: .light), trigger: likeTaps)
                 .accessibilityLabel(library.isLiked(song) ? "Remove from Liked" : "Like")
             }
         }
@@ -375,6 +381,9 @@ struct SeekBar: View {
 struct PlayerControls: View {
     var compact = false
     @Environment(MusicPlayer.self) private var player
+    /// Bumped by the listener's own taps, so remote commands and song changes don't buzz the phone.
+    @State private var playTaps = 0
+    @State private var skipTaps = 0
 
     var body: some View {
         GlassEffectContainer(spacing: 24) {
@@ -385,11 +394,11 @@ struct PlayerControls: View {
                 .accessibilityLabel("Shuffle")
                 .accessibilityValue(player.shuffle ? Text("On") : Text("Off"))
                 Spacer()
-                Button { player.previous() } label: { Image(systemName: "backward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
+                Button { skipTaps += 1; player.previous() } label: { Image(systemName: "backward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
                     .glassIconButton()
                     .accessibilityLabel("Previous")
                 Spacer()
-                Button { player.togglePlay() } label: {
+                Button { playTaps += 1; player.togglePlay() } label: {
                     ZStack {
                         if player.isLoading { ProgressView().controlSize(.large).tint(.white) }
                         else {
@@ -402,12 +411,12 @@ struct PlayerControls: View {
                 .buttonStyle(.glassProminent).buttonBorderShape(.circle)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Spacer()
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
+                Button { skipTaps += 1; player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
                     .glassIconButton()
                     .accessibilityLabel("Next")
                 Spacer()
                 Button { player.cycleRepeat() } label: {
-                    Image(systemName: player.repeatMode.icon).foregroundStyle(player.repeatMode == .off ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint)).frame(width: 36, height: 44)
+                    Image(systemName: player.repeatMode.icon).contentTransition(.symbolEffect(.replace)).foregroundStyle(player.repeatMode == .off ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint)).frame(width: 36, height: 44)
                 }
                 .accessibilityLabel("Repeat")
                 .accessibilityValue(repeatValue)
@@ -415,6 +424,12 @@ struct PlayerControls: View {
         }
         .buttonStyle(.plain)
         .font(KodaFont.title3)
+        .animation(Motion.select, value: player.shuffle)
+        .animation(Motion.select, value: player.repeatMode)
+        .sensoryFeedback(.impact(weight: .medium), trigger: playTaps)
+        .sensoryFeedback(.impact(weight: .light), trigger: skipTaps)
+        .sensoryFeedback(.selection, trigger: player.shuffle)
+        .sensoryFeedback(.selection, trigger: player.repeatMode)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -672,6 +687,9 @@ struct EditorialStyle: View {
             Text(player.current?.title ?? "")
                 .font(KodaFont.display(54, .black, .largeTitle))
                 .lineLimit(3).minimumScaleFactor(0.5)
+                // Laid out before the artwork row, so a long title shrinks to fit instead of being cut off
+                // when the row below gets taller (the serif artist line is taller than the old italic one).
+                .layoutPriority(1)
                 .padding(.top, 20)
             HStack(alignment: .bottom, spacing: 16) {
                 Artwork(url: player.current?.artwork, cornerRadius: 4)
@@ -679,7 +697,7 @@ struct EditorialStyle: View {
                     .modifier(ArtworkGestures(onLongPress: onLongPress))
                 VStack(alignment: .leading, spacing: 6) {
                     Text("BY").font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary).kerning(2)
-                    Text(player.current?.artist ?? "").font(.title2.weight(.semibold).italic()).lineLimit(2)
+                    Text(player.current?.artist ?? "").font(KodaFont.display(22, .medium, .title2)).lineLimit(2)
                     if let album = player.current?.album {
                         Text(album.uppercased()).font(KodaFont.sans(12, .bold, .caption)).foregroundStyle(.secondary).kerning(1.5).lineLimit(1)
                     }
