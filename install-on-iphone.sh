@@ -45,6 +45,7 @@ echo "→ Building for $UDID (registers the phone if it is new)…"
 mkdir -p build
 if ! xcodebuild -project Koda.xcodeproj -scheme Koda -configuration Release \
   -destination "id=$UDID" -derivedDataPath build/device \
+  ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="AppIcon-Gold AppIcon-Dark AppIcon-Vivid" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build > build/install.log 2>&1; then
   grep -E "error:" build/install.log | sort -u | head -10
   echo "Build failed. Full log: build/install.log"

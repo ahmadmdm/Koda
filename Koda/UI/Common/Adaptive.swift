@@ -39,15 +39,19 @@ extension View {
 struct VideoGrid: View {
     var videos: [Video]
     var spacing: CGFloat = 22
+    @Environment(\.videoTheme) private var theme
 
     var body: some View {
-        LazyVGrid(columns: UIDevice.current.userInterfaceIdiom == .pad
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        // The Classic video theme runs iPhone thumbnails edge to edge (the cards keep their text margin).
+        let edgeToEdge = theme.isClassic && !pad
+        LazyVGrid(columns: pad
                   ? [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)]
                   : [GridItem(.flexible())],
                   alignment: .leading, spacing: spacing) {
-            ForEach(videos) { VideoCard(video: $0, queue: videos) }
+            ForEach(videos) { VideoCard(video: $0, queue: videos, edgeToEdge: edgeToEdge) }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, edgeToEdge ? 0 : nil)
     }
 }
 

@@ -107,7 +107,7 @@ import Testing
     @Test func summaryAndColours() {
         let songs = [Song(id: "a", title: "A", artist: "X", duration: 200), Song(id: "b", title: "B", artist: "Y")]
         #expect(Layout.summary([]) == nil)
-        #expect(Layout.summary(songs)?.hasSuffix("3:20") == true)
+        #expect(Layout.summary(songs)?.hasSuffix(LocaleDigits.localize("3:20")) == true)
         #expect(Layout.hueBucket(for: "abc") == Layout.hueBucket(for: "abc"))
         #expect((0..<Layout.bucketCount).contains(Layout.hueBucket(for: "zzzzzzzzzzzzzzzzzzzzzzzz")))
     }

@@ -113,6 +113,7 @@ final class LiveChatModel {
 
 /// The chat panel shown under the player on the watch page.
 struct LiveChatPanel: View {
+    @Environment(\.videoTheme) private var theme
     var source: LiveChatSource
     var onClose: () -> Void
     @Environment(VideoPlayerModel.self) private var player
@@ -124,9 +125,9 @@ struct LiveChatPanel: View {
         VStack(spacing: 0) {
             HStack {
                 Label(source.isReplay ? "Chat replay" : "Live chat", systemImage: "bubble.left.and.bubble.right.fill")
-                    .font(KodaFont.headline)
+                    .font(theme.font.headline)
                 Spacer()
-                Button(action: onClose) { Image(systemName: "xmark").font(KodaFont.sans(15, .bold, .subheadline)).frame(width: 32, height: 32) }
+                Button(action: onClose) { Image(systemName: "xmark").font(theme.font.sans(15, .bold, .subheadline)).frame(width: 32, height: 32) }
                     .glassIconButton()
                     .accessibilityLabel("Close chat")
             }
@@ -149,14 +150,14 @@ struct LiveChatPanel: View {
             .overlay {
                 if model.messages.isEmpty {
                     if model.isLoading { ProgressView() }
-                    else if let error = model.error { Text(error).font(KodaFont.callout).foregroundStyle(.secondary).padding() }
-                    else { Text(source.isReplay ? "No chat at this point" : "Waiting for messages…").font(KodaFont.callout).foregroundStyle(.secondary) }
+                    else if let error = model.error { Text(error).font(theme.font.callout).foregroundStyle(.secondary).padding() }
+                    else { Text(source.isReplay ? "No chat at this point" : "Waiting for messages…").font(theme.font.callout).foregroundStyle(.secondary) }
                 }
             }
             .overlay(alignment: .bottom) {
                 if !pinned {
                     Button { pinned = true; withAnimation { position.scrollTo(edge: .bottom) } } label: {
-                        Label("Latest", systemImage: "arrow.down").font(KodaFont.sans(12, .bold, .caption))
+                        Label("Latest", systemImage: "arrow.down").font(theme.font.sans(12, .bold, .caption))
                     }
                     .buttonStyle(.glass).padding(8)
                 }
@@ -175,26 +176,27 @@ struct LiveChatPanel: View {
 }
 
 struct LiveChatRow: View {
+    @Environment(\.videoTheme) private var theme
     var message: LiveChatMessage
 
     var body: some View {
         switch message.kind {
         case .system:
-            Text(verbatim: message.text).font(KodaFont.caption).foregroundStyle(.secondary)
+            Text(verbatim: message.text).font(theme.font.caption).foregroundStyle(.secondary)
         case .superChat, .membership:
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     avatar
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: message.author).font(KodaFont.sans(12, .bold, .caption)).lineLimit(1)
-                        if let amount = message.amount { Text(verbatim: amount).font(KodaFont.sans(15, .bold, .subheadline)) }
+                        Text(verbatim: message.author).font(theme.font.sans(12, .bold, .caption)).lineLimit(1)
+                        if let amount = message.amount { Text(verbatim: amount).font(theme.font.sans(15, .bold, .subheadline)) }
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(10)
                 .background(color(message.headerColor) ?? (message.kind == .membership ? .green.opacity(0.8) : .orange))
                 if !message.text.isEmpty {
-                    Text(verbatim: message.text).font(KodaFont.subheadline)
+                    Text(verbatim: message.text).font(theme.font.subheadline)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(color(message.bodyColor) ?? (message.kind == .membership ? .green.opacity(0.55) : .orange.opacity(0.75)))
                 }
@@ -204,7 +206,7 @@ struct LiveChatRow: View {
         case .text:
             HStack(alignment: .top, spacing: 8) {
                 avatar
-                Text(line).font(KodaFont.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                Text(line).font(theme.font.subheadline).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

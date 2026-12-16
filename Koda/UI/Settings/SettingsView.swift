@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage("palette") private var palette = Palette.violet.rawValue
     @AppStorage("playerStyle") private var playerStyle = PlayerStyle.classic.rawValue
     @AppStorage("ambientBackground") private var ambient = true
+    @AppStorage(LivingBackgroundSetting.key) private var living = true
     @AppStorage(LiveActivitySync.enabledKey) private var liveActivity = false
     @AppStorage("pictureInPicture") private var pictureInPicture = true
     @AppStorage("homeLayout") private var homeLayout = "mix"
@@ -75,7 +76,9 @@ struct SettingsView: View {
                             .padding(.horizontal, 6)
                         }
                     }
+                    AppIconPicker()
                     Picker("Home layout", selection: $homeLayout) { Text("Your Mix").tag("mix"); Text("Spotlight").tag("spotlight") }
+                    VideoThemePickerRow()
                     Picker("Haptics", selection: $haptics) {
                         Text("Off").tag("off"); Text("Subtle").tag("subtle"); Text("Balanced").tag("balanced"); Text("Rich").tag("rich")
                     }
@@ -87,6 +90,7 @@ struct SettingsView: View {
                         ForEach(PlayerStyle.allCases) { Label($0.title, systemImage: $0.icon).tag($0.rawValue) }
                     }
                     Toggle("Ambient artwork background", isOn: $ambient)
+                    Toggle("Living background", isOn: $living).disabled(!ambient)
                     Toggle("Live Activity", isOn: $liveActivity)
                         .onChange(of: liveActivity) {
                             LiveActivitySync.update(MusicPlayer.shared)
@@ -216,8 +220,8 @@ private enum SettingsGroup: CaseIterable {
         switch self {
         case .account: "account sign in google youtube login حساب تسجيل"
         case .language: "language arabic english اللغة العربية"
-        case .appearance: "appearance theme dark light color palette accent"
-        case .player: "player style ambient background live activity dynamic island lock screen bluetooth car resume"
+        case .appearance: "appearance theme dark light color palette accent app icon gold"
+        case .player: "player style ambient living animated background live activity dynamic island lock screen bluetooth car resume"
         case .playback: "playback quality normalise normalize volume preload stream download radio recent skip heard"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
         case .content: "content region language country"
@@ -232,8 +236,8 @@ private enum SettingsGroup: CaseIterable {
         switch self {
         case .account: ["Account", "Sign in with Google", "Sign out", "Add another account"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
-        case .appearance: ["Appearance", "Theme", "Colour palette", "Home layout", "Haptics"]
-        case .player: ["Player", "Player style", "Ambient artwork background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
+        case .appearance: ["Appearance", "Theme", "Colour palette", "App icon", "Home layout", "Video theme", "Haptics"]
+        case .player: ["Player", "Player style", "Ambient artwork background", "Living background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
         case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]
         case .content: ["Content", "Region", "Content language", "Hidden & blocked"]
@@ -245,53 +249,6 @@ private enum SettingsGroup: CaseIterable {
 }
 
 struct IdentifiedURL: Identifiable { var url: URL; var id: String { url.absoluteString } }
-
-/// First-run flow: welcome, then tell Koda your taste once.
-struct OnboardingView: View {
-    @Environment(LibraryStore.self) private var library
-    @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
-    @State private var picked: Set<String> = []
-
-    private let artists = ["Taylor Swift", "The Weeknd", "Drake", "Billie Eilish", "Coldplay", "Dua Lipa", "Ed Sheeran", "Bad Bunny",
-                           "BTS", "Adele", "Kendrick Lamar", "Arctic Monkeys", "Amr Diab", "Fairuz", "Mohammed Abdu", "Elissa",
-                           "Hans Zimmer", "Daft Punk", "Imagine Dragons", "Rihanna", "Bruno Mars", "Lana Del Rey", "Travis Scott", "SZA"]
-
-    var body: some View {
-        VStack(spacing: 24) {
-            if page == 0 {
-                Spacer()
-                Image(systemName: "waveform.circle.fill").font(.system(size: 96)).foregroundStyle(.tint).symbolEffect(.variableColor.iterative)
-                Text("Welcome to Koda").font(KodaFont.largeTitle)
-                Text("A music and video player powered by YouTube. No account or API key needed — your library, likes and statistics stay on this iPhone.")
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
-                Spacer()
-                Button { withAnimation { page = 1 } } label: { Text("Get Started").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent).controlSize(.extraLarge)
-            } else {
-                Text("Who do you listen to?").font(KodaFont.title).padding(.top, 30)
-                Text("Pick a few artists and Koda will shape your recommendations.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                ScrollView {
-                    FlowLayout(spacing: 10) {
-                        ForEach(artists, id: \.self) { a in
-                            Button { if picked.contains(a) { picked.remove(a) } else { picked.insert(a) } } label: {
-                                Text(a).font(KodaFont.sans(15, .medium, .subheadline)).padding(.horizontal, 6)
-                            }
-                            .buttonStyle(picked.contains(a) ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.glass))
-                        }
-                    }
-                }
-                Button {
-                    library.data.tasteArtists = Array(picked)
-                    dismiss()
-                } label: { Text(picked.isEmpty ? "Skip" : "Continue with \(picked.count)").frame(maxWidth: .infinity) }
-                .buttonStyle(.glassProminent).controlSize(.extraLarge)
-            }
-        }
-        .padding(28)
-        .interactiveDismissDisabled()
-    }
-}
 
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8

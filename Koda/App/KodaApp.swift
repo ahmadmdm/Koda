@@ -18,8 +18,14 @@ struct KodaApp: App {
         // Nothing here is needed for the first frame: the Music folder scan and saving MetricKit's
         // reports wait until the UI is up. Koda Cloud, Last.fm and ListenBrainz are switched off
         // (no longer in Settings), so none of them is started.
+        // The background tasks' handlers have to be registered before launch ends; asking for the
+        // next runs (a call to the scheduler) waits until the UI is up.
+        BackgroundRefresh.register()
+        BackgroundRefresh.runDebugHookIfAsked()
         Task {
             try? await Task.sleep(for: .seconds(1))
+            BackgroundRefresh.scheduleAll()
+            await SubscriptionsFeedSnapshot.restore()
             await LocalMusicLibrary.shared.rescan()
         }
         Task.detached(priority: .utility) { Diagnostics.shared.start() }

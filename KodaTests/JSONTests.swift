@@ -39,11 +39,11 @@ import Testing
     }
 
     @Test func formatsDurations() {
-        #expect(267.formattedDuration == "4:27")
-        #expect(3723.formattedDuration == "1:02:03")
-        #expect(Double.nan.formattedDuration == "0:00")
-        #expect((-3.0).formattedDuration == "0:00")
-        #expect(61.9.formattedDuration == "1:01")
+        #expect(267.formattedDuration == LocaleDigits.localize("4:27"))
+        #expect(3723.formattedDuration == LocaleDigits.localize("1:02:03"))
+        #expect(Double.nan.formattedDuration == LocaleDigits.localize("0:00"))
+        #expect((-3.0).formattedDuration == LocaleDigits.localize("0:00"))
+        #expect(61.9.formattedDuration == LocaleDigits.localize("1:01"))
     }
 
     @Test func readsTextInAllThreeSpellings() {

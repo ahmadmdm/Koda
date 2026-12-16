@@ -160,15 +160,13 @@ nonisolated extension String {
 }
 
 nonisolated extension Int {
-    var formattedDuration: String {
-        let h = self / 3600, m = (self % 3600) / 60, s = self % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
+    /// "4:27" or "1:02:03", in the digits the iPhone is set to use (for display only).
+    var formattedDuration: String { LocaleDigits.duration(self) }
 }
 
 nonisolated extension Double {
     var formattedDuration: String {
-        guard isFinite, self >= 0 else { return "0:00" }
+        guard isFinite, self >= 0 else { return 0.formattedDuration }
         return Int(self).formattedDuration
     }
 }

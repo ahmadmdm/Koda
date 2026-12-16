@@ -244,7 +244,7 @@ struct LyricsPanel: View {
                     Section("Timing") {
                         Button("Earlier 0.5s", systemImage: "minus") { offset -= 0.5 }
                         Button("Later 0.5s", systemImage: "plus") { offset += 0.5 }
-                        Button("Reset (\(String(format: "%+.1f", offset))s)") { offset = 0 }
+                        Button("Reset (\(LocaleDigits.localize(String(format: "%+.1f", offset)))s)") { offset = 0 }
                     }
                     Section("Size") {
                         Button("Larger", systemImage: "textformat.size.larger") { size = min(size + 2, 44) }

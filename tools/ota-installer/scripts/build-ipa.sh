@@ -22,6 +22,10 @@ OUT="$REPO/build/ota"
 ARCHIVE="$OUT/Koda.xcarchive"
 EXPORT="$OUT/export"
 TEAM_ID="${TEAM_ID:-45N44SDC38}"
+# The alternate app icons (Settings > Appearance > App icon) are only compiled in when named here; the
+# project file isn't edited for it, so every distributed build passes this. Keep in sync with
+# install-on-iphone.sh and AppIconChoice.
+ALT_ICONS="AppIcon-Gold AppIcon-Dark AppIcon-Vivid"
 
 cp "$PBX" "$KEEP"
 restore_pbx() {
@@ -40,6 +44,7 @@ if ! xcodebuild archive \
     -project Koda.xcodeproj -scheme Koda -configuration Release \
     -destination generic/platform=iOS \
     -archivePath "$ARCHIVE" \
+    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="$ALT_ICONS" \
     -allowProvisioningUpdates ${OTA_XCODE_SETTINGS:-} > "$OUT/archive.log" 2>&1; then
   grep -E "error:" "$OUT/archive.log" | sort -u | head -20 || true
   echo "Archive failed. Full log: $OUT/archive.log" >&2

@@ -1,0 +1,72 @@
+import Testing
+import SwiftUI
+import UIKit
+@testable import Koda
+
+/// Screenshots of the player, onboarding and icon picker, written only when the run sets
+/// TEST_RUNNER_KODA_SNAPSHOT_DIR (and the covers in TEST_RUNNER_KODA_SNAPSHOT_COVERS); skipped otherwise.
+@MainActor
+@Suite("Visual snapshots", .serialized)
+struct VisualSnapshotTests {
+    private var outDir: String? { ProcessInfo.processInfo.environment["KODA_SNAPSHOT_DIR"] }
+    private var coversDir: String? { ProcessInfo.processInfo.environment["KODA_SNAPSHOT_COVERS"] }
+
+    private func snapshot(_ view: some View, name: String, dark: Bool, wait: Double = 1.5) async throws {
+        guard let outDir, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.windowLevel = .alert + 10
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        try await Task.sleep(for: .seconds(wait))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        try image.pngData()?.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+    }
+
+    @Test func player() async throws {
+        guard outDir != nil, let coversDir else { return }
+        let player = MusicPlayer.shared
+        let app = AppState()
+        let songs = [
+            Song(id: "snapshot-1", title: "ليالي الطرب", artist: "فرقة الشرق", duration: 245, thumbnail: "file://\(coversDir)/cover1.jpg"),
+            Song(id: "snapshot-2", title: "نسيم الصباح", artist: "ريم", duration: 3723, thumbnail: "file://\(coversDir)/cover2.jpg"),
+        ]
+        for (i, song) in songs.enumerated() {
+            player.play([song])
+            player.pause()
+            await ArtworkTint.shared.update(from: song.artwork)
+            player.errorMessage = nil
+            for dark in [false, true] {
+                let view = PlayerView()
+                    .environment(app).environment(player).environment(LibraryStore.shared)
+                    .environment(ArtworkTint.shared).environment(CastManager.shared)
+                    .environment(DownloadManager.shared).environment(PlaybackCache.shared)
+                player.errorMessage = nil
+                try await snapshot(view, name: "player-song\(i + 1)-\(dark ? "dark" : "light")", dark: dark)
+            }
+        }
+    }
+
+    @Test func onboarding() async throws {
+        guard outDir != nil else { return }
+        for page in 0...3 {
+            try await snapshot(OnboardingView(startPage: page).environment(LibraryStore.shared), name: "onboarding-\(page + 1)-light", dark: false)
+        }
+        try await snapshot(OnboardingView(startPage: 2).environment(LibraryStore.shared), name: "onboarding-3-dark", dark: true)
+    }
+
+    @Test func iconPicker() async throws {
+        guard outDir != nil else { return }
+        for dark in [false, true] {
+            let view = NavigationStack {
+                Form { Section("Appearance") { AppIconPicker() } }.navigationTitle("Settings")
+            }
+            try await snapshot(view, name: "icon-picker-\(dark ? "dark" : "light")", dark: dark)
+        }
+    }
+}

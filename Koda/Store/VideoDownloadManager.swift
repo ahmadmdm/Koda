@@ -76,7 +76,9 @@ final class VideoDownloadManager {
         var date: Date
     }
 
-    @ObservationIgnored private var session: AVAssetDownloadURLSession!
+    /// The background download session, made off the main thread at launch (`DownloadSessionHolder`).
+    @ObservationIgnored private var sessionHolder: DownloadSessionHolder!
+    private var session: AVAssetDownloadURLSession { sessionHolder.session }
     @ObservationIgnored private let delegate = VideoDownloadSessionDelegate()
     @ObservationIgnored private var hlsTasks: [String: AVAssetDownloadTask] = [:]
     @ObservationIgnored private var fileTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
@@ -104,7 +106,7 @@ final class VideoDownloadManager {
     }()
 
     /// Audio-only files. Offline HLS packages live where AVFoundation puts them.
-    static let directory: URL = {
+    nonisolated static let directory: URL = {
         var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("VideoDownloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -127,11 +129,24 @@ final class VideoDownloadManager {
             storeBlocked = true
         }
         loading = false
-        Self.removeStalePartials()
-        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
-        config.sessionSendsLaunchEvents = true
-        config.isDiscretionary = false
-        session = AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: delegate, delegateQueue: .main)
+        // Launch cost (11–19 ms warm in the simulator, far more on a cold launch): making the
+        // background session talks to the download daemon, and the folder scan reads the disk. Both
+        // run off the main thread now. The session is still made at launch, which is what lets iOS
+        // hand it the events of downloads that ran while A! was closed; the one sync use (`start`)
+        // waits on the holder's lock should a download start before it is ready.
+        let delegate = delegate
+        let holder = DownloadSessionHolder {
+            let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+            config.sessionSendsLaunchEvents = true
+            config.isDiscretionary = false
+            return AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: delegate, delegateQueue: .main)
+        }
+        sessionHolder = holder
+        let launched = Date.now
+        Task.detached(priority: .userInitiated) {
+            _ = holder.session
+            Self.removeStalePartials(createdBefore: launched)
+        }
         ProtectedDataRetry.observe { [weak self] in self?.retryLockedStore() }
         Task { await reattach() }
     }
@@ -448,7 +463,8 @@ final class VideoDownloadManager {
         // Which download a task belongs to isn't known while the store is locked; `retryLockedStore`
         // comes back here once it has been read.
         guard !storeBlocked else { return }
-        let tasks = await session.allTasks
+        let holder = sessionHolder!
+        let tasks = await Task.detached(priority: .userInitiated) { await holder.session.allTasks }.value
         for task in tasks {
             guard let id = task.taskDescription, let asset = task as? AVAssetDownloadTask else { continue }
             if pending[id] == nil || isDownloaded(id) { task.cancel(); continue }
@@ -462,12 +478,24 @@ final class VideoDownloadManager {
         if !skipOrphanCleanup { removeOrphanedPackages() }
     }
 
-    /// `*.part` files from a process killed mid-download (audio-only downloads use them).
-    private static func removeStalePartials() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.pathExtension.lowercased() == "part" {
-            try? FileManager.default.removeItem(at: file)
+    /// `*.part` files from a process killed mid-download (audio-only downloads use them). Runs off the
+    /// main thread, so an audio download may already have started: each one writes its own
+    /// `<id>.m4a.<UUID>.part`, made after launch and never reused by a later run, so only files made
+    /// before `launch` are left over.
+    nonisolated static func removeStalePartials(createdBefore launch: Date, in folder: URL = directory) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for file in files where isStalePartial(name: file.lastPathComponent,
+                                               created: (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate,
+                                               launch: launch) {
+            try? fm.removeItem(at: file)
         }
+    }
+
+    /// A `.part` file made before this launch. One whose date can't be read is left for the next launch.
+    nonisolated static func isStalePartial(name: String, created: Date?, launch: Date) -> Bool {
+        guard (name as NSString).pathExtension.lowercased() == "part", let created else { return false }
+        return created < launch
     }
 
     /// Offline packages no download refers to (left by a failure or a cancel while Koda was closed).
@@ -637,6 +665,29 @@ final class VideoDownloadManager {
         guard !loading, !storeBlocked else { return }
         let store = Store(items: items, pending: pending)
         if let data = try? JSONEncoder().encode(store) { try? data.write(to: Self.storeURL, options: .atomic) }
+    }
+}
+
+/// Makes the background download session once, on whichever thread asks first: at launch a
+/// background thread, so the main thread doesn't wait for the download daemon.
+typealias DownloadSessionHolder = MadeOnce<AVAssetDownloadURLSession>
+
+/// A value made on first use from any thread, exactly once.
+nonisolated final class MadeOnce<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made: Value?
+    private let make: @Sendable () -> Value
+
+    init(make: @escaping @Sendable () -> Value) { self.make = make }
+
+    /// Two sessions with one identifier would split the events between them: the lock makes one.
+    var session: Value {
+        lock.withLock {
+            if let made { return made }
+            let value = make()
+            made = value
+            return value
+        }
     }
 }
 

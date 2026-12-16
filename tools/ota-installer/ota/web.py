@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile
 
-from . import access, auth, invites, manifest, mobileconfig, notify, udid as udids
+from . import access, alerts, auth, invites, manifest, mobileconfig, notify, udid as udids
 from .asc import ASCError, load_client
 from .config import PACKAGE_DIR, Settings
 from .db import DB, ENROLL_TTL, now
@@ -64,6 +64,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     secret = s.session_secret()
     app_key = s.app_key()
     grace = access.Grace(db, secret, s.keyless_until.timestamp() if s.keyless_until else None)
+    pipeline.on_failure = maintenance.after_run = lambda: alerts.check(s, db, grace)
     login_ip = auth.RateLimiter(5, 15 * 60)
     login_global = auth.RateLimiter(30, 15 * 60)
     request_ip = auth.RateLimiter(10, 3600)
@@ -408,7 +409,8 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
                       counts=db.get("device_counts"), limit=s.device_limit, base_url=s.base_url,
                       base_ipa=_base_info(), asc_ok=s.asc_configured or s.fake_apple, fake=s.fake_apple,
                       profiles=db.get("profiles") or {}, now=now(), maint=db.get("maintenance") or {},
-                      maint_busy=maintenance.busy, enabled_maint=s.maintenance, **_update_info())
+                      maint_busy=maintenance.busy, enabled_maint=s.maintenance,
+                      alerts=alerts.evaluate(s, db, grace), telegram=alerts.telegram_configured(s), **_update_info())
 
     def _update_info() -> dict:
         st = grace.state()

@@ -64,6 +64,11 @@ final class MusicPlayer {
 
     @ObservationIgnored private(set) var player = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
+    /// Whether some UI shows the position (the app is in the foreground): see `PlayerTickPolicy`.
+    @ObservationIgnored private var uiShowsTime = true
+    /// The exact-moment observer used while the position is read only once a second, and its times.
+    @ObservationIgnored private var boundaryObserver: Any?
+    @ObservationIgnored private var boundaryTimes: [Double] = []
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -198,7 +203,18 @@ final class MusicPlayer {
         // Going to the background, keep the play record's listened time current, which is otherwise
         // written every 30 seconds.
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.flushPlayRecord() }
+            MainActor.assumeIsolated {
+                self?.flushPlayRecord()
+                // Locked or in the background, nothing shows the position: read it once a second.
+                self?.setUIShowsTime(false)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setUIShowsTime(true) }
+        }
+        // Launched in the background (CarPlay, a background task, a download's events): no UI yet.
+        Task { [weak self] in
+            if UIApplication.shared.applicationState == .background { self?.setUIShowsTime(false) }
         }
         setupRemoteCommands()
         restoreSession()
@@ -524,6 +540,7 @@ final class MusicPlayer {
             do {
                 let (url, loudness) = try await streamURL(for: song)
                 guard !Task.isCancelled, self.current?.id == song.id else { return }
+                AppLog.event(.music, "\(song.id): load host=\(AppLog.host(url)) client=\(AppLog.client(of: url)) attempt=\(self.failureCounts[song.id, default: 0])")
                 if CastManager.shared.isConnected {
                     try await self.castLoad(song, url: url, resumeAt: resumeAt)
                     return
@@ -573,6 +590,7 @@ final class MusicPlayer {
                     return
                 }
                 playbackLog.error("stream failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
+                AppLog.error(.music, "\(song.id): resolve failed attempt=\(self.failureCounts[song.id, default: 0])", error)
                 guard self.current?.id == song.id else { return }
                 // A lost connection, a tunnel or a car's hand-off can make the resolve fail too:
                 // retry the same song at its position before showing an error or skipping it.
@@ -615,6 +633,7 @@ final class MusicPlayer {
 
     private func handleFailure(_ song: Song, error: Error?) {
         playbackLog.error("item failed \(song.id, privacy: .public): \(String(describing: error), privacy: .public)")
+        AppLog.error(.music, "\(song.id): item failed attempt=\(failureCounts[song.id, default: 0])", error)
         LosslessStreamSource.shared.playbackFailed(song.id)
         guard current?.id == song.id else { return }
         // The playback cache's copy is what failed (or ended early): a damaged file fails the same way
@@ -758,15 +777,7 @@ final class MusicPlayer {
 
     private func installTimeObserver(on player: AVPlayer) {
         player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated {
-                // While casting, the position comes from the receiver (`castTick`). The previous song's
-                // item, still in the player while the next song loads, reports its time once more when
-                // `load` pauses it: taken as the new song's position, a retried load resumed there.
-                guard let self, !self.isCasting, self.itemSongId == self.current?.id else { return }
-                self.tick(time.seconds)
-            }
-        }
+        addPeriodicObserver(on: player)
         // A stall (a weak signal in the car) keeps `isPlaying` but stops the audio: Now Playing
         // must stop counting too, or the car's elapsed time runs ahead of the song.
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] observed, _ in
@@ -778,9 +789,79 @@ final class MusicPlayer {
         }
     }
 
+    /// Four reads a second with the UI up, one in the background (`PlayerTickPolicy`).
+    private func addPeriodicObserver(on player: AVPlayer) {
+        let interval = PlayerTickPolicy.interval(uiVisible: uiShowsTime)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: interval, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                // While casting, the position comes from the receiver (`castTick`). The previous song's
+                // item, still in the player while the next song loads, reports its time once more when
+                // `load` pauses it: taken as the new song's position, a retried load resumed there.
+                guard let self, !self.isCasting, self.itemSongId == self.current?.id else { return }
+                self.tick(time.seconds)
+            }
+        }
+    }
+
     private func removeTimeObserver(from player: AVPlayer) {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        removeBoundaryObserver(from: player)
+    }
+
+    private func removeBoundaryObserver(from player: AVPlayer) {
+        if let boundaryObserver { player.removeTimeObserver(boundaryObserver) }
+        boundaryObserver = nil
+        boundaryTimes = []
+    }
+
+    /// The app went to the background (`false`) or came back: the periodic observer is made again at
+    /// the new rate. Now Playing needs nothing: it counts on from elapsed time and rate.
+    func setUIShowsTime(_ visible: Bool) {
+        guard visible != uiShowsTime else { return }
+        uiShowsTime = visible
+        guard timeObserver != nil else { return }
+        player.removeTimeObserver(timeObserver!)
+        timeObserver = nil
+        addPeriodicObserver(on: player)
+        if visible {
+            removeBoundaryObserver(from: player)
+            // The bar shows the true position at once, not up to a second old.
+            let now = player.currentTime().seconds
+            if !isCasting, itemSongId == current?.id, now.isFinite { tick(now) }
+        } else {
+            updateBoundaryObserver(position: currentTime)
+        }
+    }
+
+    /// When to start the crossfade, in the song's time (the fade is longer at a faster rate).
+    private var crossfadeStartTime: Double? {
+        timing.crossfadeStart(fade: crossfadeSeconds * Double(max(rate, 0.25)))
+    }
+
+    /// With one read a second, the crossfade's start and the end of a song that plays on in silence
+    /// would come up to a second late: a boundary observer reads the position exactly then. Made
+    /// again only when those times change (the length becoming known, the rate, the setting).
+    private func updateBoundaryObserver(position: Double) {
+        let wanted = PlayerTickPolicy.boundaryTimes(
+            uiVisible: uiShowsTime || isCasting,
+            crossfadeStart: crossfadeSeconds >= 2 && !sleepAtEndOfTrack ? crossfadeStartTime : nil,
+            endLimit: timing.endLimit, position: position)
+        guard wanted != boundaryTimes else { return }
+        removeBoundaryObserver(from: player)
+        guard !wanted.isEmpty else { return }
+        boundaryTimes = wanted
+        let observed = ObjectIdentifier(player)
+        boundaryObserver = player.addBoundaryTimeObserver(
+            forTimes: wanted.map { NSValue(time: CMTime(seconds: $0, preferredTimescale: 600)) }, queue: .main) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, ObjectIdentifier(self.player) == observed, !self.isCasting,
+                      self.itemSongId == self.current?.id else { return }
+                let now = self.player.currentTime().seconds
+                playbackLog.info("boundary tick at \(now)")
+                self.tick(now)
+            }
+        }
     }
 
     /// Whether a failed item was playing the playback cache's copy of its song, which is then damaged.
@@ -1085,7 +1166,8 @@ final class MusicPlayer {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        if isPlaying, seconds > lastTick, seconds - lastTick < 2 { listenedSeconds += seconds - lastTick; updatePlayRecord() }
+        let maxStep = PlayerTickPolicy.maxListenStep(interval: PlayerTickPolicy.hiddenInterval, rate: rate)
+        if isPlaying, seconds > lastTick, seconds - lastTick < maxStep { listenedSeconds += seconds - lastTick; updatePlayRecord() }
         lastTick = seconds
         currentTime = seconds
         if isCasting {
@@ -1099,7 +1181,7 @@ final class MusicPlayer {
         // next song or crossfade, the end below handles it.
         if !isCasting, !player.isExternalPlaybackActive, isPlaying, !isLoading, !crossfading,
            !sleepAtEndOfTrack, crossfadeSeconds >= 2, crossfadeAttemptedId != current?.id,
-           let start = timing.crossfadeStart(fade: crossfadeSeconds * Double(max(rate, 0.25))), seconds >= start {
+           let start = crossfadeStartTime, seconds >= start {
             startCrossfade()
         }
         // YouTube's m4a plays on in silence past its real end without AVPlayer saying so: end it
@@ -1111,6 +1193,7 @@ final class MusicPlayer {
             isPlaying = false
             updateNowPlaying()
         }
+        if !uiShowsTime, !isCasting { updateBoundaryObserver(position: seconds) }
         // Once every 10 seconds, not on each of the four ticks within that second.
         let bucket = Int(seconds) / 10
         if bucket != savedPositionBucket {

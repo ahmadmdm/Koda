@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Search the spoken words and the chapters of a long video, then jump straight to the moment.
 struct TranscriptView: View {
+    @StoredVideoTheme private var theme
     @Environment(VideoPlayerModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var cues: [CaptionCue] = []
@@ -28,7 +29,7 @@ struct TranscriptView: View {
                                 HStack {
                                     Text(chapter.title).foregroundStyle(.primary).lineLimit(1)
                                     Spacer()
-                                    Text(chapter.time.formattedDuration).font(KodaFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    Text(chapter.time.formattedDuration).font(theme.font.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -46,7 +47,7 @@ struct TranscriptView: View {
                             Button { model.seek(to: cue.start); dismiss() } label: {
                                 HStack(alignment: .top, spacing: 12) {
                                     Text(cue.start.formattedDuration)
-                                        .font(KodaFont.caption.monospacedDigit())
+                                        .font(theme.font.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                         .frame(width: 48, alignment: .leading)
                                     Text(cue.text).foregroundStyle(.primary).multilineTextAlignment(.leading)

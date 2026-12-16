@@ -476,6 +476,7 @@ struct ShortPageView: View {
 
 /// A horizontal row of Shorts that opens the pager at the tapped one.
 struct ShortsShelf: View {
+    @Environment(\.videoTheme) private var theme
     enum Source: Hashable { case search(String), channel(String) }
     var source: Source
     @Environment(AppState.self) private var app
@@ -491,7 +492,13 @@ struct ShortsShelf: View {
         VStack(alignment: .leading, spacing: 0) {
             if !visible.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Shorts", systemImage: "play.rectangle.on.rectangle.fill").font(KodaFont.title3Bold).padding(.horizontal)
+                    if theme.isClassic {
+                        // Classic: a plain glyph of the app's own beside the title, not any brand's mark.
+                        Label { Text("Shorts") } icon: { Image(systemName: "film.stack.fill").foregroundStyle(ClassicPalette.red) }
+                            .font(theme.font.title3Bold).padding(.horizontal)
+                    } else {
+                        Label("Shorts", systemImage: "play.rectangle.on.rectangle.fill").font(theme.font.title3Bold).padding(.horizontal)
+                    }
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 10) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
@@ -520,20 +527,24 @@ struct ShortsShelf: View {
 }
 
 struct ShortCard: View {
+    @Environment(\.videoTheme) private var theme
     var item: ShortItem
 
     var body: some View {
-        Artwork(url: item.thumbnailURL, cornerRadius: 14, placeholderIcon: "play.rectangle")
-            .frame(width: 140, height: 249)
+        // Classic: larger 9:16 tiles with a smaller radius, about two and a half to a screen.
+        let classic = theme.isClassic
+        let radius: CGFloat = classic ? Radius.medium : 14
+        Artwork(url: item.thumbnailURL, cornerRadius: radius, placeholderIcon: "play.rectangle")
+            .frame(width: classic ? 160 : 140, height: classic ? 284 : 249)
             .overlay {
                 LinearGradient(colors: [.clear, .clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: item.title).font(KodaFont.sans(12, .bold, .caption)).lineLimit(2)
-                    if let views = item.views { Text(verbatim: views).font(KodaFont.caption2).opacity(0.8) }
+                    Text(verbatim: item.title).font(theme.font.sans(12, .bold, .caption)).lineLimit(2)
+                    if let views = item.views { Text(verbatim: views).font(theme.font.caption2).opacity(0.8) }
                 }
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.8), radius: 3)

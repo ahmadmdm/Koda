@@ -42,6 +42,7 @@ class Pipeline:
         self.thread: threading.Thread | None = None
         self._log: list[str] = []
         self.renew_profiles = False  # set by maintenance: make new profiles even if the stored ones look fine
+        self.on_failure = None  # called after a failed job (alerts.check), errors swallowed
 
     # --- scheduling ---------------------------------------------------------------------------
     def request_renewal(self, reason: str = "") -> None:
@@ -109,6 +110,11 @@ class Pipeline:
             self._note(f"FAILED: {msg}")
             self.db.put("job", {"state": "failed", "started": started, "finished": now(), "error": msg,
                                 "log": self._log[-60:]})
+            if self.on_failure:
+                try:
+                    self.on_failure()
+                except Exception:
+                    log.exception("job on_failure failed")
             return False
 
     def _run(self) -> str:

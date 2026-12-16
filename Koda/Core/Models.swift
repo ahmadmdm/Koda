@@ -140,7 +140,8 @@ nonisolated struct Video: Codable, Hashable, Identifiable, Sendable {
         URL(string: thumbnail ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
     }
     var metaLine: String {
-        [views, published].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")
+        // Display only: YouTube's counts and ages in the iPhone's digits, like the rest of the app.
+        LocaleDigits.localize([views, published].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • "))
     }
     var asSong: Song {
         Song(id: id, title: title, artist: channel, artistId: channelId, duration: durationText?.durationSeconds,

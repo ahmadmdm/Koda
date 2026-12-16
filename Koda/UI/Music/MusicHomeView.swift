@@ -170,8 +170,30 @@ struct MusicHomeView: View {
     }
 
     /// Cache key: account, content language and region all change what Home shows.
-    private var cacheKey: String {
-        "\(account.active?.id.uuidString ?? "guest")|\(InnerTube.shared.language)|\(InnerTube.shared.region)"
+    private var cacheKey: String { Self.cacheKey(accountId: account.active?.id.uuidString) }
+
+    /// The saved Home's key, shared with the background refresh so both write the same snapshot.
+    static func cacheKey(accountId: String?, language: String = InnerTube.shared.language,
+                         region: String = InnerTube.shared.region) -> String {
+        "\(accountId ?? "guest")|\(language)|\(region)"
+    }
+
+    /// Home as `load` saves it, fetched with no view (the background refresh): Home, then Quick
+    /// picks from `seed`'s radio (else from Home's first song). "Because you like" is kept from the
+    /// last snapshot: it comes from a search, which a signed-in account would add to its history.
+    static func prefetchSnapshot(seed: Song?, previous: MusicHomeSnapshot?) async throws -> MusicHomeSnapshot {
+        async let homeTask = MusicAPI.home()
+        var picks: [Song] = []
+        if let seed {
+            picks = (try? await MusicAPI.radio(for: seed.id))?.filter { $0.id != seed.id }.prefix(20).map { $0 } ?? []
+        }
+        let home = try await homeTask
+        try Task.checkCancellation()
+        if picks.isEmpty, let firstSong = home.shelves.flatMap(\.items).compactMap(\.song).first {
+            picks = (try? await MusicAPI.radio(for: firstSong.id))?.prefix(20).map { $0 } ?? []
+        }
+        return MusicHomeSnapshot(home: home, quickPicks: picks.isEmpty ? previous?.quickPicks ?? [] : picks,
+                                 tasteShelf: previous?.tasteShelf, date: .now)
     }
 
     private var greeting: String {

@@ -21,6 +21,7 @@ nonisolated final class Diagnostics: NSObject, MXMetricManagerSubscriber, @unche
 
     /// Subscribes to MetricKit and saves any diagnostics delivered before this launch.
     func start() {
+        AppLog.launch()
         MXMetricManager.shared.add(self)
         save(MXMetricManager.shared.pastDiagnosticPayloads.map { $0.jsonRepresentation() })
     }
@@ -42,6 +43,7 @@ nonisolated final class Diagnostics: NSObject, MXMetricManagerSubscriber, @unche
                 let url = directory.appending(path: "\(Self.fileStamp.string(from: date))-\(digest).json")
                 guard !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
                 try? data.write(to: url, options: .atomic)
+                AppLog.event(.crash, Report.logLine(of: data))
             }
             prune()
         }
@@ -100,6 +102,27 @@ nonisolated final class Diagnostics: NSObject, MXMetricManagerSubscriber, @unche
                           appVersion: version)
         }
 
+        /// One line for the app log: counts, version, and each crash's exception type, signal and
+        /// termination reason (no call stacks).
+        static func logLine(of data: Data) -> String {
+            guard let r = summary(of: data) else { return "MetricKit payload (unreadable)" }
+            var line = "MetricKit \(fileStamp.string(from: r.date)) crashes=\(r.crashes) hangs=\(r.hangs) other=\(r.other) version=\(r.appVersion ?? "?")"
+            let root = J(data: data)
+            for crash in root["crashDiagnostics"].array.prefix(5) {
+                let meta = crash["diagnosticMetaData"]
+                let fields = [("exc", meta["exceptionType"]), ("code", meta["exceptionCode"]), ("signal", meta["signal"])]
+                    .compactMap { name, v in (v.int.map(String.init) ?? v.string).map { "\(name)=\($0)" } }
+                var item = " | crash " + fields.joined(separator: " ")
+                if let reason = meta["terminationReason"].string { item += " reason=\(reason.prefix(120))" }
+                if let os = meta["osVersion"].string { item += " os=\(os)" }
+                line += item
+            }
+            for hang in root["hangDiagnostics"].array.prefix(3) {
+                if let d = hang["diagnosticMetaData"]["hangDuration"].string { line += " | hang \(d)" }
+            }
+            return line
+        }
+
         /// MetricKit writes dates as "2026-11-24 10:15:00 +0000".
         static func parseDate(_ text: String) -> Date? {
             let f = DateFormatter()
@@ -110,51 +133,5 @@ nonisolated final class Diagnostics: NSObject, MXMetricManagerSubscriber, @unche
             }
             return ISO8601DateFormatter().date(from: text)
         }
-    }
-}
-
-/// Settings › Diagnostics: the saved crash and hang reports, each shareable as its JSON file.
-struct DiagnosticsView: View {
-    @State private var reports: [Diagnostics.Report] = []
-
-    var body: some View {
-        List {
-            if reports.isEmpty {
-                ContentUnavailableView("No reports", systemImage: "checkmark.seal",
-                                       description: Text("When iOS reports a crash or a hang, it appears here, usually a day later."))
-            } else {
-                Section {
-                    ForEach(reports) { report in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(report.date, format: .dateTime.day().month().year().hour().minute())
-                                Text(summary(report)).font(KodaFont.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            ShareLink(item: report.url) { Image(systemName: "square.and.arrow.up") }
-                                .accessibilityLabel("Export report")
-                        }
-                    }
-                    .onDelete { offsets in
-                        for i in offsets { Diagnostics.shared.delete(reports[i]) }
-                        reports.remove(atOffsets: offsets)
-                    }
-                } footer: {
-                    Text("Reports stay on this iPhone. Share one to send it with a bug report.")
-                }
-            }
-        }
-        .navigationTitle("Diagnostics")
-        .task { reports = Diagnostics.shared.reports() }
-        .refreshable { reports = Diagnostics.shared.reports() }
-    }
-
-    private func summary(_ r: Diagnostics.Report) -> String {
-        var parts: [String] = []
-        if r.crashes > 0 { parts.append(String(localized: "\(r.crashes) crashes")) }
-        if r.hangs > 0 { parts.append(String(localized: "\(r.hangs) hangs")) }
-        if r.other > 0 { parts.append(String(localized: "\(r.other) other")) }
-        if let v = r.appVersion { parts.append(String(localized: "version \(v)")) }
-        return parts.joined(separator: " · ")
     }
 }

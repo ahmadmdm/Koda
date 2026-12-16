@@ -4,6 +4,11 @@
 <dict>
 	<key>KodaAppGroup</key>
 	<string>group.$(KODA_ID_PREFIX)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>thmanyahsans-Regular.otf</string>
+		<string>thmanyahsans-Bold.otf</string>
+	</array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

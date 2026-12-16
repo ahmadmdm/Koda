@@ -232,12 +232,12 @@ struct TransportControls: View {
 
 struct TitleLines: View {
     var snapshot: NowPlayingSnapshot
-    var titleFont: Font = .headline
+    var titleFont: Font = WidgetFont.headline
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(snapshot.title).font(titleFont).lineLimit(2).foregroundStyle(.white)
-            Text(snapshot.artist).font(.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
+            Text(snapshot.artist).font(WidgetFont.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
         }
     }
 }
@@ -256,7 +256,7 @@ struct SmallView: View {
                 ControlButton(intent: TogglePlaybackIntent(), systemImage: snapshot.isPlaying ? "pause.fill" : "play.fill", size: 38, prominent: true)
             }
             Spacer(minLength: 0)
-            TitleLines(snapshot: snapshot, titleFont: .subheadline.weight(.semibold))
+            TitleLines(snapshot: snapshot, titleFont: WidgetFont.subheadlineBold)
             SongProgress(snapshot: snapshot)
         }
         .padding(14)
@@ -276,7 +276,7 @@ struct MediumView: View {
                     Spacer(minLength: 4)
                     Button(intent: ToggleLikeIntent()) {
                         Image(systemName: snapshot.isLiked ? "heart.fill" : "heart")
-                            .font(.subheadline.weight(.semibold))
+                            .font(WidgetFont.subheadlineBold)
                             .foregroundStyle(snapshot.isLiked ? .pink : .white.opacity(0.8))
                             .contentTransition(.symbolEffect(.replace))
                             // A bare symbol is too small to hit with a finger.
@@ -307,8 +307,8 @@ struct LargeView: View {
             HStack(spacing: 14) {
                 ArtworkTile(artwork: artwork, cornerRadius: 18).frame(width: 118, height: 118)
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Koda", systemImage: "waveform").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.7))
-                    TitleLines(snapshot: snapshot, titleFont: .title3.weight(.bold))
+                    Label("Koda", systemImage: "waveform").font(WidgetFont.captionBold).foregroundStyle(.white.opacity(0.7))
+                    TitleLines(snapshot: snapshot, titleFont: WidgetFont.title3Bold)
                     Spacer(minLength: 0)
                 }
             }
@@ -316,13 +316,13 @@ struct LargeView: View {
             TransportControls(snapshot: snapshot, size: 40).frame(maxWidth: .infinity)
             if !snapshot.upNext.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Up next").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).textCase(.uppercase)
+                    Text("Up next").font(WidgetFont.captionBold).foregroundStyle(.white.opacity(0.6)).textCase(.uppercase)
                     ForEach(Array(snapshot.upNext.prefix(3).enumerated()), id: \.offset) { i, item in
                         HStack(spacing: 10) {
-                            Text("\(i + 1)").font(.caption.monospacedDigit().weight(.bold)).foregroundStyle(.white.opacity(0.5)).frame(width: 14)
+                            Text("\(i + 1)").font(WidgetFont.captionBold.monospacedDigit()).foregroundStyle(.white.opacity(0.5)).frame(width: 14)
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(item.title).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
-                                Text(item.artist).font(.caption2).lineLimit(1).foregroundStyle(.white.opacity(0.65))
+                                Text(item.title).font(WidgetFont.footnoteBold).lineLimit(1).foregroundStyle(.white)
+                                Text(item.artist).font(WidgetFont.caption2).lineLimit(1).foregroundStyle(.white.opacity(0.65))
                             }
                         }
                     }
@@ -341,8 +341,8 @@ struct RectangularView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(snapshot.title, systemImage: snapshot.isPlaying ? "waveform" : "pause.fill")
-                .font(.headline).lineLimit(1).widgetAccentable()
-            Text(snapshot.artist).font(.caption).lineLimit(1)
+                .font(WidgetFont.headline).lineLimit(1).widgetAccentable()
+            Text(snapshot.artist).font(WidgetFont.caption).lineLimit(1)
             SongProgress(snapshot: snapshot)
         }
     }
@@ -372,8 +372,8 @@ struct EmptyStateView: View {
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "waveform.circle.fill").font(.system(size: 36)).foregroundStyle(.white)
-                Text("Nothing playing").font(.headline).foregroundStyle(.white)
-                Text("Open Koda to start the music.").font(.caption).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+                Text("Nothing playing").font(WidgetFont.headline).foregroundStyle(.white)
+                Text("Open Koda to start the music.").font(WidgetFont.caption).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
             }
             .padding()
         }

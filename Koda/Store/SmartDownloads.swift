@@ -101,6 +101,23 @@ final class SmartDownloads {
         task = Task { await run(); task = nil }
     }
 
+    /// The background processing task (Wi-Fi and charging): runs now when enabled and the phone is
+    /// in a state for it, and returns once done. Cancelling (the task's time is up) stops it between
+    /// batches. Returns whether it ran.
+    func runForBackgroundTask() async -> Bool {
+        guard isEnabled else { return false }
+        // Launched for the task, the network monitor hasn't reported its first path yet.
+        for _ in 0..<10 where !conditionsMet && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+        guard conditionsMet, !Task.isCancelled else { return false }
+        let running: Task<Void, Never>
+        if let task { running = task } else {
+            running = Task { await run(); task = nil }
+            task = running
+        }
+        await withTaskCancellationHandler { await running.value } onCancel: { running.cancel() }
+        return true
+    }
+
     /// Turned off: the songs it added are removed (the listener's own downloads stay). All at once,
     /// with the other profiles' libraries read once and off the main thread (see `delete(_:bySmartDownloads:)`).
     func disable() {

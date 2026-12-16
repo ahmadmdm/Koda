@@ -250,6 +250,7 @@ final class VideoPlayerModel {
     /// loaded where it was, paused if it was paused.
     private func mediaServicesWereReset() {
         playbackLog.error("media services were reset: new video player")
+        AppLog.event(.video, "media services were reset")
         let old = player
         let wasPlaying = isPlaying
         let position: Double? = current.flatMap { video in
@@ -338,6 +339,7 @@ final class VideoPlayerModel {
             guard current?.id == videoId, generation == proxyGeneration else { proxy.stop(); return nil }
             playbackProxy = proxy
             playbackLog.info("video \(videoId, privacy: .public): playing adaptive HLS")
+            AppLog.event(.video, "\(videoId): path adaptive HLS (\(adaptive.formats.count) formats)")
             // The muxed MP4 stays the last resort, should this stream fail too: resolve it now, off the
             // critical path, so `itemFailed` finds it.
             if progressive?.id != videoId {
@@ -350,6 +352,7 @@ final class VideoPlayerModel {
             return url
         } catch {
             playbackLog.error("video \(videoId, privacy: .public): adaptive HLS failed: \(String(describing: error), privacy: .public)")
+            AppLog.error(.video, "\(videoId): adaptive HLS failed", error)
             proxy.stop()
             return nil
         }
@@ -523,6 +526,7 @@ final class VideoPlayerModel {
         player.replaceCurrentItem(with: nil)
         // Not under music that owns playback (an automatic retry): `play()` sets it when the video plays.
         if NowPlayingOwner.isVideo { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
+        AppLog.event(.video, "load \(video.id)")
         loadTask = Task {
             async let detailsTask = try? VideoAPI.watch(video.id)
             async let segmentsTask = Self.sponsorSegments(video.id)
@@ -538,6 +542,7 @@ final class VideoPlayerModel {
                     let item = AVPlayerItem(asset: asset)
                     item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
                     guard !Task.isCancelled, current?.id == video.id else { return }
+                    AppLog.event(.video, "\(video.id): path local file")
                     player.replaceCurrentItem(with: item)
                     watchItem(item, for: video)
                     await loadAudioTracks(item, originalLanguage: nil)
@@ -599,6 +604,7 @@ final class VideoPlayerModel {
                     item.externalMetadata = Self.metadata(title: info.title, artist: info.author)
                     player.replaceCurrentItem(with: item)
                     watchItem(item, for: video)
+                    AppLog.event(.video, "\(video.id): path direct HLS host=\(AppLog.host(url)) live=\(info.isLive) variantCheck=\(checksVariants)")
                     if checksVariants { startVariantCheck(video, item: item, master: url) }
                     applyCaptions(info.captions)
                     originalAudioLanguage = info.originalAudioLanguage
@@ -619,6 +625,7 @@ final class VideoPlayerModel {
                 guard !Task.isCancelled, current?.id == video.id else { return }
                 let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
                 if cancelled { isLoading = false; return }
+                AppLog.error(.video, "\(video.id): load failed (itemFailure=\(itemFailure), attempts=\(failureCounts[video.id, default: 0]))", error)
                 // The direct item failing is exactly what starts the proxy fallback; reloading here
                 // would stop that proxy before it can play.
                 if itemFailure { break playback }
@@ -693,6 +700,7 @@ final class VideoPlayerModel {
         guard player.currentItem === item, !usingProxyIds.contains(video.id), !isCasting else { return }
         guard !check.missing.isEmpty else { return }
         playbackLog.info("video \(video.id, privacy: .public): \(check.missing.count) HLS playlist(s) missing, playable=\(check.playable)")
+        AppLog.event(.video, "\(video.id): variant check \(check.missing.count) missing, playable=\(check.playable)")
         let now = player.currentTime().seconds
         let position = now.isFinite && now > 1 ? now : (WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0)
         if !check.playable {
@@ -795,6 +803,7 @@ final class VideoPlayerModel {
         // URLSession fetches the same segment URLs with 200 while AVPlayer gets 421: relay the
         // rest of the video through the loopback proxy, keeping the position.
         if let hls = hlsStream, hls.id == video.id, !usingProxyIds.contains(video.id) {
+            AppLog.event(.video, "\(video.id): fallback loopback proxy")
             usingProxyIds.insert(video.id)
             isLoading = true
             errorMessage = nil
@@ -819,6 +828,7 @@ final class VideoPlayerModel {
         // The proxy couldn't fix YouTube's HLS either (its playlists still answer 404): build the
         // stream from the adaptive formats, at the same position.
         if let adaptive = adaptiveFormats, adaptive.id == video.id, !adaptiveTriedIds.contains(video.id) {
+            AppLog.event(.video, "\(video.id): fallback adaptive (\(adaptive.formats.count) formats)")
             isLoading = true
             errorMessage = nil
             let position = elapsed
@@ -858,12 +868,14 @@ final class VideoPlayerModel {
             return
         }
         errorMessage = message ?? String(localized: "Playback failed")
+        AppLog.event(.video, "\(video.id): gave up after \(attempts) retries")
         updateNowPlaying()
     }
 
     /// Plays the rest of the video through the loopback HLS proxy, at the same position.
     @discardableResult
     private func playProxied(_ video: Video, at position: Double, url: URL) -> Bool {
+        AppLog.event(.video, "\(video.id): path proxied HLS at \(Int(position))s")
         let item = AVPlayerItem(asset: AVURLAsset(url: url))
         item.preferredMaximumResolution = quality.size
         item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
@@ -888,6 +900,7 @@ final class VideoPlayerModel {
     /// A muxed MP4 fallback (normally 360p) for a network that refuses HLS segments.
     @discardableResult
     private func playProgressive(_ video: Video, at position: Double, url: URL) -> Bool {
+        AppLog.event(.video, "\(video.id): path MP4 host=\(AppLog.host(url)) at \(Int(position))s")
         failedProgressiveIds.insert(video.id)
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": [
             "User-Agent": InnerTube.userAgent(for: url),
@@ -917,6 +930,7 @@ final class VideoPlayerModel {
     /// Replaces the failed remote item with the cached offline package at the same position.
     @discardableResult
     private func playCached(_ video: Video, at position: Double, url: URL) -> Bool {
+        AppLog.event(.video, "\(video.id): path cached copy at \(Int(position))s")
         failedCacheIds.insert(video.id)
         let item = AVPlayerItem(asset: AVURLAsset(url: url))
         item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
@@ -968,6 +982,7 @@ final class VideoPlayerModel {
     private func reportFailure(of item: AVPlayerItem, message: String?) {
         guard reportedFailure !== item else { return }
         reportedFailure = item
+        AppLog.playerItemFailed(.video, "\(current?.id ?? "-"): item failed", item: item)
         itemFailed(message)
     }
 

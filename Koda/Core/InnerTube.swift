@@ -112,6 +112,7 @@ nonisolated final class InnerTube: Sendable {
         }
         guard (200..<300).contains(code) else {
             if let account, code == 401 { AccountSession.shared.markExpired(account.id) }
+            AppLog.event(.net, "HTTP \(code) \(url) signedIn=\(account != nil)")
             throw InnerTubeError.http(code)
         }
         let json = J(data: data)
@@ -213,15 +214,18 @@ nonisolated final class InnerTube: Sendable {
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     lastError = InnerTubeError.unplayable(root.path("playabilityStatus.reason").string ?? status)
+                    AppLog.event(.player, "player \(client.name) \(videoId): \(status)")
                     playbackLog.info("player \(client.name, privacy: .public) \(videoId, privacy: .public): \(status, privacy: .public) hl=\(self.language, privacy: .public) gl=\(self.region, privacy: .public) reason=\(root.path("playabilityStatus.reason").string ?? "", privacy: .public) sub=\(root.path("playabilityStatus.errorScreen.playerErrorMessageRenderer.subreason").text ?? "", privacy: .public)")
                     continue
                 }
                 let info = Self.parseStream(root)
                 guard info.audioURL != nil || info.hlsURL != nil else { lastError = InnerTubeError.noStream; continue }
+                AppLog.event(.player, "player \(client.name) \(videoId): OK hls=\(info.hlsURL != nil) audio=\(info.audioURL != nil) mp4=\(info.progressiveURL != nil) adaptive=\(info.adaptiveFormats.count)")
                 return info
             } catch {
                 // A closed watch page cancels the load: don't try the remaining clients for it.
                 if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+                AppLog.error(.player, "player \(client.name) \(videoId) failed", error)
                 lastError = error
             }
         }

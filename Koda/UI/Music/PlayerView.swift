@@ -261,11 +261,15 @@ struct PlayerBackground: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(ArtworkTint.self) private var tint
     @AppStorage("ambientBackground") private var ambient = true
+    @AppStorage(LivingBackgroundSetting.key) private var living = true
+    @Environment(\.playerMiniature) private var miniature
 
     var body: some View {
         ZStack {
             Color(.systemBackground)
-            if ambient || forced || style == .canvas {
+            if living && (ambient || forced) && style != .canvas {
+                LivingBackground(miniature: miniature)
+            } else if ambient || forced || style == .canvas {
                 Artwork(url: player.current?.largeArtwork ?? player.current?.artwork, cornerRadius: 0)
                     .scaleEffect(style == .canvas ? 1.1 : 1.6)
                     .blur(radius: style == .canvas ? 18 : 70)
@@ -368,7 +372,7 @@ struct SeekBar: View {
             HStack {
                 Text(value.formattedDuration)
                 Spacer()
-                Text("-" + max(0, duration - value).formattedDuration)
+                Text(verbatim: LocaleDigits.remaining({ let left = max(0, duration - value); return left.isFinite ? Int(left) : 0 }()))
             }
             .font(KodaFont.caption.monospacedDigit()).foregroundStyle(.secondary)
             }

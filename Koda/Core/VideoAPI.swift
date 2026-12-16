@@ -380,10 +380,12 @@ nonisolated enum VideoAPI {
         guard page.videos.isEmpty, page.playlists.isEmpty, page.continuation == nil,
               continuation == nil, !anonymous, AccountSession.shared.active != nil else { return page }
         // The retry failing (a timeout, a 429) leaves the account's empty answer, not an error.
+        AppLog.event(.browse, "channel tab \(channelId) empty signed in: retrying anonymously")
         guard let root = try? await api.web("browse", body, anonymous: true) else { try Task.checkCancellation(); return page }
         var retry = parseChannelTab(root, channelId: channelId, name: name)
         retry.anonymous = true
         playbackLog.info("channel tab \(channelId, privacy: .public) empty signed in; anonymous has \(retry.videos.count) videos")
+        AppLog.event(.browse, "channel tab \(channelId) anonymous retry: \(retry.videos.count) videos, \(retry.playlists.count) playlists")
         return retry.videos.isEmpty && retry.playlists.isEmpty ? page : retry
     }
 

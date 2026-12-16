@@ -26,8 +26,8 @@ struct NowPlayingLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(state.title).font(.headline).lineLimit(1)
-                        Text(state.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(state.title).font(WidgetFont.headline).lineLimit(1)
+                        Text(state.artist).font(WidgetFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
@@ -42,7 +42,7 @@ struct NowPlayingLiveActivity: Widget {
                     .frame(width: 24, height: 24)
             } compactTrailing: {
                 Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
-                    .font(.footnote.weight(.semibold))
+                    .font(WidgetFont.footnoteBold)
                     .foregroundStyle(.white)
             } minimal: {
                 LiveActivityArtwork(state: state, cornerRadius: 12, maxPixels: 72)
@@ -75,8 +75,8 @@ struct LiveActivityLockScreen: View {
                 LiveActivityArtwork(state: state, cornerRadius: 12)
                     .frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.title).font(.headline).lineLimit(1).foregroundStyle(.white)
-                    Text(state.artist).font(.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
+                    Text(state.title).font(WidgetFont.headline).lineLimit(1).foregroundStyle(.white)
+                    Text(state.artist).font(WidgetFont.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer(minLength: 4)
                 LiveActivityControls(state: state, size: 38)
@@ -155,13 +155,13 @@ struct LiveActivityProgress: View {
             Text(Self.format(state.duration))
                 .frame(width: 44, alignment: .trailing)
         }
-        .font(.caption2.monospacedDigit())
+        .font(WidgetFont.caption2.monospacedDigit())
         .foregroundStyle(.white.opacity(0.7))
         .environment(\.layoutDirection, .leftToRight)
     }
 
     static func format(_ seconds: Double) -> String {
-        let total = max(Int(seconds), 0)
-        return String(format: "%d:%02d", total / 60, total % 60)
+        // A length that isn't a number (a live stream) must not trap in Int(_:).
+        LocaleDigits.duration(seconds.isFinite ? Int(max(0, min(seconds, 86_400 * 7))) : 0)
     }
 }

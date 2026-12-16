@@ -29,9 +29,9 @@ struct DownloadLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(state.title).font(.headline).lineLimit(1)
+                        Text(state.title).font(WidgetFont.headline).lineLimit(1)
                         DownloadStatusLine(state: state)
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            .font(WidgetFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
@@ -81,9 +81,9 @@ struct DownloadLockScreen: View {
                 DownloadThumbnail(state: state, cornerRadius: 10)
                     .frame(width: 80, height: 45)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.title).font(.headline).lineLimit(1).foregroundStyle(.white)
+                    Text(state.title).font(WidgetFont.headline).lineLimit(1).foregroundStyle(.white)
                     DownloadStatusLine(state: state)
-                        .font(.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
+                        .font(WidgetFont.subheadline).lineLimit(1).foregroundStyle(.white.opacity(0.75))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 DownloadRing(state: state, isStale: isStale, lineWidth: 3.5)
@@ -149,7 +149,7 @@ struct DownloadProgress: View {
                     Text(state.fraction, format: .percent.precision(.fractionLength(0)))
                 }
             }
-            .font(.caption2.monospacedDigit())
+            .font(WidgetFont.caption2.monospacedDigit())
             .foregroundStyle(.white.opacity(0.7))
         }
     }
@@ -211,7 +211,7 @@ struct DownloadCompactTrailing: View {
                 Image(systemName: "exclamationmark")
             }
         }
-        .font(.footnote.weight(.semibold).monospacedDigit())
+        .font(WidgetFont.footnoteBold.monospacedDigit())
         .foregroundStyle(downloadTint)
     }
 }

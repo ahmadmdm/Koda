@@ -193,7 +193,7 @@ struct ArtistView: View {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         // Scales with Dynamic Type; long names shrink rather than clip.
                         Text(page.name).font(KodaFont.display(34, .black, .largeTitle)).lineLimit(2).minimumScaleFactor(0.6)
-                        if let subs = page.subscribers { Text("\(subs) subscribers").foregroundStyle(.secondary) }
+                        if let subs = page.subscribers { Text("\(LocaleDigits.localize(subs)) subscribers").foregroundStyle(.secondary) }
                         GlassEffectContainer(spacing: Spacing.xs) { HStack(spacing: Spacing.xs) {
                             Button { player.play(page.topSongs) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(.glassProminent)
                             Button { if let s = page.topSongs.first { player.startRadio(from: s) } } label: {

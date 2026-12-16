@@ -129,6 +129,7 @@ class Maintenance:
         self._run_lock = threading.Lock()
         self._stop = threading.Event()
         self.thread: threading.Thread | None = None
+        self.after_run = None  # called after every pass (alerts.check), errors swallowed
 
     @property
     def busy(self) -> bool:
@@ -190,11 +191,18 @@ class Maintenance:
                 log.error("maintenance %s failed: %s\n%s", name, msg, traceback.format_exc())
                 errors.append(f"{name}: {msg}")
 
+        streak = int(prev.get("failed_streak") or 0) + 1 if errors else 0
         result = {"state": "failed" if errors else "ok", "started": started, "finished": now(),
-                  "actions": actions or ["nothing to do"], "errors": errors, "last_backup": last_backup}
+                  "actions": actions or ["nothing to do"], "errors": errors, "last_backup": last_backup,
+                  "failed_streak": streak}
         self.db.put("maintenance", result)
         (log.warning if errors else log.info)("maintenance done: %s%s", "; ".join(result["actions"]),
                                               (" | errors: " + "; ".join(errors)) if errors else "")
+        if self.after_run:
+            try:
+                self.after_run()
+            except Exception:
+                log.exception("maintenance after_run failed")
         return result
 
     def _apple_steps(self, actions: list[str]) -> None:

@@ -250,7 +250,6 @@ struct LayoutBackgroundView: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(ArtworkTint.self) private var tint
     @Environment(\.playerMiniature) private var miniature
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { tint.colors.first ?? .accentColor }
 
@@ -279,32 +278,10 @@ struct LayoutBackgroundView: View {
                         .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 0.9)], startPoint: .top, endPoint: .bottom))
                 }
             case .animated:
-                if miniature || reduceMotion {
-                    mesh(at: 0)
-                } else {
-                    TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { context in
-                        mesh(at: context.date.timeIntervalSinceReferenceDate)
-                    }
-                }
+                LivingBackground(miniature: miniature)
             }
         }
         .ignoresSafeArea()
-    }
-
-    private func mesh(at t: Double) -> some View {
-        let c = tint.colors.isEmpty ? [Color.accentColor] : tint.colors
-        func col(_ i: Int) -> Color { c[i % c.count] }
-        let s = Float(sin(t * 0.5) * 0.18), k = Float(cos(t * 0.37) * 0.18)
-        return MeshGradient(width: 3, height: 3, points: [
-            [0, 0], [0.5, 0], [1, 0],
-            [0, 0.5 + k], [0.5 + s, 0.5 - k], [1, 0.5 + s],
-            [0, 1], [0.5, 1], [1, 1],
-        ], colors: [
-            col(0), col(1), col(2),
-            col(1).opacity(0.8), col(0).opacity(0.7), col(2).opacity(0.8),
-            Color(.systemBackground), col(1).opacity(0.5), Color(.systemBackground),
-        ])
-        .opacity(0.85)
     }
 }
 

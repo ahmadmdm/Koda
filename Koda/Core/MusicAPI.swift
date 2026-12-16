@@ -83,7 +83,9 @@ nonisolated enum MusicAPI {
 
     @concurrent static func home(continuation: String? = nil) async throws -> MusicHome {
         let root = try await api.music("browse", continuation == nil ? ["browseId": "FEmusic_home"] : ["continuation": continuation!])
-        return parseHome(root)
+        let home = parseHome(root)
+        if home.shelves.isEmpty { AppLog.event(.browse, "music home empty (continuation=\(continuation != nil))") }
+        return home
     }
 
     static func parseHome(_ root: J) -> MusicHome {

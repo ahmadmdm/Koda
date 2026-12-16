@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The viewer's video queue on the watch page, above Up next and Related.
 struct VideoQueueSection: View {
+    @Environment(\.videoTheme) private var theme
     @Environment(VideoPlayerModel.self) private var model
     @State private var showEditor = false
 
@@ -9,8 +10,8 @@ struct VideoQueueSection: View {
         let queue = model.userQueue
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Text("Queue").font(KodaFont.headline)
-                Text(queue.count, format: .number).font(KodaFont.subheadline).foregroundStyle(.secondary)
+                Text("Queue").font(theme.font.headline)
+                Text(queue.count, format: .number).font(theme.font.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 Button { showEditor = true } label: { Label("Edit", systemImage: "arrow.up.arrow.down") }
                     .buttonStyle(.glass).controlSize(.small)
@@ -29,7 +30,7 @@ struct VideoQueueSection: View {
             Button { model.playQueued(id: video.id) } label: { QueuedVideoLabel(video: video) }
                 .buttonStyle(.plain)
             Button { model.removeFromQueue(id: video.id) } label: {
-                Image(systemName: "xmark").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(theme.font.sans(13, .bold, .footnote)).foregroundStyle(.secondary)
                     .frame(width: 32, height: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -50,6 +51,7 @@ struct VideoQueueSection: View {
 
 /// Thumbnail, title and channel of a queued video.
 struct QueuedVideoLabel: View {
+    @Environment(\.videoTheme) private var theme
     var video: Video
 
     var body: some View {
@@ -57,8 +59,8 @@ struct QueuedVideoLabel: View {
             Artwork(url: video.thumbnailURL, cornerRadius: 8, placeholderIcon: "play.rectangle")
                 .frame(width: 112, height: 63)
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(2)
-                Text(video.channel).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(video.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2)
+                Text(video.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -68,6 +70,7 @@ struct QueuedVideoLabel: View {
 
 /// Reorder and remove queued videos.
 struct VideoQueueEditor: View {
+    @StoredVideoTheme private var theme
     @Environment(VideoPlayerModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 

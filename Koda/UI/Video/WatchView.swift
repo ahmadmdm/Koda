@@ -289,6 +289,7 @@ struct TrackMenus: View {
 }
 
 struct WatchView: View {
+    @StoredVideoTheme private var theme
     @Environment(VideoPlayerModel.self) private var model
     @Environment(LibraryStore.self) private var library
     @AppStorage(HideShorts.key) private var hideShorts = false
@@ -327,7 +328,7 @@ struct WatchView: View {
                             .padding(.horizontal)
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
-                                info
+                                details
                                 if !model.chapters.isEmpty { chapters }
                             }
                             .padding()
@@ -342,7 +343,7 @@ struct WatchView: View {
                 videoSurface
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        info
+                        details
                         if !model.chapters.isEmpty { chapters }
                         upNextAndRelated
                     }
@@ -353,7 +354,7 @@ struct WatchView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .background(Color(.systemBackground))
+        .background(theme.isClassic ? ClassicPalette.background : Color(.systemBackground))
         // Follows the finger, shrinking and fading a little, like a sheet pulled down.
         .clipShape(RoundedRectangle(cornerRadius: pull > 0 ? 36 : 0, style: .continuous))
         .scaleEffect(1 - min(pull / 1500, 0.1), anchor: .top)
@@ -388,6 +389,7 @@ struct WatchView: View {
             if token == nil { showComments = false }
         }
         .toastOverlay()
+        .videoThemeRoot(theme)
     }
 
     /// Live chat covers the area under the player, or the side column on wide windows.
@@ -401,7 +403,7 @@ struct WatchView: View {
         @Bindable var model = model
         // Six round buttons: explicit tight spacing so the bar fits an iPhone's width.
         return HStack(spacing: sizeClass == .regular ? 8 : 4) {
-            Button { model.isPresented = false } label: { Image(systemName: "chevron.down").font(KodaFont.headline).frame(width: 40, height: 40) }
+            Button { model.isPresented = false } label: { Image(systemName: "chevron.down").font(theme.font.headline).frame(width: 40, height: 40) }
                 .glassIconButton()
                 .accessibilityLabel("Minimize")
             Spacer()
@@ -428,10 +430,10 @@ struct WatchView: View {
             } label: {
                 // iPad shows the quality name; iPhone an icon, with Picture inside this menu.
                 if sizeClass == .regular {
-                    Label(model.quality.title, systemImage: "slider.horizontal.3").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1).fixedSize()
+                    Label(model.quality.title, systemImage: "slider.horizontal.3").font(theme.font.sans(15, .bold, .subheadline)).lineLimit(1).fixedSize()
                 } else {
                     // Tinted while casting, so the state shows without opening the menu.
-                    Image(systemName: cast.isConnected ? "tv" : "slider.horizontal.3").font(KodaFont.headline).frame(width: 40, height: 40)
+                    Image(systemName: cast.isConnected ? "tv" : "slider.horizontal.3").font(theme.font.headline).frame(width: 40, height: 40)
                         .foregroundStyle(cast.isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 }
             }
@@ -439,7 +441,7 @@ struct WatchView: View {
             .buttonBorderShape(sizeClass == .regular ? .capsule : .circle)
             .tint(.primary)
             .accessibilityLabel(Text("Quality"))
-            Button { model.close() } label: { Image(systemName: "xmark").font(KodaFont.headline).frame(width: 40, height: 40) }
+            Button { model.close() } label: { Image(systemName: "xmark").font(theme.font.headline).frame(width: 40, height: 40) }
                 .glassIconButton()
                 .accessibilityLabel("Close")
         }
@@ -481,8 +483,8 @@ struct WatchView: View {
             if model.isLoading { ProgressView().tint(.white).controlSize(.large) }
             if let e = model.errorMessage {
                 VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(KodaFont.largeTitle)
-                    Text(e).multilineTextAlignment(.center).font(KodaFont.callout)
+                    Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
+                    Text(e).multilineTextAlignment(.center).font(theme.font.callout)
                     if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
                 }.foregroundStyle(.white).padding()
             }
@@ -490,7 +492,7 @@ struct WatchView: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .bottomLeading) {
             if let notice = model.skippedNotice {
-                Label(notice, systemImage: "forward.end.fill").font(KodaFont.sans(12, .bold, .caption))
+                Label(notice, systemImage: "forward.end.fill").font(theme.font.sans(12, .bold, .caption))
                     .padding(.horizontal, 10).padding(.vertical, 6).glassEffect(.regular, in: .capsule).padding(10)
                     .transition(.opacity)
             }
@@ -502,7 +504,7 @@ struct WatchView: View {
         if !model.userQueue.isEmpty { VideoQueueSection() }
         if let next = model.autoNext {
             HStack {
-                Text("Up next").font(KodaFont.headline)
+                Text("Up next").font(theme.font.headline)
                 Spacer()
                 Button { model.playNext() } label: { Label("Play", systemImage: "forward.fill") }.buttonStyle(.glass).tint(.primary).controlSize(.small)
             }
@@ -511,7 +513,7 @@ struct WatchView: View {
         // Filtered once, not again for every card.
         let visible = library.filtered(model.details?.related ?? []).withoutShorts(hideShorts)
         if !visible.isEmpty {
-            Text("Related").font(KodaFont.headline)
+            Text("Related").font(theme.font.headline)
             ForEach(visible.filter { $0.id != model.autoNext?.id }) { v in
                 VideoCard(video: v, compact: true, queue: visible)
             }
@@ -543,14 +545,144 @@ struct WatchView: View {
         .padding(.trailing, 4)
     }
 
+    @ViewBuilder private var details: some View {
+        if theme.isClassic { classicInfo } else { info }
+    }
+
+    /// Classic's watch-page details: title and meta line, the channel row with a red subscribe pill, a
+    /// row of flat action pills, a grey description box and a comments card.
+    private var classicInfo: some View {
+        let d = model.details
+        let video = model.current
+        let meta = LocaleDigits.localize([d?.views, d?.date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  "))
+        return VStack(alignment: .leading, spacing: 14) {
+            Button { showDescription = true } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(d?.title ?? video?.title ?? "").font(.system(.title3, weight: .bold))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        if !meta.isEmpty { Text(meta).foregroundStyle(.secondary) }
+                        Text("more…").fontWeight(.medium)
+                    }
+                    .font(.caption).lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let channel = d?.channel {
+                HStack(spacing: 12) {
+                    Button { if !channel.id.isEmpty { app.navigate(.channel(channel.id)) } } label: {
+                        HStack(spacing: 12) {
+                            Artwork(url: channel.avatar.flatMap(URL.init(string:)), cornerRadius: 18, placeholderIcon: "person.fill").frame(width: 36, height: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(channel.name).font(.system(.subheadline, weight: .semibold)).lineLimit(1)
+                                if let s = channel.subscribers { Text(LocaleDigits.localize(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 8)
+                    let subscribed = library.isSubscribed(channel.id)
+                    Button { library.toggleSubscription(channel) } label: {
+                        if subscribed { Label("Subscribed", systemImage: "bell") } else { Text("Subscribe") }
+                    }
+                    .buttonStyle(ClassicPillStyle(prominent: !subscribed))
+                }
+            }
+            if let video {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        likePill(video, likes: d?.likes)
+                        ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) { Label("Share", systemImage: "arrowshape.turn.up.right") }
+                        if !video.isLive && d?.liveChat?.isReplay != false {
+                            VideoDownloadButton(video: d.map { var v = video; v.title = $0.title; v.channel = $0.channel.name; v.channelId = $0.channel.id; return v } ?? video)
+                        }
+                        Button { library.toggleWatchLater(video) } label: {
+                            Label("Save", systemImage: library.isInWatchLater(video.id) ? "bookmark.fill" : "bookmark")
+                        }
+                        if let chat = d?.liveChat {
+                            Button { showChat.toggle() } label: {
+                                Label(chat.isReplay ? "Chat replay" : "Live chat", systemImage: showChat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+                            }
+                        }
+                        Button {
+                            MusicPlayer.shared.play([video.asSong], radio: true)
+                            model.close()
+                        } label: { Label("Listen", systemImage: "headphones") }
+                    }
+                    .buttonStyle(ClassicPillStyle())
+                    .tint(.primary)
+                }
+                // Scroll to the screen edges instead of clipping at the page's 16pt margin.
+                .contentMargins(.horizontal, Spacing.m, for: .scrollContent)
+                .padding(.horizontal, -Spacing.m)
+            }
+            Button { showDescription = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !meta.isEmpty { Text(meta).font(.system(.footnote, weight: .semibold)) }
+                    let description = d?.description ?? ""
+                    if !description.isEmpty {
+                        Text(description).font(.footnote).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    Text("more…").font(.system(.footnote, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(ClassicPalette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if let token = d?.commentsToken {
+                Button { if isWide { sidePanel = .comments } else { showComments = true } } label: {
+                    CommentsPreviewCard(token: token, count: d?.commentCount)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Like with its count, and beside it "Not interested" (the app has no dislike), in one split pill.
+    private func likePill(_ video: Video, likes: String?) -> some View {
+        let liked = library.isVideoLiked(video.id)
+        let hidden = library.data.hiddenVideos.contains(video.id)
+        return HStack(spacing: 0) {
+            Button { library.toggleVideoLike(video) } label: {
+                Label(likes.map { LocaleDigits.localize($0) } ?? String(localized: "Like"), systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .padding(.leading, 14).padding(.trailing, 12).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Like"))
+            .accessibilityValue(Text(likes ?? ""))
+            Divider().frame(height: 20)
+            Button {
+                if hidden {
+                    library.data.hiddenVideos.removeAll { $0 == video.id }
+                } else {
+                    library.data.hiddenVideos.append(video.id)
+                    if liked { library.toggleVideoLike(video) }
+                    app.showToast("Hidden")
+                }
+            } label: {
+                Image(systemName: hidden ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                    .padding(.leading, 12).padding(.trailing, 14).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Not Interested"))
+        }
+        .buttonStyle(.plain)
+        .labelStyle(ClassicPillLabel())
+        .font(.system(.subheadline, weight: .medium))
+        .background(ClassicPalette.surface, in: Capsule())
+    }
+
     private var info: some View {
         let d = model.details
         let video = model.current
         return VStack(alignment: .leading, spacing: 12) {
-            Text(d?.title ?? video?.title ?? "").font(KodaFont.title3Bold)
+            Text(d?.title ?? video?.title ?? "").font(theme.font.title3Bold)
             Button { showDescription = true } label: {
-                Text([d?.views, d?.date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ") + "  " + String(localized: "more…"))
-                    .font(KodaFont.caption).foregroundStyle(.secondary)
+                Text(LocaleDigits.localize([d?.views, d?.date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")) + "  " + String(localized: "more…"))
+                    .font(theme.font.caption).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             if let channel = d?.channel {
@@ -559,8 +691,8 @@ struct WatchView: View {
                         HStack(spacing: 10) {
                             Artwork(url: channel.avatar.flatMap(URL.init(string:)), cornerRadius: 20, placeholderIcon: "person.fill").frame(width: 40, height: 40)
                             VStack(alignment: .leading) {
-                                Text(channel.name).font(KodaFont.sans(15, .bold, .subheadline))
-                                if let s = channel.subscribers { Text(s).font(KodaFont.caption).foregroundStyle(.secondary) }
+                                Text(channel.name).font(theme.font.sans(15, .bold, .subheadline))
+                                if let s = channel.subscribers { Text(LocaleDigits.localize(s)).font(theme.font.caption).foregroundStyle(.secondary) }
                             }
                         }
                     }
@@ -575,7 +707,7 @@ struct WatchView: View {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             Button { library.toggleVideoLike(video) } label: {
-                                Label(d?.likes ?? String(localized: "Like"), systemImage: library.isVideoLiked(video.id) ? "hand.thumbsup.fill" : "hand.thumbsup")
+                                Label(d?.likes.map { LocaleDigits.localize($0) } ?? String(localized: "Like"), systemImage: library.isVideoLiked(video.id) ? "hand.thumbsup.fill" : "hand.thumbsup")
                             }
                             Button { library.toggleWatchLater(video) } label: {
                                 Label("Save", systemImage: library.isInWatchLater(video.id) ? "bookmark.fill" : "bookmark")
@@ -599,7 +731,7 @@ struct WatchView: View {
                         }
                         .buttonStyle(.glass)
                         .tint(.primary)
-                        .font(KodaFont.subheadline)
+                        .font(theme.font.subheadline)
                     }
                 }
                 // Scroll to the screen edges instead of clipping at the page's 16pt margin.
@@ -611,17 +743,17 @@ struct WatchView: View {
 
     private var chapters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Chapters").font(KodaFont.headline)
+            Text("Chapters").font(theme.font.headline)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(model.chapters) { c in
                         Button { model.seek(to: c.time) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(Int(c.time).formattedDuration).font(KodaFont.caption.monospacedDigit()).foregroundStyle(.tint)
-                                Text(c.title).font(KodaFont.sans(12, .medium, .caption)).lineLimit(2).frame(width: 130, alignment: .leading)
+                                Text(Int(c.time).formattedDuration).font(theme.font.caption.monospacedDigit()).foregroundStyle(.tint)
+                                Text(c.title).font(theme.font.sans(12, .medium, .caption)).lineLimit(2).frame(width: 130, alignment: .leading)
                             }
                             .padding(10)
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+                            .chapterBackground(classic: theme.isClassic)
                         }
                         .buttonStyle(.plain)
                     }
@@ -634,8 +766,8 @@ struct WatchView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(model.details?.title ?? "").font(KodaFont.title3Bold)
-                    Text([model.details?.views, model.details?.date].compactMap { $0 }.joined(separator: " • ")).font(KodaFont.caption).foregroundStyle(.secondary)
+                    Text(model.details?.title ?? "").font(theme.font.title3Bold)
+                    Text(LocaleDigits.localize([model.details?.views, model.details?.date].compactMap { $0 }.joined(separator: " • "))).font(theme.font.caption).foregroundStyle(.secondary)
                     LinkedText(text: model.details?.description ?? "") { model.seek(to: $0); showDescription = false }
                 }
                 .padding()
@@ -648,12 +780,13 @@ struct WatchView: View {
 
 /// Text with tappable links and timestamps.
 struct LinkedText: View {
+    @Environment(\.videoTheme) private var theme
     var text: String
     var onTimestamp: (Double) -> Void
 
     var body: some View {
         Text(attributed)
-            .font(KodaFont.callout)
+            .font(theme.font.callout)
             .textSelection(.enabled)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == "koda-seek", let t = Double(url.host ?? "") { onTimestamp(t); return .handled }
@@ -685,6 +818,7 @@ struct LinkedText: View {
 }
 
 struct CommentsView: View {
+    @StoredVideoTheme private var theme
     var token: String
     var count: String?
     var endpoint = "next"
@@ -701,11 +835,11 @@ struct CommentsView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Artwork(url: c.avatar.flatMap(URL.init(string:)), cornerRadius: 16, placeholderIcon: "person.fill").frame(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(c.author) • \(c.published)").font(KodaFont.caption).foregroundStyle(.secondary)
+                            Text("\(c.author) • \(c.published)").font(theme.font.caption).foregroundStyle(.secondary)
                             LinkedText(text: c.text) { model.seek(to: $0) }
                             HStack(spacing: 14) {
-                                if let l = c.likes, !l.isEmpty { Label(l, systemImage: "hand.thumbsup").font(KodaFont.caption) }
-                                if let r = c.replyCount, !r.isEmpty, r != "0" { Label(r, systemImage: "arrowshape.turn.up.left").font(KodaFont.caption) }
+                                if let l = c.likes, !l.isEmpty { Label(l, systemImage: "hand.thumbsup").font(theme.font.caption) }
+                                if let r = c.replyCount, !r.isEmpty, r != "0" { Label(r, systemImage: "arrowshape.turn.up.left").font(theme.font.caption) }
                             }
                             .foregroundStyle(.secondary)
                         }
@@ -757,4 +891,53 @@ struct CommentsView: View {
 extension Notification.Name {
     /// Posted by the F keyboard shortcut; the watch page's player enters or leaves full screen.
     static let kodaToggleVideoFullScreen = Notification.Name("koda.toggleVideoFullScreen")
+}
+
+/// The first comment under a video, in a grey box that opens the comments (Classic's watch page).
+struct CommentsPreviewCard: View {
+    var token: String
+    var count: String?
+    @State private var first: Comment?
+    @State private var loadedToken: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Comments").font(.system(.subheadline, weight: .semibold))
+                if let count { Text(count).font(.subheadline).foregroundStyle(.secondary) }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                Artwork(url: first?.avatar.flatMap(URL.init(string:)), cornerRadius: 12, placeholderIcon: "person.fill")
+                    .frame(width: 24, height: 24)
+                // One line always, so the card keeps its height when the comment arrives.
+                Text(first?.text ?? " ").font(.footnote).lineLimit(1).multilineTextAlignment(.leading)
+                    .redacted(reason: first == nil ? .placeholder : [])
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(12)
+        .background(ClassicPalette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .task(id: token) {
+            guard loadedToken != token else { return }
+            first = nil
+            guard let (comments, _) = try? await VideoAPI.comments(token: token, endpoint: "next"), !Task.isCancelled else { return }
+            first = comments.first
+            loadedToken = token
+        }
+    }
+}
+
+private extension View {
+    /// A chapter tile: glass in the default theme, a flat grey box in Classic.
+    @ViewBuilder func chapterBackground(classic: Bool) -> some View {
+        if classic {
+            background(ClassicPalette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+        }
+    }
 }

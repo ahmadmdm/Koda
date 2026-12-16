@@ -11,6 +11,8 @@
 </header>
 {% if fake %}<div class="alert err">وضع الاختبار (OTA_FAKE_APPLE): لا اتصال بـ Apple؛ النسخ الناتجة لا تُثبَّت على أجهزة حقيقية.</div>{% endif %}
 {% if not asc_ok %}<div class="alert err">مفتاح App Store Connect غير مضبوط (ASC_ISSUER_ID / ASC_KEY_ID / ASC_KEY_PATH).</div>{% endif %}
+{% if alerts %}<div class="alert err" id="owner-alerts"><b>تنبيهات تحتاج انتباهك</b>{% if not telegram %} <span class="muted">(Telegram غير مضبوط: تظهر هنا فقط)</span>{% endif %}
+  <ul>{% for a in alerts %}<li>{{ a.text }}</li>{% endfor %}</ul></div>{% endif %}
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% if err %}<div class="alert err">{{ err }}</div>{% endif %}
 

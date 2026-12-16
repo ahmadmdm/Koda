@@ -21,6 +21,7 @@ final class NetworkStatus {
             let online = path.status == .satisfied
             let expensive = path.isExpensive
             let wifi = path.usesInterfaceType(.wifi)
+            AppLog.event(.network, "path \(path.status) wifi=\(wifi) cellular=\(path.usesInterfaceType(.cellular)) expensive=\(expensive) constrained=\(path.isConstrained)")
             Task { @MainActor in
                 self?.isOnline = online
                 self?.isExpensive = expensive
