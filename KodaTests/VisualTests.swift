@@ -31,9 +31,14 @@ struct VisualTests {
         #expect(LocaleDigits.localize("1.2M views", locale: en) == "1.2M views")
     }
 
-    @Test func localizeOnlyChangesDigits() {
+    @Test func localizeOnlyChangesDigitsAndTheirSigns() {
         let ar = Locale(identifier: "ar_EG")
-        #expect(LocaleDigits.localize("1.2M مشاهدة", locale: ar) == "١.٢M مشاهدة")
+        #expect(LocaleDigits.localize("1.2M مشاهدة", locale: ar) == "١٫٢M مشاهدة")
+        #expect(LocaleDigits.localize("مشاهدة 1,847,400,794", locale: ar) == "مشاهدة ١٬٨٤٧٬٤٠٠٬٧٩٤")
+        // Only a sign between two digits changes: list commas and sentence dots stay.
+        #expect(LocaleDigits.localize("نعم, 3 مقاطع.", locale: ar) == "نعم, ٣ مقاطع.")
+        #expect(LocaleDigits.localize("2009/10/24", locale: ar) == "٢٠٠٩/١٠/٢٤")
+        #expect(LocaleDigits.localize("1,847.5", locale: Locale(identifier: "en_US")) == "1,847.5")
         #expect(LocaleDigits.localize("بلا أرقام", locale: ar) == "بلا أرقام")
         #expect(LocaleDigits.localize("", locale: ar) == "")
     }

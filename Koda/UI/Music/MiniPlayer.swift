@@ -50,12 +50,22 @@ struct MiniPlayer: View {
 
 struct VideoMiniPlayer: View {
     @Environment(VideoPlayerModel.self) private var video
+    @StoredVideoTheme private var theme
 
     var body: some View {
         HStack(spacing: 10) {
             Artwork(url: video.current?.thumbnailURL, cornerRadius: Radius.small, placeholderIcon: "play.rectangle")
                 .frame(width: 52, height: 30)
-            Text(video.current?.title ?? "").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
+            if theme.isClassic {
+                // Classic: the title over the channel in the system font, like the familiar mini player.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(video.nowPlayingTitle).font(.system(.subheadline, weight: .semibold)).lineLimit(1)
+                    let channel = video.nowPlayingChannel
+                    if !channel.isEmpty { Text(channel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+            } else {
+                Text(video.current?.title ?? "").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
+            }
             Spacer(minLength: 4)
             Button { video.togglePlay() } label: {
                 Image(systemName: video.isPlaying ? "pause.fill" : "play.fill").font(KodaFont.title3)
@@ -68,8 +78,35 @@ struct VideoMiniPlayer: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if theme.isClassic { ClassicMiniProgress().padding(.horizontal, 18) }
+        }
         .contentShape(Rectangle())
         .onTapGesture { video.isPresented = true }
+    }
+}
+
+/// Classic's thin red line along the bottom of the video mini player: how far into the video you are.
+/// Redrawn once a second, and only while the mini player is on screen.
+private struct ClassicMiniProgress: View {
+    @Environment(VideoPlayerModel.self) private var video
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let total = video.duration
+            let fraction = total > 0 ? min(max(video.elapsed / total, 0), 1) : 0
+            GeometryReader { g in
+                Capsule().fill(.secondary.opacity(0.25))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(ClassicPalette.red).frame(width: g.size.width * fraction)
+                    }
+            }
+            .frame(height: 2)
+            .environment(\.layoutDirection, .leftToRight)
+            .animation(.linear(duration: 1), value: fraction)
+        }
+        .accessibilityHidden(true)
     }
 }
 

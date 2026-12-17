@@ -26,15 +26,47 @@ nonisolated enum LocaleDigits {
     static func usesWesternDigits(_ locale: Locale) -> Bool { digits(for: locale).first == "0" }
 
     /// `text` with its Western digits (0–9) written in the locale's digits. Other characters are kept.
+    /// A "," or "." between two digits ("1,847,400" or "4.57") becomes the locale's own grouping or
+    /// decimal sign (١٬٨٤٧٬٤٠٠, ٤٫٥٧), so a number doesn't mix Arabic-Indic digits with Western marks.
     static func localize(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
         let digits = digits(for: locale)
         guard digits.first != "0", text.contains(where: { $0.isASCII && $0.isNumber }) else { return text }
+        let marks = separators(for: locale)
+        let chars = Array(text)
         var out = ""
-        out.reserveCapacity(text.count)
-        for ch in text {
-            if let ascii = ch.asciiValue, ascii >= 48, ascii <= 57 { out.append(digits[Int(ascii - 48)]) } else { out.append(ch) }
+        out.reserveCapacity(chars.count)
+        for (i, ch) in chars.enumerated() {
+            if let ascii = ch.asciiValue, ascii >= 48, ascii <= 57 {
+                out.append(digits[Int(ascii - 48)])
+            } else if ch == "," || ch == ".", i > 0, i + 1 < chars.count,
+                      isASCIIDigit(chars[i - 1]), isASCIIDigit(chars[i + 1]) {
+                out.append(ch == "," ? marks.grouping : marks.decimal)
+            } else {
+                out.append(ch)
+            }
         }
         return out
+    }
+
+    private static func isASCIIDigit(_ c: Character) -> Bool { c.asciiValue.map { $0 >= 48 && $0 <= 57 } ?? false }
+
+    private static let separatorCache = OSAllocatedUnfairLock<[String: (grouping: String, decimal: String)]>(initialState: [:])
+
+    /// The locale's grouping and decimal signs (Arabic: "٬" and "٫").
+    static func separators(for locale: Locale) -> (grouping: String, decimal: String) {
+        let key = locale.identifier
+        if let known = separatorCache.withLock({ $0[key] }) { return known }
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        // Some locales use a space-like or directional mark; keep only a visible sign, else the Western one.
+        func visible(_ s: String?, fallback: String) -> String {
+            let cleaned = (s ?? "").unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint && !$0.properties.isWhitespace }
+            return cleaned.isEmpty ? fallback : String(String.UnicodeScalarView(cleaned))
+        }
+        let marks = (grouping: visible(formatter.groupingSeparator, fallback: ","), decimal: visible(formatter.decimalSeparator, fallback: "."))
+        separatorCache.withLock { $0[key] = marks }
+        return marks
     }
 
     /// "4:27" or "1:02:03" in the locale's digits.
