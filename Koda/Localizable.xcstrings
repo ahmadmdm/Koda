@@ -2,6 +2,7 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Popular videos this week": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مقاطع شائعة هذا الأسبوع" } } } },
     "Playback source": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مصدر التشغيل" } } } },
     "Direct from YouTube": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مباشرة من يوتيوب" } } } },
     "On this device": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "على هذا الجهاز" } } } },

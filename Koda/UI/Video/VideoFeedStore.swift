@@ -61,6 +61,19 @@ final class VideoFeedStore {
     /// viewer. Progress bars still follow the history.
     var continueIDs: [String]?
 
+    /// Replace pagination only once a refresh succeeds, preserving the last usable page on failure.
+    func replaceHome(_ page: VideoAPI.HomePage, key: String) {
+        feeds[key] = page.shelves
+        more[key] = nil
+        moreErrors[key] = nil
+        moreTokens[key] = page.weeklyContinuation
+        if page.shelves.first?.id == VideoAPI.HomePage.weeklyID, page.weeklyContinuation?.isEmpty != false {
+            moreDone.insert(key)
+        } else {
+            moreDone.remove(key)
+        }
+    }
+
     // MARK: Subscriptions
 
     var subscriptionFeed: [Video] = []

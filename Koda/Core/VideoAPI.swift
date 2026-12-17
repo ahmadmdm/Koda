@@ -47,7 +47,7 @@ nonisolated enum VideoSort: String, CaseIterable, Identifiable, Sendable {
 /// YouTube retired its Trending page in 2025: `FEtrending`, `FEexplore` and `FEgaming` answer HTTP 400.
 /// Its Explore menu now opens the Hype leaderboard and one official topic channel per subject, and
 /// those pages follow the request's `gl`/`hl` (with gl=SA, hl=ar: Saudi Hype, Arabic news and sports).
-/// Verified November 2026, signed out, WEB browse: each id below answers with videos.
+/// Hype can reject a browse request or return an empty leaderboard in some sessions.
 nonisolated struct VideoTopic: Hashable, Identifiable, Sendable {
     enum Source: Hashable, Sendable {
         /// Related videos of the watch history (or the account's home when signed in).
@@ -75,11 +75,14 @@ nonisolated struct VideoTopic: Hashable, Identifiable, Sendable {
 
     static let hypeBrowseId = "FEhype_leaderboard"
 
+    static let hype = VideoTopic(key: "Hype", icon: "flame.fill", source: .browse(hypeBrowseId),
+                                 shortsEn: "trending shorts", shortsAr: "ترند شورتس",
+                                 feedEn: "trending videos", feedAr: "فيديوهات رائجة")
+
     static let all: [VideoTopic] = [
         .init(key: "For You", icon: "sparkles", source: .forYou, shortsEn: "trending shorts", shortsAr: "ترند شورتس",
               feedEn: "trending videos", feedAr: "فيديوهات رائجة"),
-        .init(key: "Hype", icon: "flame.fill", source: .browse(hypeBrowseId), shortsEn: "trending shorts", shortsAr: "ترند شورتس",
-              feedEn: "trending videos", feedAr: "فيديوهات رائجة"),
+        hype,
         .init(key: "Music", icon: "music.note", source: .browse("UC-9-kyTW8ZkZNDHQJ6FgpwQ"), shortsEn: "music shorts", shortsAr: "موسيقى شورتس",
               feedEn: "music videos", feedAr: "فيديوهات موسيقية"),
         .init(key: "Gaming", icon: "gamecontroller.fill", source: .browse("UCOpNcN46UbXVtpKMrmU4Abg"), shortsEn: "gaming shorts", shortsAr: "ألعاب شورتس",
@@ -152,35 +155,80 @@ nonisolated enum VideoAPI {
         return nil
     }
 
+    nonisolated struct HomePage: Sendable {
+        let shelves: [VideoShelf]
+        // A weekly search already consumed page one. Keep its cursor instead of
+        // requesting page one again and mistaking duplicates for the end of the feed.
+        var weeklyContinuation: String? = nil
+        static let weeklyID = "popular-week"
+    }
+
+    /// Both the leaderboard and the backup are public, regional YouTube pages.
+    /// A failed account-specific browse must not prevent opening the public leaderboard.
+    static func hypePage(
+        leaderboard: () async throws -> [VideoShelf] = {
+            parseShelves(try await api.web("browse", ["browseId": VideoTopic.hypeBrowseId], anonymous: true))
+        },
+        weekly: () async throws -> ([Video], String?) = { try await weeklyVideos() }
+    ) async throws -> HomePage {
+        try Task.checkCancellation()
+        do {
+            let shelves = try await leaderboard()
+            if shelves.contains(where: { !$0.videos.isEmpty }) { return HomePage(shelves: shelves) }
+        } catch InnerTubeError.http(let status) where status == 400 || status == 404 {
+            AppLog.event(.browse, "Hype HTTP \(status), loading weekly videos")
+        }
+        try Task.checkCancellation()
+        let (videos, token) = try await weekly()
+        guard !videos.isEmpty else { throw InnerTubeError.empty }
+        return HomePage(shelves: [VideoShelf(id: HomePage.weeklyID, title: nil, videos: videos)],
+                        weeklyContinuation: token)
+    }
+
+    /// A separate label distinguishes recent popular search results from the official Hype ranking.
+    @concurrent static func weeklyVideos(continuation: String? = nil) async throws -> ([Video], String?) {
+        let body: [String: String]
+        if let continuation {
+            body = ["continuation": continuation]
+        } else {
+            // Videos, published this week, sorted by views.
+            body = ["query": VideoTopic.hype.feedQuery(language: api.language), "params": "CAMSBAgDEAE%3D"]
+        }
+        let (results, token) = parseSearch(try await api.web("search", body, anonymous: true))
+        let videos = results.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
+        return (videos, token)
+    }
+
     /// The shelves of a Home topic. A feed without titled rows (For You, a search) is one untitled shelf.
-    @concurrent static func feed(topic: VideoTopic, seeds: [String]) async throws -> [VideoShelf] {
+    @concurrent static func feed(topic: VideoTopic, seeds: [String]) async throws -> HomePage {
         switch topic.source {
         case .forYou:
-            // Related videos of what was watched recently, else the region's Hype leaderboard.
             var videos: [Video] = []
             for seed in seeds.prefix(3) {
+                try Task.checkCancellation()
                 if let details = try? await watch(seed) { videos += details.related }
             }
             if videos.count < 8 {
                 do {
-                    videos += try await browseShelves(VideoTopic.hypeBrowseId).flatMap(\.videos)
+                    let page = try await hypePage()
+                    if videos.isEmpty, page.shelves.first?.id == HomePage.weeklyID { return page }
+                    videos += page.shelves.flatMap(\.videos)
                 } catch {
-                    // A partial For You feed is better than an error page. Only fail when nothing came back.
+                    try Task.checkCancellation()
                     if videos.isEmpty { throw error }
                 }
             }
             var seen = Set<String>()
-            return [VideoShelf(id: "for-you", title: nil, videos: videos.filter { seen.insert($0.id).inserted }.shuffled())]
+            let unique = videos.filter { seen.insert($0.id).inserted }.shuffled()
+            return HomePage(shelves: [VideoShelf(id: "for-you", title: nil, videos: unique)])
+        case .browse(VideoTopic.hypeBrowseId):
+            return try await hypePage()
         case .browse(let browseId):
-            return try await browseShelves(browseId)
+            return HomePage(shelves: parseShelves(try await api.web("browse", ["browseId": browseId])))
         case .search(let en, let ar):
             let videos = try await search(api.language == "ar" ? ar : en, filter: .videos).0.compactMap { if case .video(let v) = $0 { v } else { nil } }
-            return [VideoShelf(id: "search", title: nil, videos: videos)]
+            return HomePage(shelves: [VideoShelf(id: "search", title: nil, videos: videos)])
         }
-    }
-
-    @concurrent static func browseShelves(_ browseId: String) async throws -> [VideoShelf] {
-        parseShelves(try await api.web("browse", ["browseId": browseId]))
     }
 
     /// The rows of an explore page, in order: `richShelfRenderer` (topic channels), `shelfRenderer`

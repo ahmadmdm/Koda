@@ -254,7 +254,7 @@ struct VideoHomeView: View {
         .navigationTitle("Home")
         .toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() } }
-        .refreshable { await load(key: key, force: true) }
+        .refreshable { await load(key: key) }
         .task(id: key) {
             if store.continueIDs == nil { snapshotContinueWatching() }
             // Show the last feed for this topic immediately, even offline.
@@ -271,7 +271,7 @@ struct VideoHomeView: View {
             let hasLiveFeed = store.feeds[key] != nil && store.cachedAt[key] == nil
             if FeedFreshness.needsLoad(hasContent: hasLiveFeed, loadedAt: store.loadedAt[key],
                                        trigger: changed ? .revisit : .reappear) {
-                await load(key: key, force: false)
+                await load(key: key)
             }
         }
         .onChange(of: network.isOnline) { _, online in
@@ -288,7 +288,7 @@ struct VideoHomeView: View {
         guard network.isOnline, store.loadingKey != key,
               FeedFreshness.needsLoad(hasContent: store.feeds[key] != nil && store.cachedAt[key] == nil,
                                       loadedAt: store.loadedAt[key], trigger: .revisit) else { return }
-        Task { await load(key: key, force: true) }
+        Task { await load(key: key) }
     }
 
     private func snapshotContinueWatching() {
@@ -307,7 +307,8 @@ struct VideoHomeView: View {
                 VideoGrid(videos: videos)
             }
         }
-        if store.feeds[key] == nil || !network.isOnline {
+        let needsWeeklyRefresh = store.feeds[key]?.first?.id == VideoAPI.HomePage.weeklyID && store.moreTokens[key] == nil
+        if store.feeds[key] == nil || !network.isOnline || needsWeeklyRefresh {
             EmptyView()
         } else if let error = store.moreErrors[key] {
             ErrorView(message: error) { Task { await loadMore(key: key) } }
@@ -343,14 +344,26 @@ struct VideoHomeView: View {
     private func loadMore(key: String) async {
         guard store.feeds[key] != nil, !store.moreLoading.contains(key), !store.moreDone.contains(key) else { return }
         let topic = topic
+        let loadedAt = store.loadedAt[key]
+        // The offline copy doesn't persist YouTube's short-lived continuation token.
+        let weekly = store.feeds[key]?.first?.id == VideoAPI.HomePage.weeklyID
+        if weekly && store.moreTokens[key] == nil { return }
         store.moreLoading.insert(key)
         store.moreErrors[key] = nil
         defer { store.moreLoading.remove(key) }
         do {
-            let (results, next) = try await VideoAPI.search(topic.feedQuery(language: InnerTube.shared.language),
-                                                           filter: .videos, continuation: store.moreTokens[key])
-            guard !Task.isCancelled else { return }
-            let videos = results.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
+            let videos: [Video]
+            let next: String?
+            if weekly || topic == .hype {
+                (videos, next) = try await VideoAPI.weeklyVideos(continuation: store.moreTokens[key])
+            } else {
+                let page = try await VideoAPI.search(topic.feedQuery(language: InnerTube.shared.language),
+                                                     filter: .videos, continuation: store.moreTokens[key])
+                videos = page.0.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
+                next = page.1
+            }
+            // A refresh may have switched between the leaderboard and weekly feed.
+            guard !Task.isCancelled, store.loadedAt[key] == loadedAt else { return }
             let known = Set((store.feeds[key] ?? []).flatMap { $0.videos.map(\.id) } + (store.more[key] ?? []).map(\.id))
             let fresh = videos.filter { !known.contains($0.id) && !library.isHidden($0) }
             store.more[key, default: []] += fresh
@@ -358,6 +371,7 @@ struct VideoHomeView: View {
             if store.moreTokens[key] == nil || fresh.isEmpty { store.moreDone.insert(key) }
         } catch {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            guard store.loadedAt[key] == loadedAt else { return }
             store.moreErrors[key] = error.localizedDescription
         }
     }
@@ -371,39 +385,37 @@ struct VideoHomeView: View {
             } else if store.loadingKey == key || (store.feeds[key] == nil && store.errors[key] == nil) {
                 VideoFeedSkeleton()
             } else if let error = store.errors[key] {
-                ErrorView(message: error) { Task { await load(key: key, force: true) } }
+                ErrorView(message: error) { Task { await load(key: key) } }
             } else {
                 EmptyState("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
             }
         } else if shelves.count == 1, shelves[0].playlists.isEmpty {
+            if shelves[0].id == VideoAPI.HomePage.weeklyID {
+                Text("Popular videos this week").font(theme.font.title3Bold)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+            }
             VideoGrid(videos: shelves[0].videos)
         } else {
             ForEach(shelves) { shelf in VideoShelfRow(shelf: shelf) }
         }
     }
 
-    private func load(key: String, force: Bool) async {
+    private func load(key: String) async {
         guard network.isOnline else { return }
         let topic = topic
-        if force {
-            store.more[key] = nil
-            store.moreTokens[key] = nil
-            store.moreDone.remove(key)
-            store.moreErrors[key] = nil
-        }
         store.loadingKey = key
         defer { if store.loadingKey == key { store.loadingKey = nil } }
         do {
-            let shelves: [VideoShelf]
+            let page: VideoAPI.HomePage
             if topic.source == .forYou, AccountAPI.isSignedIn, let home = try? await AccountAPI.videoHome(), !home.isEmpty {
-                shelves = [VideoShelf(id: "home", title: nil, videos: home)]
+                page = VideoAPI.HomePage(shelves: [VideoShelf(id: "home", title: nil, videos: home)])
             } else {
-                shelves = try await VideoAPI.feed(topic: topic, seeds: library.data.videoHistory.prefix(3).map(\.video.id))
+                page = try await VideoAPI.feed(topic: topic, seeds: library.data.videoHistory.prefix(3).map(\.video.id))
             }
             guard !Task.isCancelled else { return }
-            store.feeds[key] = shelves
-            offline.saveVideoHome(shelves, key: key)
+            store.replaceHome(page, key: key)
+            offline.saveVideoHome(page.shelves, key: key)
             store.cachedAt[key] = nil
             store.loadedAt[key] = .now
             store.errors[key] = nil
