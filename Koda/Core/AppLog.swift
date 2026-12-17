@@ -13,14 +13,17 @@ import os
 /// names or titles; ids of videos and songs are fine.
 nonisolated enum AppLog {
     enum Category: String, Sendable, CaseIterable {
-        case app, video, music, player, browse, net, network, crash
+        case app, video, music, player, browse, network, crash
     }
 
-    /// Records one event, off the caller's thread (cheap enough for any place, never blocks).
+    /// Records one event. The caller only hands the text over: redacting it (half a dozen regular
+    /// expressions, ~35 µs) and writing it happen on the log's own queue, in order.
     static func event(_ category: Category, _ message: String) {
-        let clean = redact(message)
-        loggers[category]?.log("\(clean, privacy: .public)")
-        AppLogStore.shared.append(category: category.rawValue, message: clean)
+        AppLogStore.shared.append(category: category.rawValue, date: Date()) {
+            let clean = redact(message)
+            loggers[category]?.log("\(clean, privacy: .public)")
+            return clean
+        }
     }
 
     /// An event with the error's domain, code, HTTP status and host (never its full URL).
@@ -214,23 +217,42 @@ nonisolated final class AppLogStore: @unchecked Sendable {
     }
 
     func append(category: String, message: String, date: Date = Date()) {
+        append(category: category, date: date) { message }
+    }
+
+    /// `message` is made on the queue, so costly work on the text (redaction) stays off the caller.
+    func append(category: String, date: Date, message: @escaping @Sendable () -> String) {
         queue.async { [self] in
-            write(Data("\(stamp.string(from: date)) [\(category)] \(message)\n".utf8), now: date)
+            write(Data("\(stamp.string(from: date)) [\(category)] \(message())\n".utf8), now: date)
         }
     }
 
     /// The last `count` lines, oldest first.
     func lines(last count: Int) -> [String] {
-        queue.sync {
-            let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            return Array(text.split(separator: "\n", omittingEmptySubsequences: true).suffix(count).map(String.init))
-        }
+        Self.lastLines(read(), count)
     }
 
     /// The whole log, after a header naming this device and app version.
     func export() -> String {
-        let body = queue.sync { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
-        return "A! diagnostics log · exported \(stamp.string(from: Date())) UTC\n\(AppLog.deviceSummary)\n\n" + body
+        exportText(read())
+    }
+
+    /// `lines(last:)` and `export()` from one read of the file (the Diagnostics screen wants both).
+    func linesAndExport(last count: Int) -> (lines: [String], export: String) {
+        let text = read()
+        return (Self.lastLines(text, count), exportText(text))
+    }
+
+    private func read() -> String {
+        queue.sync { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+    }
+
+    private static func lastLines(_ text: String, _ count: Int) -> [String] {
+        Array(text.split(separator: "\n", omittingEmptySubsequences: true).suffix(count).map(String.init))
+    }
+
+    private func exportText(_ body: String) -> String {
+        "A! diagnostics log · exported \(stamp.string(from: Date())) UTC\n\(AppLog.deviceSummary)\n\n" + body
     }
 
     func clear() {

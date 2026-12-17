@@ -112,7 +112,7 @@ nonisolated final class InnerTube: Sendable {
         }
         guard (200..<300).contains(code) else {
             if let account, code == 401 { AccountSession.shared.markExpired(account.id) }
-            AppLog.event(.net, "HTTP \(code) \(url) signedIn=\(account != nil)")
+            AppLog.event(.network, "HTTP \(code) \(url) signedIn=\(account != nil)")
             throw InnerTubeError.http(code)
         }
         let json = J(data: data)
@@ -160,11 +160,6 @@ nonisolated final class InnerTube: Sendable {
 
     // MARK: Player
 
-    private static func nonce(_ n: Int) -> String {
-        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
-        return String((0..<n).map { _ in alphabet.randomElement()! })
-    }
-
     /// One `/player` client identity. A stream URL is bound to the client that resolved it (its `c=`),
     /// and googlevideo can refuse a fetch whose User-Agent belongs to another client.
     nonisolated struct PlayerClient: Sendable {
@@ -173,10 +168,10 @@ nonisolated final class InnerTube: Sendable {
         var sendsNonce = false
     }
 
-    static let visionOS = PlayerClient(name: "VISIONOS", version: "1.02", id: "101", userAgent: visionUA, fields: [
-        "clientScreen": "WATCH", "platform": "MOBILE", "deviceMake": "Apple",
-        "deviceModel": "RealityDevice14,1", "osName": "visionOS", "osVersion": "25.6.0.23O471",
-    ], sendsNonce: true)
+    /// The same identity as NewPipe's (`NewPipeClients.visionOS`), asked under the shared visitorData.
+    static let visionOS = PlayerClient(name: NewPipeClients.visionOS.name, version: NewPipeClients.visionOS.version,
+                                       id: NewPipeClients.visionOS.id, userAgent: NewPipeClients.visionOS.userAgent,
+                                       fields: NewPipeClients.visionOS.fields, sendsNonce: true)
     static let iosUA = "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)"
     static let iOSClient = PlayerClient(name: "IOS", version: "21.02.3", id: "5", userAgent: iosUA, fields: [
         "deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.1.0.22B83",
@@ -405,8 +400,8 @@ nonisolated final class InnerTube: Sendable {
             "contentCheckOk": true, "racyCheckOk": true,
         ]
         if client.sendsNonce {
-            body["contentPlaybackNonce"] = Self.nonce(16)
-            body["t"] = Self.nonce(12)
+            body["contentPlaybackNonce"] = NewPipeClients.nonce(16)
+            body["t"] = NewPipeClients.nonce(12)
         }
         return try await post("https://youtubei.googleapis.com/youtubei/v1/player?key=\(Self.apiKey)&prettyPrint=false", body: body, headers: [
             "User-Agent": client.userAgent, "X-Goog-Api-Format-Version": "2", "X-YouTube-Client-Name": client.id,

@@ -702,15 +702,8 @@ final class MusicPlayer {
         } catch InnerTubeError.unplayable(let reason) {
             // A label can block one upload on some networks while another upload of the same
             // song plays: YouTube Music falls back to the song's other versions the same way.
-            if let alternate = await Self.alternateStream(for: song) {
-                info = alternate
-            } else if !isCasting, let relayed = await AudioRelay.stream(videoId: song.id) {
-                // Refused on this connection (a carrier YouTube places in another country): the install
-                // server fetches it. Not while casting: the receiver would be handed the app key.
-                info = relayed
-            } else {
-                throw InnerTubeError.unplayable(reason + Self.relayNote(tried: !isCasting))
-            }
+            guard let alternate = await Self.alternateStream(for: song) else { throw InnerTubeError.unplayable(reason) }
+            info = alternate
         }
         let low = UserDefaults.standard.string(forKey: "musicQuality") == "low"
         guard let url = (low ? info.lowAudioURL : info.audioURL) ?? info.audioURL ?? info.hlsURL else { throw InnerTubeError.noStream }
@@ -737,16 +730,6 @@ final class MusicPlayer {
             queue[i].duration = seconds
         }
         return (url, info.loudnessDb)
-    }
-
-    /// What the error adds about the server relay: that it was tried too, or that it is turned off.
-    nonisolated static func relayNote(tried: Bool, enabled: Bool = AudioRelay.isEnabled,
-                                      hasKey: Bool = AudioRelay.key != nil) -> String {
-        guard hasKey else { return "" }
-        if !enabled {
-            return "\n" + String(localized: "Turn on “Relay blocked songs through the server” in Settings › Music playback to try it through the server.")
-        }
-        return tried ? "\n" + String(localized: "It was also tried through the app's server, without success.") : ""
     }
 
     /// Another upload of the same song (its music video, a lyric video, a re-release) when the
@@ -1215,7 +1198,7 @@ final class MusicPlayer {
         let bucket = Int(seconds) / 10
         if bucket != savedPositionBucket {
             savedPositionBucket = bucket
-            UserDefaults.standard.set(seconds, forKey: "sessionPosition")
+            UserDefaults.standard.set(seconds, forKey: SessionKey.position)
         }
     }
 
@@ -1278,6 +1261,13 @@ final class MusicPlayer {
 
     // MARK: Session restoration
 
+    /// Where the queue, its position and the song's time are kept between launches.
+    private enum SessionKey {
+        static let queue = "sessionQueue"
+        static let index = "sessionIndex"
+        static let position = "sessionPosition"
+    }
+
     private func saveSession() {
         WidgetSync.update(self)
         // Keep at most 300 songs, around the current one so it is always among them.
@@ -1285,20 +1275,20 @@ final class MusicPlayer {
         // Play, pause and skipping within the saved window leave the saved songs as they are: encode
         // them again only when they change.
         if queueChanged || start != savedQueueStart {
-            if let data = try? JSONEncoder().encode(Array(queue[start...].prefix(300))) { UserDefaults.standard.set(data, forKey: "sessionQueue") }
+            if let data = try? JSONEncoder().encode(Array(queue[start...].prefix(300))) { UserDefaults.standard.set(data, forKey: SessionKey.queue) }
             queueChanged = false
             savedQueueStart = start
         }
-        UserDefaults.standard.set(index - start, forKey: "sessionIndex")
-        UserDefaults.standard.set(currentTime, forKey: "sessionPosition")
+        UserDefaults.standard.set(index - start, forKey: SessionKey.index)
+        UserDefaults.standard.set(currentTime, forKey: SessionKey.position)
     }
 
     private func restoreSession() {
-        guard let data = UserDefaults.standard.data(forKey: "sessionQueue"),
+        guard let data = UserDefaults.standard.data(forKey: SessionKey.queue),
               let saved = try? JSONDecoder().decode([Song].self, from: data), !saved.isEmpty else { return }
         queue = saved
-        index = min(max(UserDefaults.standard.integer(forKey: "sessionIndex"), 0), saved.count - 1)
-        currentTime = UserDefaults.standard.double(forKey: "sessionPosition")
+        index = min(max(UserDefaults.standard.integer(forKey: SessionKey.index), 0), saved.count - 1)
+        currentTime = UserDefaults.standard.double(forKey: SessionKey.position)
         // Not `resetTiming`: nothing is announced to Now Playing before the listener plays.
         timing = TrackTiming(listed: current?.duration.map(Double.init))
         duration = timing.display

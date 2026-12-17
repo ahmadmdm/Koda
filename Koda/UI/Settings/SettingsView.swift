@@ -19,7 +19,6 @@ struct SettingsView: View {
     @AppStorage("downloadQuality") private var downloadQuality = "high"
     @AppStorage("normalize") private var normalize = false
     @AppStorage("preload") private var preload = true
-    @AppStorage(AudioRelay.enabledKey) private var relayBlocked = false
     @AppStorage("resumeOnBluetooth") private var resumeOnBluetooth = true
     @AppStorage(RecentlyHeard.settingKey) private var skipRecent = false
     @AppStorage("crossfadeSeconds") private var crossfadeSeconds = 4.0
@@ -118,11 +117,6 @@ struct SettingsView: View {
                         Text("9 seconds").tag(9.0)
                     }
                 } header: { Text("Music playback") } footer: { Text("Normalise volume uses the loudness YouTube reports for each song. Skip songs you just heard keeps songs played in the last day out of radio.") }
-                Section {
-                    Toggle("Relay blocked songs through the server", isOn: $relayBlocked)
-                } footer: {
-                    Text("Off by default: songs always play straight from YouTube. When on, a song YouTube refuses on this connection (for example when it places your mobile network in another country) is fetched through the app's install server instead.")
-                }
             }
             SmartSection(query: query)
             if LosslessSettingsSection.matches(query) { LosslessSettingsSection() }
@@ -228,7 +222,7 @@ private enum SettingsGroup: CaseIterable {
         case .language: "language arabic english اللغة العربية"
         case .appearance: "appearance theme dark light color palette accent app icon gold"
         case .player: "player style ambient living animated background live activity dynamic island lock screen bluetooth car resume"
-        case .playback: "playback quality normalise normalize volume preload stream download radio recent skip heard relay server blocked unavailable"
+        case .playback: "playback quality normalise normalize volume preload stream download radio recent skip heard"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
         case .content: "content region language country"
         case .storage: "storage downloads cache history clear"
@@ -244,7 +238,7 @@ private enum SettingsGroup: CaseIterable {
         case .language: ["Language", "App language", "Change in iOS Settings"]
         case .appearance: ["Appearance", "Theme", "Colour palette", "App icon", "Home layout", "Video theme", "Haptics"]
         case .player: ["Player", "Player style", "Ambient artwork background", "Living background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
-        case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard", "Relay blocked songs through the server"]
+        case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]
         case .content: ["Content", "Region", "Content language", "Hidden & blocked"]
         case .storage: ["Storage", "Downloads", "Manage downloads", "Clear listening & watch history"]

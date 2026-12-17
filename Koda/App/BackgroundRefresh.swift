@@ -310,7 +310,8 @@ enum SubscriptionsFeedSnapshot {
         let key = currentKey().key
         let name = storageKey(key)
         let offline = OfflineStore.shared
-        guard let saved = offline.load(Saved.self, key: name), saved.key == key,
+        // Hundreds of videos: decoded off the main thread, which is busy with the first screens.
+        guard let saved = await offline.loadInBackground(Saved.self, key: name), saved.key == key,
               store.subscriptionFeed.isEmpty, currentKey().key == key else { return }
         apply(feed: saved.feed, dates: saved.dates, key: key, date: saved.date)
     }

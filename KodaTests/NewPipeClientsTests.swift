@@ -100,12 +100,4 @@ import Testing
         #expect(NewPipeClients.lastByteOffset(try url("clen=4344453")) == nil)
     }
 
-    @Test func relayIsOffByDefault() {
-        let defaults = UserDefaults.standard
-        let saved = defaults.object(forKey: AudioRelay.enabledKey)
-        defer { defaults.set(saved, forKey: AudioRelay.enabledKey) }
-        defaults.removeObject(forKey: AudioRelay.enabledKey)
-        #expect(AudioRelay.isEnabled == false)
-        #expect(AudioRelay.isAvailable == false)
-    }
 }

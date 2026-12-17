@@ -167,6 +167,7 @@ nonisolated extension Int {
 nonisolated extension Double {
     var formattedDuration: String {
         guard isFinite, self >= 0 else { return 0.formattedDuration }
-        return Int(self).formattedDuration
+        // `Int(_:)` traps past Int.max (a stream's or a feed's bogus length): cap it, at 100,000 hours.
+        return Int(min(self, 360_000_000)).formattedDuration
     }
 }

@@ -1,5 +1,4 @@
 import SwiftUI
-import os
 
 /// The app icons the listener can choose: the default and three recoloured variants of it, made from
 /// the same artwork (Assets.xcassets AppIcon-Gold, -Dark, -Vivid).
@@ -60,7 +59,6 @@ struct AppIconPicker: View {
     @State private var current = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
     @State private var choices = AppIconChoice.available(info: Bundle.main.infoDictionary,
                                                         supportsAlternateIcons: UIApplication.shared.supportsAlternateIcons)
-    private static let log = Logger(subsystem: "Koda", category: "AppIcon")
 
     var body: some View {
         if !choices.isEmpty {
@@ -93,14 +91,15 @@ struct AppIconPicker: View {
 
     private func select(_ choice: AppIconChoice) {
         guard choice != current else { return }
-        let previous = current
         current = choice
         Task {
             do {
                 try await UIApplication.shared.setAlternateIconName(choice.iconName)
             } catch {
-                Self.log.error("Changing the app icon failed: \(error.localizedDescription, privacy: .public)")
-                current = previous
+                AppLog.error(.app, "app icon \(choice.rawValue) not set", error)
+                // Show the icon iOS actually has: with two quick taps, the one remembered before this
+                // tap may itself have been replaced already.
+                if current == choice { current = AppIconChoice(iconName: UIApplication.shared.alternateIconName) }
             }
         }
     }

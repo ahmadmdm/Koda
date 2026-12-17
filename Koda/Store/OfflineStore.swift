@@ -9,7 +9,7 @@ import Observation
 final class OfflineStore {
     static let shared = OfflineStore()
 
-    private let directory: URL
+    nonisolated private let directory: URL
 
     /// The most snapshots kept. Every watch page, transcript and search opened leaves one (tens of
     /// kilobytes), in Application Support, which iOS never purges: without a bound the folder grows
@@ -42,6 +42,13 @@ final class OfflineStore {
     }
 
     func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let data = try? Data(contentsOf: url(for: key)) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// `load`, read and decoded off the main thread: for snapshots big enough that decoding them would
+    /// cost frames (a Subscriptions feed of hundreds of videos, restored during launch).
+    @concurrent nonisolated func loadInBackground<T: Decodable & Sendable>(_ type: T.Type, key: String) async -> T? {
         guard let data = try? Data(contentsOf: url(for: key)) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
@@ -80,10 +87,10 @@ final class OfflineStore {
 
     // MARK: Paths
 
-    private func url(for key: String) -> URL { directory.appendingPathComponent(fileName(key) + ".json") }
+    nonisolated private func url(for key: String) -> URL { directory.appendingPathComponent(fileName(key) + ".json") }
 
     /// A filesystem-safe, deterministic name (FNV-1a, since Swift's hashValue is seeded per launch).
-    private func fileName(_ key: String) -> String {
+    nonisolated private func fileName(_ key: String) -> String {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
         return String(hash, radix: 16)

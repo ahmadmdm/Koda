@@ -66,9 +66,8 @@ struct DiagnosticsView: View {
     private func reload() async {
         let count = Self.searchedLines
         let (lines, url) = await Task.detached(priority: .userInitiated) { () -> ([String], URL?) in
-            let store = AppLogStore.shared
-            store.flush()
-            return (store.lines(last: count), Self.writeExport(store.export()))
+            let (lines, export) = AppLogStore.shared.linesAndExport(last: count)
+            return (lines, Self.writeExport(export))
         }.value
         self.lines = lines
         self.shareURL = url
