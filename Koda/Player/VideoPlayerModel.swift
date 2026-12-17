@@ -563,10 +563,12 @@ final class VideoPlayerModel {
                         fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail, duration: info.duration)
                     }
                 } else {
-                    let info = try await InnerTube.shared.player(videoId: video.id)
+                    // Once MP4 has failed for this item, keep trying clients until one provides HLS.
+                    let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .hls : .video
+                    let info = try await InnerTube.shared.player(videoId: video.id, purpose: purpose)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     guard let url = info.hlsURL else {
-                        // ANDROID_VR, the last client tried, resolves no HLS at all, only formats with
+                        // ANDROID_VR resolves no HLS at all, only formats with
                         // a muxed MP4: play that rather than report "No playable stream".
                         guard let mp4 = info.progressiveURL, !failedProgressiveIds.contains(video.id) else { throw InnerTubeError.noStream }
                         if info.duration > 0 { knownDuration = Double(info.duration) }
@@ -1290,7 +1292,7 @@ final class VideoPlayerModel {
         cues = []
         currentCaption = nil
         guard let track = selectedCaption,
-              let (data, _) = try? await URLSession.shared.data(from: track.url),
+              let (data, _) = try? await MediaNetwork.session.data(from: track.url),
               let text = String(data: data, encoding: .utf8), selectedCaption == track else { return }
         // A long auto-generated track is thousands of cues with a regex each: parse it off the main thread.
         let parsed = await Task.detached(priority: .userInitiated) { Self.parseVTT(text) }.value
@@ -1320,7 +1322,7 @@ final class VideoPlayerModel {
                 ?? captionTracks.first else { return [] }
         var request = URLRequest(url: track.url)
         request.setValue(InnerTube.userAgent(for: track.url), forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
+        guard let (data, _) = try? await MediaNetwork.session.data(for: request),
               let text = String(data: data, encoding: .utf8) else { return [] }
         let parsed = await Task.detached(priority: .userInitiated) { Self.parseVTT(text) }.value
         guard !parsed.isEmpty, current?.id == video.id else { return [] }
@@ -1453,7 +1455,7 @@ extension VideoPlayerModel {
                     stream = known
                 } else {
                     // A downloaded video plays from its file here; the receiver streams it from YouTube.
-                    let info = try await InnerTube.shared.player(videoId: video.id)
+                    let info = try await InnerTube.shared.player(videoId: video.id, purpose: .hls)
                     guard let url = info.hlsURL else { throw InnerTubeError.noStream }
                     stream = (video.id, url, info.isLive)
                     castStream = stream

@@ -103,6 +103,11 @@ final class MusicPlayer {
     @ObservationIgnored private var wantsPlayback = false
     /// The song the AVPlayer's current item was made for.
     @ObservationIgnored private var itemSongId: String?
+
+    var currentAssetURL: URL? {
+        guard let itemSongId, itemSongId == current?.id else { return nil }
+        return (player.currentItem?.asset as? AVURLAsset)?.url
+    }
     @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var artworkLoadingId: String?
     /// Whether `queue` changed since the session last saved it, and which window of it was saved.

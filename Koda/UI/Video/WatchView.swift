@@ -296,6 +296,7 @@ struct WatchView: View {
     @Environment(AppState.self) private var app
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
+    @State private var showSource = false
     @State private var showTranscript = false
     @State private var showDescription = false
     @State private var showChat = false
@@ -375,6 +376,7 @@ struct WatchView: View {
             if let token = model.details?.commentsToken { CommentsView(token: token, count: model.details?.commentCount) }
         }
         .sheet(isPresented: $showDescription) { descriptionSheet }
+        .sheet(isPresented: $showSource) { PlaybackSourceSheet(mode: .video) }
         .sheet(isPresented: $showTranscript) { TranscriptView() }
         .sheet(isPresented: Binding(get: { PictureAdjustState.shared.isPresented }, set: { PictureAdjustState.shared.isPresented = $0 })) {
             PictureAdjustSheet()
@@ -420,6 +422,7 @@ struct WatchView: View {
                 Picker("Quality", selection: $model.quality) { ForEach(VideoQualityCap.allCases) { Text($0.title).tag($0) } }
                 SmoothMotionMenuToggle()
                 Section {
+                    Button("Playback source", systemImage: "network") { showSource = true }
                     Button("Search transcript", systemImage: "text.magnifyingglass") { showTranscript = true }
                 }
                 if sizeClass != .regular {

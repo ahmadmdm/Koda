@@ -123,7 +123,7 @@ final class ShortPlayer {
     private func load() {
         task = Task {
             do {
-                let info = try await InnerTube.shared.player(videoId: id)
+                let info = try await InnerTube.shared.player(videoId: id, purpose: .hls)
                 guard !Task.isCancelled else { return }
                 guard let url = info.hlsURL else { throw InnerTubeError.noStream }
                 let item = AVPlayerItem(asset: AVURLAsset(url: url))

@@ -23,7 +23,7 @@ nonisolated struct LosslessClient: Sendable {
         config.httpCookieStorage = nil
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: MediaNetwork.custom, delegateQueue: nil)
     }()
 
     let server: LosslessServer
@@ -62,7 +62,7 @@ nonisolated struct LosslessClient: Sendable {
             throw LosslessError.unavailable("Stream answer is not JSON")
         }
         for key in ["url", "streamUrl", "directUrl"] {
-            if let text = json[key] as? String, text.hasPrefix("http"), let url = URL(string: text) { return url }
+            if let text = json[key] as? String, text.hasPrefix("http"), let url = URL(string: text), MediaNetwork.isCustomSource(url) { return url }
         }
         throw LosslessError.unavailable("Stream answer has no address")
     }
@@ -70,6 +70,7 @@ nonisolated struct LosslessClient: Sendable {
     /// What `url` is. The server does not say, so the answer is looked at: a manifest is read whole
     /// (a few kilobytes), a file only as far as its first bytes.
     func source(_ url: URL) async throws -> LosslessSource {
+        guard MediaNetwork.isCustomSource(url) else { throw LosslessError.invalidAddress }
         if url.path.lowercased().hasSuffix(".mpd") {
             return .dash(url: url, manifest: try await Self.text(url))
         }
@@ -97,7 +98,8 @@ nonisolated struct LosslessClient: Sendable {
     }
 
     private func api(_ pathAndQuery: String) async throws -> Data {
-        guard let url = URL(string: base + pathAndQuery), let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        guard let url = URL(string: base + pathAndQuery), MediaNetwork.isCustomSource(url),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw LosslessError.invalidAddress
         }
         var request = URLRequest(url: url)
@@ -121,6 +123,7 @@ nonisolated struct LosslessClient: Sendable {
     }
 
     static func text(_ url: URL) async throws -> String {
+        guard MediaNetwork.isCustomSource(url) else { throw LosslessError.invalidAddress }
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)

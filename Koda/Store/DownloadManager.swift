@@ -117,7 +117,7 @@ final class DownloadManager {
         let target = Self.directory.appendingPathComponent(fileName)
         do {
             let quality = UserDefaults.standard.string(forKey: "downloadQuality") ?? "high"
-            let info = try await InnerTube.shared.player(videoId: song.id)
+            let info = try await InnerTube.shared.player(videoId: song.id, purpose: .audioDownload)
             guard let url = quality == "saver" ? (info.lowAudioURL ?? info.audioURL) : info.audioURL else { throw InnerTubeError.noStream }
             let bytes = try await Self.fetchRanged(url, userAgent: InnerTube.userAgent(for: url), progress: { progress in
                 Task { @MainActor in if self.active[song.id] != nil { self.active[song.id] = .downloading(progress) } }
@@ -153,18 +153,22 @@ final class DownloadManager {
     /// `@concurrent`: a plain nonisolated async function runs on its caller's actor (the main one
     /// here), and the 4 MB writes would block it. Each fetch writes its own partial file, removed on
     /// any failure, so a cancelled fetch never deletes the file of a newer one for the same target.
-    @concurrent nonisolated static func fetchRanged(_ url: URL, userAgent: String = InnerTube.visionUA, progress: @Sendable @escaping (Double) -> Void, to target: URL) async throws -> Int64 {
+    @concurrent nonisolated static func fetchRanged(_ url: URL, userAgent: String = InnerTube.visionUA, customSource: Bool = false,
+                                                   progress: @Sendable @escaping (Double) -> Void, to target: URL) async throws -> Int64 {
+        let policy = customSource ? MediaNetwork.custom : MediaNetwork.youtube
+        guard policy.allows(url) else { throw URLError(.unsupportedURL) }
+        let session = customSource ? LosslessFetcher.session : MediaNetwork.session
         let partial = target.appendingPathExtension("\(UUID().uuidString).part")
         FileManager.default.createFile(atPath: partial.path, contents: nil)
         do {
-            return try await fetchRanged(url, userAgent: userAgent, progress: progress, partial: partial, to: target)
+            return try await fetchRanged(url, session: session, userAgent: userAgent, progress: progress, partial: partial, to: target)
         } catch {
             try? FileManager.default.removeItem(at: partial)
             throw error
         }
     }
 
-    @concurrent nonisolated private static func fetchRanged(_ url: URL, userAgent: String, progress: @Sendable @escaping (Double) -> Void,
+    @concurrent nonisolated private static func fetchRanged(_ url: URL, session: URLSession, userAgent: String, progress: @Sendable @escaping (Double) -> Void,
                                                             partial: URL, to target: URL) async throws -> Int64 {
         let handle = try FileHandle(forWritingTo: partial)
         defer { try? handle.close() }
@@ -178,7 +182,7 @@ final class DownloadManager {
             // A compressed body would not match Content-Range's byte counts.
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
             request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
                 throw InnerTubeError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
             }

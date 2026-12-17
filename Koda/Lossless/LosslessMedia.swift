@@ -5,13 +5,13 @@ import Foundation
 /// is, or a DASH manifest's segments joined into one fragmented MP4, then made into a FLAC (or an
 /// `.m4a` for ALAC) by `LosslessAudioFiles`. Used by downloads and by the kept-songs cache.
 nonisolated enum LosslessFetcher {
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 3600
         config.httpCookieStorage = nil
         config.urlCache = nil
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: MediaNetwork.custom, delegateQueue: nil)
     }()
 
     @concurrent static func fetch(_ source: LosslessSource, into directory: URL,
@@ -21,7 +21,7 @@ nonisolated enum LosslessFetcher {
         do {
             switch source {
             case .file(let url):
-                _ = try await DownloadManager.fetchRanged(url, userAgent: LosslessClient.userAgent, progress: progress, to: raw)
+                _ = try await DownloadManager.fetchRanged(url, userAgent: LosslessClient.userAgent, customSource: true, progress: progress, to: raw)
             case .dash(let url, let manifest):
                 let segments = try DashManifest.parse(manifest, manifestURL: url)
                 try await join(segments, to: raw, progress: progress)

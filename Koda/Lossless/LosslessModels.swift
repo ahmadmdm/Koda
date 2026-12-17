@@ -42,8 +42,8 @@ nonisolated struct LosslessServer: Codable, Hashable, Identifiable, Sendable {
     static func isServerAddress(_ text: String) -> Bool {
         guard let c = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = c.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = c.host, !host.isEmpty else { return false }
-        return true
+              let url = c.url else { return false }
+        return MediaNetwork.isCustomSource(url)
     }
 
     /// The same server written two ways (a trailing slash, a capital host) is one server.

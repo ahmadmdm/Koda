@@ -34,12 +34,13 @@ nonisolated enum HLSVariantCheck {
 
     /// The playlists that answer 404/410 (missing). Anything else — 200, a timeout, a 403 — counts
     /// as present, so a flaky network never strips a working stream.
-    static func missing(in master: String, base: URL, session: URLSession = .shared, timeout: TimeInterval = 4) async -> Set<String> {
+    static func missing(in master: String, base: URL, session: URLSession = MediaNetwork.session, timeout: TimeInterval = 4) async -> Set<String> {
         let uris = playlistURIs(in: master, base: base)
         guard !uris.isEmpty else { return [] }
         return await withTaskGroup(of: String?.self) { group in
             for url in uris {
                 group.addTask {
+                    guard MediaNetwork.isYouTube(url) else { return url.absoluteString }
                     var request = URLRequest(url: url, timeoutInterval: timeout)
                     request.setValue(InnerTube.userAgent(for: url), forHTTPHeaderField: "User-Agent")
                     guard let (_, response) = try? await session.data(for: request),
@@ -64,7 +65,7 @@ nonisolated enum HLSVariantCheck {
 
     /// Fetches the master and checks it. When the master can't be read the stream counts as
     /// playable with nothing missing, so the normal path runs and reports whatever is wrong.
-    static func check(master url: URL, session: URLSession = .shared) async -> Result {
+    static func check(master url: URL, session: URLSession = MediaNetwork.session) async -> Result {
         var request = URLRequest(url: url, timeoutInterval: 6)
         request.setValue(InnerTube.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await session.data(for: request),
@@ -76,7 +77,7 @@ nonisolated enum HLSVariantCheck {
         return Result(missing: missing, playable: hasPlayableVariant(text, base: base, missing: missing))
     }
 
-    static func missing(master url: URL, session: URLSession = .shared) async -> Set<String> {
+    static func missing(master url: URL, session: URLSession = MediaNetwork.session) async -> Set<String> {
         await check(master: url, session: session).missing
     }
 

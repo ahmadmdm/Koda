@@ -44,6 +44,13 @@ struct MiniPlayer: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .light), trigger: playTaps)
         .padding(.horizontal, 12)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if placement != .inline {
+                MiniProgress(color: .accentColor) { (player.currentTime, player.duration) }
+                    .padding(.horizontal, 18)
+            }
+        }
         .contentShape(Rectangle())
     }
 }
@@ -51,20 +58,20 @@ struct MiniPlayer: View {
 struct VideoMiniPlayer: View {
     @Environment(VideoPlayerModel.self) private var video
     @StoredVideoTheme private var theme
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {
         HStack(spacing: 10) {
             Artwork(url: video.current?.thumbnailURL, cornerRadius: Radius.small, placeholderIcon: "play.rectangle")
                 .frame(width: 52, height: 30)
-            if theme.isClassic {
-                // Classic: the title over the channel in the system font, like the familiar mini player.
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(video.nowPlayingTitle).font(.system(.subheadline, weight: .semibold)).lineLimit(1)
-                    let channel = video.nowPlayingChannel
-                    if !channel.isEmpty { Text(channel).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(video.nowPlayingTitle)
+                    .font(theme.isClassic ? .system(.subheadline, weight: .semibold) : KodaFont.sans(15, .bold, .subheadline))
+                    .lineLimit(1)
+                if placement != .inline, !video.nowPlayingChannel.isEmpty {
+                    Text(video.nowPlayingChannel).font(theme.isClassic ? .caption : KodaFont.caption)
+                        .foregroundStyle(.secondary).lineLimit(1)
                 }
-            } else {
-                Text(video.current?.title ?? "").font(KodaFont.sans(15, .bold, .subheadline)).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button { video.togglePlay() } label: {
@@ -80,32 +87,39 @@ struct VideoMiniPlayer: View {
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if theme.isClassic { ClassicMiniProgress().padding(.horizontal, 18) }
+            if placement != .inline, video.current?.isLive != true {
+                MiniProgress(color: theme.isClassic ? ClassicPalette.red : .accentColor) { (video.elapsed, video.duration) }
+                    .padding(.horizontal, 18)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { video.isPresented = true }
     }
 }
 
-/// Classic's thin red line along the bottom of the video mini player: how far into the video you are.
-/// Redrawn once a second, and only while the mini player is on screen.
-private struct ClassicMiniProgress: View {
-    @Environment(VideoPlayerModel.self) private var video
+/// Isolate clock updates from artwork, labels and controls. Video time comes from AVPlayer.
+private struct MiniProgress: View {
+    let color: Color
+    let timing: () -> (Double, Double)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let total = video.duration
-            let fraction = total > 0 ? min(max(video.elapsed / total, 0), 1) : 0
-            GeometryReader { g in
-                Capsule().fill(.secondary.opacity(0.25))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(ClassicPalette.red).frame(width: g.size.width * fraction)
-                    }
+            let (elapsed, total) = timing()
+            if total.isFinite, total > 0, elapsed.isFinite {
+                let fraction = min(max(elapsed / total, 0), 1)
+                GeometryReader { g in
+                    Capsule().fill(.secondary.opacity(0.2))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(color).frame(width: g.size.width * fraction)
+                        }
+                }
+                .frame(height: 2)
+                .environment(\.layoutDirection, .leftToRight)
+                .animation(reduceMotion ? nil : .linear(duration: 0.25), value: fraction)
             }
-            .frame(height: 2)
-            .environment(\.layoutDirection, .leftToRight)
-            .animation(.linear(duration: 1), value: fraction)
         }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

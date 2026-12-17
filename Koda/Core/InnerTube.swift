@@ -34,7 +34,7 @@ nonisolated final class InnerTube: Sendable {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: MediaNetwork.api, delegateQueue: nil)
     }()
 
     static var defaultLanguage: String { Bundle.main.preferredLocalizations.first == "ar" ? "ar" : "en" }
@@ -191,15 +191,33 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
+    nonisolated enum StreamPurpose: Sendable {
+        case audio, video, hls, audioDownload, videoDownload
+
+        func accepts(_ info: StreamInfo) -> Bool {
+            switch self {
+            case .audio, .videoDownload: info.audioURL != nil || info.hlsURL != nil
+            case .video: info.hlsURL != nil || info.progressiveURL != nil
+            case .hls: info.hlsURL != nil
+            case .audioDownload: info.audioURL != nil
+            }
+        }
+
+        var checksTail: Bool { self != .audioDownload && self != .videoDownload }
+    }
+
+    static let nativeFallbacks = [androidVR, iOSClient]
+    private let verifiedVisitor = Mutex<String?>(nil)
+
     /// Streams for a video, as the Android app resolves them (`AudioStreamResolver`, `VideoStreamResolver`):
     /// 1. visionOS under the current visitorData, then again under a fresh one (a refused token reads as
     ///    "This video is unavailable");
     /// 2. NewPipe Extractor's chain (`NewPipeClients`), each client under an identity minted for it,
     ///    bounded by `NewPipeClients.budget`;
-    /// 3. IOS and ANDROID_VR as the last resort (their URLs are often cut off after about 1 MB).
+    /// 3. ANDROID_VR and IOS as the last resort (their URLs are often cut off after about 1 MB).
     /// Only a reason every client agrees on (age, region, private) is reported.
     /// `quick` asks visionOS once, for probing alternates where a refusal is the expected answer.
-    @concurrent func player(videoId: String, quick: Bool = false) async throws -> StreamInfo {
+    @concurrent func player(videoId: String, purpose: StreamPurpose = .audio, quick: Bool = false) async throws -> StreamInfo {
         var lastError: Error = InnerTubeError.noStream
         func attempt(_ client: PlayerClient, freshToken: Bool) async throws -> StreamInfo? {
             try Task.checkCancellation()
@@ -213,13 +231,18 @@ nonisolated final class InnerTube: Sendable {
                     return nil
                 }
                 let info = Self.parseStream(root)
-                guard info.audioURL != nil || info.hlsURL != nil else { lastError = InnerTubeError.noStream; return nil }
+                guard purpose.accepts(info) else { lastError = InnerTubeError.noStream; return nil }
                 // As upstream vets a visionOS identity (StreamProbe): about one token in five is served only
                 // the opening minute, then 403, so the song stalls. A refused tail moves on to the next try.
-                if !quick, client.name == Self.visionOS.name, let audio = info.audioURL, await servesLastByte(audio) == false {
-                    AppLog.event(.player, "player \(client.name) \(videoId): cut off after the opening")
-                    lastError = InnerTubeError.noStream
-                    return nil
+                if !quick, purpose.checksTail, client.name == Self.visionOS.name, let audio = info.audioURL,
+                   !verifiedVisitor.withLock({ $0 == vd }), let playable = await servesLastByte(audio) {
+                    if playable {
+                        if !vd.isEmpty { verifiedVisitor.withLock { $0 = vd } }
+                    } else {
+                        AppLog.event(.player, "player \(client.name) \(videoId): cut off after the opening")
+                        lastError = InnerTubeError.noStream
+                        return nil
+                    }
                 }
                 AppLog.event(.player, "player \(client.name) \(videoId): OK hls=\(info.hlsURL != nil) audio=\(info.audioURL != nil) mp4=\(info.progressiveURL != nil) adaptive=\(info.adaptiveFormats.count)")
                 return info
@@ -237,12 +260,12 @@ nonisolated final class InnerTube: Sendable {
         }
         if !quick {
             try Task.checkCancellation()
-            let (info, error) = await newPipe(videoId: videoId)
+            let (info, error) = await newPipe(videoId: videoId, purpose: purpose)
             if let info { return info }
             try Task.checkCancellation()
             // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
             if let error, case InnerTubeError.unplayable = error { lastError = error }
-            for client in [Self.iOSClient, Self.androidVR] {
+            for client in Self.nativeFallbacks {
                 if let info = try await attempt(client, freshToken: false) { return info }
             }
         }
@@ -265,10 +288,10 @@ nonisolated final class InnerTube: Sendable {
 
     /// Step 2 of `player(videoId:)`: NewPipe's clients, waited on for at most `NewPipeClients.budget`.
     /// Past it the chain is cancelled and the last-resort clients get their turn.
-    private func newPipe(videoId: String) async -> (StreamInfo?, Error?) {
+    private func newPipe(videoId: String, purpose: StreamPurpose) async -> (StreamInfo?, Error?) {
         let deadline = ContinuousClock.now + NewPipeClients.budget
         return await withTaskGroup(of: (StreamInfo?, Error?)?.self) { group in
-            group.addTask { await self.newPipeChain(videoId: videoId) }
+            group.addTask { await self.newPipeChain(videoId: videoId, purpose: purpose) }
             group.addTask {
                 try? await Task.sleep(until: deadline)
                 return nil
@@ -284,7 +307,7 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
-    private func newPipeChain(videoId: String) async -> (StreamInfo?, Error?) {
+    private func newPipeChain(videoId: String, purpose: StreamPurpose) async -> (StreamInfo?, Error?) {
         var lastError: Error?
         for client in NewPipeClients.chain {
             if Task.isCancelled { break }
@@ -309,14 +332,14 @@ nonisolated final class InnerTube: Sendable {
                     continue
                 }
                 let info = NewPipeClients.stampingCPN(Self.parseStream(root), cpn: cpn)
-                guard info.audioURL != nil || info.hlsURL != nil else {
+                guard purpose.accepts(info) else {
                     AppLog.event(.player, "player \(name) \(videoId): OK but no plain URL")
                     lastError = InnerTubeError.noStream
                     continue
                 }
                 // A refused identity is served the opening of the file and then 403: ask for the last byte
                 // so such a URL is never handed to the player.
-                if let audio = info.audioURL, await servesLastByte(audio) == false {
+                if purpose.checksTail, let audio = info.audioURL, await servesLastByte(audio) == false {
                     AppLog.event(.player, "player \(name) \(videoId): stream cut off (last byte 403)")
                     playbackLog.info("player \(name, privacy: .public) \(videoId, privacy: .public): stream cut off")
                     lastError = InnerTubeError.noStream
@@ -337,12 +360,14 @@ nonisolated final class InnerTube: Sendable {
     /// Whether googlevideo serves the stream's last byte: true on 206, false on 403, nil when the URL
     /// can't say (`NewPipeClients.lastByteOffset`) or the answer was anything else.
     @concurrent func servesLastByte(_ url: URL) async -> Bool? {
-        guard let offset = NewPipeClients.lastByteOffset(url) else { return nil }
+        guard MediaNetwork.isYouTube(url), let offset = NewPipeClients.lastByteOffset(url) else { return nil }
         var request = URLRequest(url: url)
         request.setValue(Self.userAgent(for: url), forHTTPHeaderField: "User-Agent")
         request.setValue("bytes=\(offset)-\(offset)", forHTTPHeaderField: "Range")
         request.timeoutInterval = 6
-        guard let (_, response) = try? await session.data(for: request) else { return nil }
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        // Only the status matters, even if the origin ignores the Range header.
+        defer { bytes.task.cancel() }
         switch (response as? HTTPURLResponse)?.statusCode {
         case 206: return true
         case 403: return false
@@ -422,29 +447,32 @@ nonisolated final class InnerTube: Sendable {
 
     static func parseStream(_ root: J) -> StreamInfo {
         let sd = root["streamingData"]
-        let formats = sd["adaptiveFormats"].array + sd["formats"].array
+        let adaptive = sd["adaptiveFormats"].array
+        let muxed = sd["formats"].array
+        let formats = adaptive + muxed
+        func usable(_ row: J) -> Bool { MediaNetwork.streamURL(row["url"].string) != nil }
         /// Among a dubbed video's audio formats the original is the one marked default; YouTube
         /// lists the dubs first, so taking the first matching itag would play a dub.
         func preferred(_ matching: [J]) -> J? {
             matching.first { $0.path("audioTrack.audioIsDefault").bool == true } ?? matching.first
         }
-        func audio(_ itag: Int) -> J? { preferred(formats.filter { $0["itag"].int == itag && $0["url"].exists }) }
-        let high = audio(140) ?? preferred(formats.filter { ($0["mimeType"].string ?? "").hasPrefix("audio/mp4") && $0["url"].exists })
+        func audio(_ itag: Int) -> J? { preferred(formats.filter { $0["itag"].int == itag && usable($0) }) }
+        let high = audio(140) ?? preferred(formats.filter { ($0["mimeType"].string ?? "").hasPrefix("audio/mp4") && usable($0) })
         let low = audio(139) ?? high
         // A progressive MP4 (usually itag 18, 360p) if HLS is blocked by the network/CDN.
-        let progressive = sd["formats"].array
-            .filter { ($0["mimeType"].string ?? "").hasPrefix("video/mp4") && $0["url"].exists }
+        let progressive = muxed
+            .filter { ($0["mimeType"].string ?? "").hasPrefix("video/mp4") && usable($0) }
             .max { ($0["height"].int ?? 0) < ($1["height"].int ?? 0) }
         let details = root["videoDetails"]
         let captions = root.path("captions.playerCaptionsTracklistRenderer.captionTracks").array.compactMap { t -> CaptionTrack? in
-            guard let base = t["baseUrl"].string, let url = captionURL(base) else { return nil }
+            guard let base = t["baseUrl"].string, let url = captionURL(base), MediaNetwork.isYouTube(url) else { return nil }
             return CaptionTrack(isAutoGenerated: t["kind"].string == "asr", language: t["languageCode"].string ?? "",
                                 name: t["name"].text ?? "", url: url)
         }
         return StreamInfo(
             audioURL: high?["url"].string.flatMap(URL.init(string:)),
             lowAudioURL: low?["url"].string.flatMap(URL.init(string:)),
-            hlsURL: sd["hlsManifestUrl"].string.flatMap(URL.init(string:)),
+            hlsURL: MediaNetwork.streamURL(sd["hlsManifestUrl"].string),
             title: details["title"].string ?? "",
             author: details["author"].string ?? "",
             duration: details["lengthSeconds"].double ?? 0,
@@ -455,7 +483,7 @@ nonisolated final class InnerTube: Sendable {
             originalAudioLanguage: formats.first { $0.path("audioTrack.audioIsDefault").bool == true }?
                 .path("audioTrack.id").string?.components(separatedBy: ".").first,
             progressiveURL: progressive?["url"].string.flatMap(URL.init(string:)),
-            adaptiveFormats: sd["adaptiveFormats"].array.compactMap(AdaptiveFormat.init)
+            adaptiveFormats: adaptive.compactMap(AdaptiveFormat.init)
         )
     }
 }
@@ -513,7 +541,7 @@ nonisolated struct AdaptiveFormat: Hashable, Sendable {
 
     /// Nil for an entry without a plain `url` (a signature cipher) or without an itag.
     init?(_ j: J) {
-        guard let itag = j["itag"].int, let url = j["url"].string.flatMap(URL.init(string:)) else { return nil }
+        guard let itag = j["itag"].int, let url = MediaNetwork.streamURL(j["url"].string) else { return nil }
         let full = j["mimeType"].string ?? ""
         let parts = full.split(separator: ";", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         var codecs = ""

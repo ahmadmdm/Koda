@@ -28,6 +28,20 @@ struct VisualSnapshotTests {
         try image.pngData()?.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
     }
 
+    @Test func playbackSource() async throws {
+        guard outDir != nil else { return }
+        for dark in [false, true] {
+            let view = NavigationStack {
+                PlaybackSourceView(mode: dark ? .music : .video, title: "رحلة عبر الجبال",
+                    source: .direct(dark ? "rr1---sn-nuj-g0ik.googlevideo.com" : "manifest.googlevideo.com"))
+                    .navigationTitle("Playback source").navigationBarTitleDisplayMode(.inline)
+            }
+            .environment(\.locale, Locale(identifier: "ar_SA"))
+            .environment(\.layoutDirection, .rightToLeft)
+            try await snapshot(view, name: "source-\(dark ? "dark" : "light")", dark: dark, wait: 0.5)
+        }
+    }
+
     @Test func equalizer() async throws {
         guard outDir != nil else { return }
         let suite = "EqualizerSnapshot-\(UUID())"

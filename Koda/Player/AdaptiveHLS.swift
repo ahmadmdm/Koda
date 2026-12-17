@@ -209,7 +209,7 @@ nonisolated enum AdaptiveHLS {
     // MARK: Building
 
     /// The first bytes of a format up to the end of its `sidx`, fetched with the User-Agent its URL is bound to.
-    static func fetchIndex(_ format: AdaptiveFormat, session: URLSession = .shared) async throws -> SegmentIndex {
+    static func fetchIndex(_ format: AdaptiveFormat, session: URLSession = MediaNetwork.session) async throws -> SegmentIndex {
         guard let index = format.indexRange else { throw Failure.noSidx }
         var request = URLRequest(url: format.url, timeoutInterval: 10)
         request.setValue(InnerTube.userAgent(for: format.url), forHTTPHeaderField: "User-Agent")
@@ -224,7 +224,7 @@ nonisolated enum AdaptiveHLS {
     /// 127.0.0.1:`port`). Returns the master's URL. The indexes are fetched in parallel; a format
     /// whose index can't be read is left out, and without a video and an audio format it throws.
     static func publish(_ formats: [AdaptiveFormat], on proxy: CastProxyServer, port: UInt16,
-                        session: URLSession = .shared) async throws -> URL {
+                        session: URLSession = MediaNetwork.session) async throws -> URL {
         let (videos, audios) = choose(formats)
         guard !videos.isEmpty, !audios.isEmpty else { throw Failure.noFormats }
         let all = videos + audios

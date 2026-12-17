@@ -80,6 +80,13 @@ nonisolated enum DashManifest {
     }
 
     static func parse(_ xml: String, manifestURL: URL) throws -> DashSegments {
+        let result = try parseSegments(xml, manifestURL: manifestURL)
+        guard result.initURL.map(MediaNetwork.isCustomSource) != false,
+              result.mediaURLs.allSatisfy(MediaNetwork.isCustomSource) else { throw LosslessError.invalidAddress }
+        return result
+    }
+
+    private static func parseSegments(_ xml: String, manifestURL: URL) throws -> DashSegments {
         let mpd = try tree(xml)
         guard mpd.name == "MPD" else { throw LosslessError.malformed("Not a DASH manifest") }
         let totalSeconds = parseDuration(mpd.attr("mediaPresentationDuration"))

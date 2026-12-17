@@ -18,9 +18,6 @@ nonisolated let castLog = Logger(subsystem: "com.koda.ios", category: "cast")
 nonisolated final class CastProxyServer: @unchecked Sendable {
     static let shared = CastProxyServer()
 
-    /// Hosts the proxy fetches from.
-    static let allowedHostSuffixes = [".googlevideo.com", ".youtube.com", ".ytimg.com"]
-
     private let queue = DispatchQueue(label: "com.koda.cast-proxy")
     private let session: URLSession
     /// Segments get their own sessions, one per host: URLSession coalesces HTTP/2 connections
@@ -54,7 +51,7 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
         config.urlCache = nil
-        session = URLSession(configuration: config)
+        session = URLSession(configuration: config, delegate: MediaNetwork.cast, delegateQueue: nil)
         segmentConfiguration = config.copy() as? URLSessionConfiguration ?? .ephemeral
         segmentSessions = [:]
         var bytes = [UInt8](repeating: 0, count: 12)
@@ -207,8 +204,7 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
     }
 
     static func isAllowed(_ url: URL) -> Bool {
-        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
-        return allowedHostSuffixes.contains { host.hasSuffix($0) }
+        MediaNetwork.isCastResource(url)
     }
 
     /// The iPhone's IPv4 address on Wi-Fi (or wired Ethernet), which a receiver on the network can reach.
@@ -462,7 +458,7 @@ nonisolated final class CastProxyServer: @unchecked Sendable {
         } else {
             let config = (segmentConfiguration.copy() as? URLSessionConfiguration) ?? .ephemeral
             config.httpMaximumConnectionsPerHost = 6
-            let created = URLSession(configuration: config)
+            let created = URLSession(configuration: config, delegate: MediaNetwork.cast, delegateQueue: nil)
             segmentSessions[host] = created
             session = created
         }
@@ -573,6 +569,13 @@ nonisolated private final class SegmentRelay: NSObject, URLSessionDataDelegate, 
             default: break
             }
         }
+    }
+
+    // This task has its own delegate. Apply the same redirect policy as playlist requests.
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        MediaNetwork.cast.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                     newRequest: request, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

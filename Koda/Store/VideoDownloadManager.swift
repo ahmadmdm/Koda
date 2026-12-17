@@ -236,7 +236,7 @@ final class VideoDownloadManager {
     /// The qualities this video can be downloaded in, highest first, then audio only.
     func options(for video: Video) async throws -> [VideoDownloadOption] {
         if video.isLive { throw InnerTubeError.unplayable(String(localized: "Live streams can't be downloaded.")) }
-        let info = try await InnerTube.shared.player(videoId: video.id)
+        let info = try await InnerTube.shared.player(videoId: video.id, purpose: .videoDownload)
         if info.isLive { throw InnerTubeError.unplayable(String(localized: "Live streams can't be downloaded.")) }
         var options: [VideoDownloadOption] = []
         var variants: [String: AVAssetVariant] = [:]
@@ -289,7 +289,7 @@ final class VideoDownloadManager {
     @concurrent nonisolated static func variantSizes(_ master: URL) async -> [Int: Int64] {
         var request = URLRequest(url: master)
         request.setValue(InnerTube.userAgent(for: master), forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: request), let text = String(data: data, encoding: .utf8) else { return [:] }
+        guard let (data, _) = try? await MediaNetwork.session.data(for: request), let text = String(data: data, encoding: .utf8) else { return [:] }
         return parseVariantSizes(text)
     }
 
