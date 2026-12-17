@@ -13,8 +13,9 @@ nonisolated enum AudioRelay {
     static let enabledKey = "relayBlockedSongs"
     static let keyHeader = UpdateChecker.keyHeader
 
-    /// The setting in Settings › Playback (on unless the user turned it off).
-    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    /// The setting in Settings › Music playback: off unless the user turns it on, so nothing plays
+    /// through the server by default.
+    static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false }
 
     /// The app key from this build's bundle; nil when the build has none.
     static var key: String? { UpdateChecker.appKey }

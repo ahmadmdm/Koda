@@ -19,7 +19,7 @@ struct SettingsView: View {
     @AppStorage("downloadQuality") private var downloadQuality = "high"
     @AppStorage("normalize") private var normalize = false
     @AppStorage("preload") private var preload = true
-    @AppStorage(AudioRelay.enabledKey) private var relayBlocked = true
+    @AppStorage(AudioRelay.enabledKey) private var relayBlocked = false
     @AppStorage("resumeOnBluetooth") private var resumeOnBluetooth = true
     @AppStorage(RecentlyHeard.settingKey) private var skipRecent = false
     @AppStorage("crossfadeSeconds") private var crossfadeSeconds = 4.0
@@ -121,7 +121,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Relay blocked songs through the server", isOn: $relayBlocked)
                 } footer: {
-                    Text("Used only when YouTube refuses a song on this connection, for example when it places your mobile network in another country. The song's audio then comes through the app's install server.")
+                    Text("Off by default: songs always play straight from YouTube. When on, a song YouTube refuses on this connection (for example when it places your mobile network in another country) is fetched through the app's install server instead.")
                 }
             }
             SmartSection(query: query)

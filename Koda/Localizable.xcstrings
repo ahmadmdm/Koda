@@ -2,6 +2,7 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Off by default: songs always play straight from YouTube. When on, a song YouTube refuses on this connection (for example when it places your mobile network in another country) is fetched through the app's install server instead.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مُعطّل افتراضيًا: تُشغَّل الأغاني دائمًا من يوتيوب مباشرةً. عند تفعيله، تُجلب الأغنية التي يرفضها يوتيوب على هذا الاتصال (مثلًا حين يعدّ شبكة الجوال قادمة من بلد آخر) عبر خادم تثبيت التطبيق بدلًا من ذلك." } } } },
     "Relay blocked songs through the server": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تمرير المقاطع المحجوبة عبر الخادم" } } } },
     "Used only when YouTube refuses a song on this connection, for example when it places your mobile network in another country. The song's audio then comes through the app's install server.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يُستخدم فقط عندما يرفض يوتيوب تشغيل أغنية على هذا الاتصال، مثلًا حين يعدّ شبكة الجوال قادمة من بلد آخر. عندها يصل صوت الأغنية عبر خادم تثبيت التطبيق." } } } },
     "Turn on “Relay blocked songs through the server” in Settings › Music playback to try it through the server.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "فعّل «تمرير المقاطع المحجوبة عبر الخادم» في الإعدادات › تشغيل الموسيقى لتجربتها عبر الخادم." } } } },

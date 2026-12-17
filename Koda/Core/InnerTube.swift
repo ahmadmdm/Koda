@@ -196,17 +196,17 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
-    /// Streams for a video, as the Android app resolves them: visionOS under the current
-    /// visitorData, visionOS again under a fresh one (a refused token reads as "This video is
-    /// unavailable"), then IOS and ANDROID_VR as the last resort. Only a reason every client
-    /// agrees on (age, region, private) is reported.
+    /// Streams for a video, as the Android app resolves them (`AudioStreamResolver`, `VideoStreamResolver`):
+    /// 1. visionOS under the current visitorData, then again under a fresh one (a refused token reads as
+    ///    "This video is unavailable");
+    /// 2. NewPipe Extractor's chain (`NewPipeClients`), each client under an identity minted for it,
+    ///    bounded by `NewPipeClients.budget`;
+    /// 3. IOS and ANDROID_VR as the last resort (their URLs are often cut off after about 1 MB).
+    /// Only a reason every client agrees on (age, region, private) is reported.
     /// `quick` asks visionOS once, for probing alternates where a refusal is the expected answer.
     @concurrent func player(videoId: String, quick: Bool = false) async throws -> StreamInfo {
-        let attempts: [(PlayerClient, Bool)] = quick ? [(Self.visionOS, false)] : [
-            (Self.visionOS, false), (Self.visionOS, true), (Self.iOSClient, false), (Self.androidVR, false),
-        ]
         var lastError: Error = InnerTubeError.noStream
-        for (client, freshToken) in attempts {
+        func attempt(_ client: PlayerClient, freshToken: Bool) async throws -> StreamInfo? {
             try Task.checkCancellation()
             let vd = await visitorData(forceNew: freshToken)
             do {
@@ -214,25 +214,145 @@ nonisolated final class InnerTube: Sendable {
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     lastError = InnerTubeError.unplayable(root.path("playabilityStatus.reason").string ?? status)
-                    AppLog.event(.player, "player \(client.name) \(videoId): \(status)")
-                    playbackLog.info("player \(client.name, privacy: .public) \(videoId, privacy: .public): \(status, privacy: .public) hl=\(self.language, privacy: .public) gl=\(self.region, privacy: .public) reason=\(root.path("playabilityStatus.reason").string ?? "", privacy: .public) sub=\(root.path("playabilityStatus.errorScreen.playerErrorMessageRenderer.subreason").text ?? "", privacy: .public)")
-                    continue
+                    logRefusal(client.name, videoId: videoId, status: status, root: root)
+                    return nil
                 }
                 let info = Self.parseStream(root)
-                guard info.audioURL != nil || info.hlsURL != nil else { lastError = InnerTubeError.noStream; continue }
+                guard info.audioURL != nil || info.hlsURL != nil else { lastError = InnerTubeError.noStream; return nil }
+                // As upstream vets a visionOS identity (StreamProbe): about one token in five is served only
+                // the opening minute, then 403, so the song stalls. A refused tail moves on to the next try.
+                if !quick, client.name == Self.visionOS.name, let audio = info.audioURL, await servesLastByte(audio) == false {
+                    AppLog.event(.player, "player \(client.name) \(videoId): cut off after the opening")
+                    lastError = InnerTubeError.noStream
+                    return nil
+                }
                 AppLog.event(.player, "player \(client.name) \(videoId): OK hls=\(info.hlsURL != nil) audio=\(info.audioURL != nil) mp4=\(info.progressiveURL != nil) adaptive=\(info.adaptiveFormats.count)")
                 return info
             } catch {
                 // A closed watch page cancels the load: don't try the remaining clients for it.
-                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+                if Self.isCancellation(error) { throw error }
                 AppLog.error(.player, "player \(client.name) \(videoId) failed", error)
                 lastError = error
+                return nil
+            }
+        }
+        let first: [(PlayerClient, Bool)] = quick ? [(Self.visionOS, false)] : [(Self.visionOS, false), (Self.visionOS, true)]
+        for (client, fresh) in first {
+            if let info = try await attempt(client, freshToken: fresh) { return info }
+        }
+        if !quick {
+            try Task.checkCancellation()
+            let (info, error) = await newPipe(videoId: videoId)
+            if let info { return info }
+            try Task.checkCancellation()
+            // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
+            if let error, case InnerTubeError.unplayable = error { lastError = error }
+            for client in [Self.iOSClient, Self.androidVR] {
+                if let info = try await attempt(client, freshToken: false) { return info }
             }
         }
         if case InnerTubeError.unplayable(let reason) = lastError, let hint = await connectionCountryHint() {
             throw InnerTubeError.unplayable(reason + "\n" + hint)
         }
         throw lastError
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+
+    private func logRefusal(_ name: String, videoId: String, status: String, root: J) {
+        AppLog.event(.player, "player \(name) \(videoId): \(status)")
+        playbackLog.info("player \(name, privacy: .public) \(videoId, privacy: .public): \(status, privacy: .public) hl=\(self.language, privacy: .public) gl=\(self.region, privacy: .public) reason=\(root.path("playabilityStatus.reason").string ?? "", privacy: .public) sub=\(root.path("playabilityStatus.errorScreen.playerErrorMessageRenderer.subreason").text ?? "", privacy: .public)")
+    }
+
+    // MARK: NewPipe chain
+
+    /// Step 2 of `player(videoId:)`: NewPipe's clients, waited on for at most `NewPipeClients.budget`.
+    /// Past it the chain is cancelled and the last-resort clients get their turn.
+    private func newPipe(videoId: String) async -> (StreamInfo?, Error?) {
+        let deadline = ContinuousClock.now + NewPipeClients.budget
+        return await withTaskGroup(of: (StreamInfo?, Error?)?.self) { group in
+            group.addTask { await self.newPipeChain(videoId: videoId) }
+            group.addTask {
+                try? await Task.sleep(until: deadline)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            if let first { return first }
+            if !Task.isCancelled {
+                AppLog.event(.player, "player NEWPIPE \(videoId): over its \(NewPipeClients.budget) budget")
+                playbackLog.info("player NEWPIPE \(videoId, privacy: .public): over budget")
+            }
+            return (nil, nil)
+        }
+    }
+
+    private func newPipeChain(videoId: String) async -> (StreamInfo?, Error?) {
+        var lastError: Error?
+        for client in NewPipeClients.chain {
+            if Task.isCancelled { break }
+            let name = "NEWPIPE-\(client.name)"
+            let headers = NewPipeClients.headers(client)
+            do {
+                let minted = try await post(NewPipeClients.visitorURL(client),
+                                            body: NewPipeClients.visitorBody(client, hl: language, gl: region), headers: headers)
+                guard let vd = NewPipeClients.visitorData(from: minted) else {
+                    AppLog.event(.player, "player \(name) \(videoId): no visitorData")
+                    lastError = InnerTubeError.empty
+                    continue
+                }
+                let cpn = NewPipeClients.nonce(16)
+                let root = try await post(NewPipeClients.playerURL(videoId: videoId, t: NewPipeClients.nonce(12)),
+                                          body: NewPipeClients.playerBody(client, videoId: videoId, cpn: cpn, visitorData: vd, hl: language, gl: region),
+                                          headers: headers)
+                let status = root.path("playabilityStatus.status").string ?? ""
+                guard status == "OK" || status.isEmpty else {
+                    lastError = InnerTubeError.unplayable(root.path("playabilityStatus.reason").string ?? status)
+                    logRefusal(name, videoId: videoId, status: status, root: root)
+                    continue
+                }
+                let info = NewPipeClients.stampingCPN(Self.parseStream(root), cpn: cpn)
+                guard info.audioURL != nil || info.hlsURL != nil else {
+                    AppLog.event(.player, "player \(name) \(videoId): OK but no plain URL")
+                    lastError = InnerTubeError.noStream
+                    continue
+                }
+                // A refused identity is served the opening of the file and then 403: ask for the last byte
+                // so such a URL is never handed to the player.
+                if let audio = info.audioURL, await servesLastByte(audio) == false {
+                    AppLog.event(.player, "player \(name) \(videoId): stream cut off (last byte 403)")
+                    playbackLog.info("player \(name, privacy: .public) \(videoId, privacy: .public): stream cut off")
+                    lastError = InnerTubeError.noStream
+                    continue
+                }
+                AppLog.event(.player, "player \(name) \(videoId): OK hls=\(info.hlsURL != nil) audio=\(info.audioURL != nil) mp4=\(info.progressiveURL != nil) adaptive=\(info.adaptiveFormats.count)")
+                playbackLog.info("player \(name, privacy: .public) \(videoId, privacy: .public): OK")
+                return (info, nil)
+            } catch {
+                if Self.isCancellation(error) { break }
+                AppLog.error(.player, "player \(name) \(videoId) failed", error)
+                lastError = error
+            }
+        }
+        return (nil, lastError)
+    }
+
+    /// Whether googlevideo serves the stream's last byte: true on 206, false on 403, nil when the URL
+    /// can't say (`NewPipeClients.lastByteOffset`) or the answer was anything else.
+    @concurrent func servesLastByte(_ url: URL) async -> Bool? {
+        guard let offset = NewPipeClients.lastByteOffset(url) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue(Self.userAgent(for: url), forHTTPHeaderField: "User-Agent")
+        request.setValue("bytes=\(offset)-\(offset)", forHTTPHeaderField: "Range")
+        request.timeoutInterval = 6
+        guard let (_, response) = try? await session.data(for: request) else { return nil }
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 206: return true
+        case 403: return false
+        default: return nil
+        }
     }
 
     /// A muxed MP4 (itag 18, 360p) for when HLS can't play: ANDROID_VR returns one, visionOS and IOS
