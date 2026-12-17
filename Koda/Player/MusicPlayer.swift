@@ -702,8 +702,15 @@ final class MusicPlayer {
         } catch InnerTubeError.unplayable(let reason) {
             // A label can block one upload on some networks while another upload of the same
             // song plays: YouTube Music falls back to the song's other versions the same way.
-            guard let alternate = await Self.alternateStream(for: song) else { throw InnerTubeError.unplayable(reason) }
-            info = alternate
+            if let alternate = await Self.alternateStream(for: song) {
+                info = alternate
+            } else if !isCasting, let relayed = await AudioRelay.stream(videoId: song.id) {
+                // Refused on this connection (a carrier YouTube places in another country): the install
+                // server fetches it. Not while casting: the receiver would be handed the app key.
+                info = relayed
+            } else {
+                throw InnerTubeError.unplayable(reason + Self.relayNote(tried: !isCasting))
+            }
         }
         let low = UserDefaults.standard.string(forKey: "musicQuality") == "low"
         guard let url = (low ? info.lowAudioURL : info.audioURL) ?? info.audioURL ?? info.hlsURL else { throw InnerTubeError.noStream }
@@ -730,6 +737,16 @@ final class MusicPlayer {
             queue[i].duration = seconds
         }
         return (url, info.loudnessDb)
+    }
+
+    /// What the error adds about the server relay: that it was tried too, or that it is turned off.
+    nonisolated static func relayNote(tried: Bool, enabled: Bool = AudioRelay.isEnabled,
+                                      hasKey: Bool = AudioRelay.key != nil) -> String {
+        guard hasKey else { return "" }
+        if !enabled {
+            return "\n" + String(localized: "Turn on “Relay blocked songs through the server” in Settings › Music playback to try it through the server.")
+        }
+        return tried ? "\n" + String(localized: "It was also tried through the app's server, without success.") : ""
     }
 
     /// Another upload of the same song (its music video, a lyric video, a re-release) when the

@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile
 
-from . import access, alerts, auth, invites, manifest, mobileconfig, notify, udid as udids
+from . import access, alerts, auth, invites, manifest, mobileconfig, notify, relay as relays, relay_web, udid as udids
 from .asc import ASCError, load_client
 from .config import PACKAGE_DIR, Settings
 from .db import DB, ENROLL_TTL, now
@@ -52,7 +52,7 @@ STATUS_TEXT = {
 }
 
 
-def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
+def create_app(settings: Settings | None = None, asc_factory=None, relay_transport=None) -> FastAPI:
     s = settings or Settings.from_env()
     s.ensure_dirs()
     clean_work(s.data_dir)
@@ -71,6 +71,8 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     enroll_ip = auth.RateLimiter(30, 3600)
     # wrong download / update credentials per network; no global bucket: anyone could trip that one
     credential_ip = auth.RateLimiter(20, 15 * 60)
+    # songs YouTube refuses on the phone's own connection, fetched by this server (relay.py)
+    relay = relays.Relay(transport=relay_transport)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -80,11 +82,13 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             yield
         finally:
             maintenance.stop()
+            await relay.aclose()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, max_body_size=MAX_FORM_BODY)
     app.state.settings, app.state.db, app.state.pipeline = s, db, pipeline
     app.state.maintenance = maintenance
     app.state.grace = grace
+    app.state.relay = relay
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
     templates.env.filters["utc"] = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     app.mount("/static", StaticFiles(directory=str(PACKAGE_DIR / "static")), name="static")
@@ -362,6 +366,8 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         published = datetime.fromtimestamp(build.get("created") or 0, timezone.utc)
         body.update(published_at=published.strftime("%Y-%m-%dT%H:%M:%SZ"), notes=build.get("notes") or None)
         return JSONResponse(body, headers=headers)
+
+    relay_web.install(app, relay, app_key=app_key, rate_key=rate_key, credential_limiter=credential_ip)
 
     # --- admin -----------------------------------------------------------------------------------
     def session_of(request: Request) -> str | None:

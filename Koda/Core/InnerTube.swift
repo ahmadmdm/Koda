@@ -260,11 +260,16 @@ nonisolated final class InnerTube: Sendable {
     }
 
     /// When a video is refused and YouTube sees the connection in another country than the
-    /// iPhone's region, a VPN, proxy or DNS that routes YouTube abroad is the usual cause: say so instead of only "unavailable".
+    /// iPhone's region, say so instead of only "unavailable". The usual cause is the address itself: some
+    /// mobile carriers' addresses are placed abroad by YouTube's geolocation (a DNS service only answers
+    /// names and does not change where the traffic comes from), or a VPN/proxy.
     private func connectionCountryHint() async -> String? {
         guard let country = await connectionCountry(), country != region else { return nil }
-        let name = Locale.current.localizedString(forRegionCode: country) ?? country
-        return String(localized: "YouTube sees your connection as coming from \(name), where this may be blocked. A VPN, proxy or custom DNS (such as NextDNS or Hiddify) can cause this: turn it off for YouTube.")
+        return Self.countryHint(name: Locale.current.localizedString(forRegionCode: country) ?? country)
+    }
+
+    nonisolated static func countryHint(name: String) -> String {
+        String(localized: "YouTube sees this connection (often the mobile carrier's network) as coming from \(name), where this song may not be available. On another network (Wi-Fi) it may play.")
     }
 
     private func player(videoId: String, client: PlayerClient, visitorData vd: String) async throws -> J {
