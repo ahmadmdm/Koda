@@ -77,3 +77,23 @@ struct VideoFeedSkeleton: View {
         .modifier(SkeletonPulse())
     }
 }
+
+struct SearchSkeleton: View {
+    let video: Bool
+
+    var body: some View {
+        VStack(spacing: Spacing.l) {
+            ForEach(0..<5, id: \.self) { i in
+                HStack(spacing: Spacing.s) {
+                    RoundedRectangle(cornerRadius: Radius.medium)
+                        .fill(.quaternary).frame(width: video ? 128 : 50, height: video ? 72 : 50)
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Capsule().fill(.quaternary).frame(height: 13).padding(.trailing, i.isMultiple(of: 2) ? 12 : 40)
+                        Capsule().fill(.quaternary).frame(height: 10).padding(.trailing, 68)
+                    }
+                }
+            }
+        }
+        .modifier(SkeletonPulse())
+    }
+}

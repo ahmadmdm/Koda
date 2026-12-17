@@ -508,19 +508,7 @@ final class LibraryStore {
 
     func playCount(_ songId: String) -> Int { data.plays.filter { $0.song.id == songId }.count }
 
-    // MARK: Search history
-
-    func addSearch(_ query: String, mode: AppMode) {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return }
-        if mode == .music {
-            data.musicSearches.removeAll { $0.caseInsensitiveCompare(q) == .orderedSame }
-            data.musicSearches.insert(q, at: 0); data.musicSearches = Array(data.musicSearches.prefix(30))
-        } else {
-            data.videoSearches.removeAll { $0.caseInsensitiveCompare(q) == .orderedSame }
-            data.videoSearches.insert(q, at: 0); data.videoSearches = Array(data.videoSearches.prefix(30))
-        }
-    }
+    // Search history: RecentSearches.swift (recordSearch, removeSearch, clearSearches).
 
     // MARK: Video
 

@@ -8,51 +8,25 @@ struct MusicSearchView: View {
     @Environment(OfflineStore.self) private var offline
     @Environment(NetworkStatus.self) private var network
     @State private var query = ""
-    @State private var submitted = ""
+    @State private var search = SearchSession<MusicCard>()
     @FocusState private var searchFocused: Bool
     @State private var filter: MusicSearchFilter = .songs
-    @State private var results: [MusicCard] = []
-    @State private var continuation: String?
     @State private var suggestions: [String] = []
     /// Rows YouTube Music offers to open straight away while typing.
     @State private var suggestedResults: [MusicCard] = []
     /// The best match when it is an artist named by the search; otherwise the first song leads.
     @State private var bestArtist: MusicCard?
-    @State private var loading = false
-    @State private var error: String?
     @State private var voice = VoiceSearch()
-    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         List {
-            if submitted.isEmpty {
-                if !suggestions.isEmpty || !suggestedResults.isEmpty {
-                    Section {
-                        ForEach(suggestions, id: \.self) { s in
-                            Button { submit(s) } label: { Label(s, systemImage: "magnifyingglass").foregroundStyle(.primary) }
-                        }
+            if search.submitted.isEmpty {
+                SearchStart(mode: .music, query: query, suggestions: suggestions,
+                            run: submit, fill: { query = $0; searchFocused = true })
+                if !suggestedResults.isEmpty {
+                    Section("Top results") {
+                        ForEach(suggestedResults) { card in resultRow(card) }
                     }
-                    if !suggestedResults.isEmpty {
-                        Section("Top results") {
-                            ForEach(Array(suggestedResults.enumerated()), id: \.element.id) { i, card in
-                                resultRow(card, index: i)
-                            }
-                        }
-                    }
-                } else if !library.data.musicSearches.isEmpty {
-                    Section {
-                        ForEach(library.data.musicSearches, id: \.self) { s in
-                            Button { submit(s) } label: { Label(s, systemImage: "clock.arrow.circlepath").foregroundStyle(.primary) }
-                        }
-                        .onDelete { library.data.musicSearches.remove(atOffsets: $0) }
-                    } header: {
-                        HStack { Text("Recent"); Spacer(); Button("Clear") { library.data.musicSearches.removeAll() }.font(KodaFont.caption) }
-                    }
-                } else {
-                    EmptyState("Search YouTube Music", systemImage: "music.magnifyingglass",
-                                           description: Text("Songs, albums, artists, playlists and videos."))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                 }
             } else {
                 Section {
@@ -72,15 +46,21 @@ struct MusicSearchView: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: Spacing.xxs, leading: 0, bottom: Spacing.xxs, trailing: 0))
                 }
-                if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
-                if let error, results.isEmpty {
+                if search.loading {
+                    SearchSkeleton(video: false).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                }
+                if search.saved {
+                    Label("Saved results", systemImage: "clock.arrow.circlepath")
+                        .font(KodaFont.subheadline).foregroundStyle(.secondary).listRowSeparator(.hidden)
+                }
+                if let error = search.error {
                     Group {
                         if network.isOnline { ErrorView(message: error) { startSearch() } }
                         else { IllustratedEmptyState(image: AppArt.emptyOffline, title: "No connection", verbatim: error) }
                     }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-                if !loading, error == nil, results.isEmpty, bestArtist == nil {
+                if !search.loading, search.error == nil, search.items.isEmpty, bestArtist == nil {
                     IllustratedEmptyState(image: AppArt.emptySearch, title: "No results", message: "Try other words or check the spelling.")
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
@@ -91,17 +71,16 @@ struct MusicSearchView: View {
                     } header: { Text("Best match") }
                 }
                 Section {
-                    ForEach(Array(listedResults.enumerated()), id: \.element.id) { i, card in
-                        resultRow(card, index: i)
-                    }
-                    if let continuation {
-                        ProgressView().frame(maxWidth: .infinity).task(id: continuation) { await loadMore() }
+                    ForEach(listedResults) { card in resultRow(card) }
+                    if let token = search.continuation {
+                        pageFooter(token)
                     }
                 }
             }
         }
         .listStyle(.plain)
         .readableContentWidth()
+        .regionalCategoryDestination()
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Songs, artists, albums")
         .searchFocused($searchFocused)
@@ -109,25 +88,38 @@ struct MusicSearchView: View {
         // Opening Search with nothing searched yet goes straight to typing.
         .task {
             // After the search field is in the bar; focusing earlier is ignored.
-            guard submitted.isEmpty, query.isEmpty else { return }
+            guard search.submitted.isEmpty, query.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, query.isEmpty else { return }
             searchFocused = true
         }
         .onSubmit(of: .search) { submit(query) }
-        .onChange(of: query) { _, new in
-            if new.isEmpty { searchTask?.cancel(); submitted = ""; results = []; bestArtist = nil; continuation = nil; error = nil; loading = false }
+        .onChange(of: query) { _, text in
+            search.edit(text)
+            suggestions = []
+            suggestedResults = []
+            if search.submitted.isEmpty { bestArtist = nil }
         }
-        // Restarts (cancelling the previous one) on every keystroke, so a slow answer for an older
-        // prefix can never replace the suggestions for what is typed now.
         .task(id: query) {
-            let q = query
-            guard !q.isEmpty, q != submitted, network.isOnline else { suggestions = []; suggestedResults = []; return }
+            guard let q = RecentSearches.cleaned(query), q != search.submitted, network.isOnline else { return }
             try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, q != search.submitted else { return }
             let found = await suggestionsFor(q)
-            guard !Task.isCancelled, q == query, q != submitted else { return }
+            guard !Task.isCancelled, q == RecentSearches.cleaned(query), q != search.submitted else { return }
             suggestions = found.queries
-            suggestedResults = Array(found.results.prefix(4))
+            var seen = Set<String>()
+            suggestedResults = Array(found.results.filter { seen.insert($0.id).inserted }.prefix(4))
+        }
+        .task(id: search.id) { await loadResults() }
+        .onChange(of: network.isOnline) { _, online in
+            if online && (search.saved || search.error != nil) { startSearch() }
+        }
+        .task(id: search.id) {
+            guard filter == .songs, !search.submitted.isEmpty, network.isOnline, bestArtist == nil else { return }
+            let id = search.id, q = search.submitted
+            let found = await suggestionsFor(q)
+            guard !Task.isCancelled, search.id == id else { return }
+            bestArtist = MusicAPI.bestArtist(found, query: q)
         }
         .onChange(of: filter) { startSearch() }
         // ⌘F from a hardware keyboard.
@@ -140,7 +132,12 @@ struct MusicSearchView: View {
         .onChange(of: voice.transcript) { _, t in if !t.isEmpty { query = t } }
         .onChange(of: voice.isRecording) { _, rec in if !rec, !voice.transcript.isEmpty { submit(voice.transcript) } }
         // Leaving Search mid-sentence turns the microphone off instead of leaving it on for the time limit.
-        .onDisappear { if voice.isRecording { voice.stop() } }
+        .onDisappear { voice.cancel() }
+        .alert("Voice Search", isPresented: Bindable(voice).unavailable) {
+            Button("OK") {}
+        } message: {
+            Text("Voice search is unavailable. Check microphone and speech recognition access in Settings.")
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { voice.toggle() } label: {
@@ -152,7 +149,7 @@ struct MusicSearchView: View {
         }
     }
 
-    @ViewBuilder private func resultRow(_ card: MusicCard, index: Int) -> some View {
+    @ViewBuilder private func resultRow(_ card: MusicCard) -> some View {
         if let song = card.song {
             SongRow(song: song, subtitle: card.subtitle) {
                 player.play([song], radio: true)
@@ -172,74 +169,48 @@ struct MusicSearchView: View {
         }
     }
 
-    private func submit(_ q: String) {
-        let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
+    private func submit(_ raw: String) {
+        guard let q = RecentSearches.cleaned(raw) else { return }
         searchFocused = false
         query = q
-        submitted = q
         suggestions = []
         suggestedResults = []
-        if !IncognitoMode.isOn { library.addSearch(q, mode: .music) }
-        startSearch()
-    }
-
-    /// One search at a time: a newer query or filter cancels the one in flight, so its late
-    /// answer can't replace the newer results.
-    private func startSearch() {
-        searchTask?.cancel()
-        // At once, so "No results" never shows for a moment before the search begins.
-        if !submitted.isEmpty { loading = true }
-        searchTask = Task { await search() }
-    }
-
-    private func search() async {
-        guard !submitted.isEmpty else { return }
-        let q = submitted, f = filter
-        loading = true; error = nil
-        // The previous query's next page must not be appended to this one's results.
-        continuation = nil
-        defer { if !Task.isCancelled { loading = false } }
-        let key = "music|\(q)|\(f.rawValue)"
         bestArtist = nil
-        if f == .songs, network.isOnline {
-            // Usually answered from what typing the query already fetched.
-            Task {
-                let found = await suggestionsFor(q)
-                guard q == submitted, f == filter else { return }
-                bestArtist = MusicAPI.bestArtist(found, query: q)
+        library.recordSearch(q, mode: .music)
+        search.begin(q)
+    }
+
+    private func startSearch() {
+        guard !search.submitted.isEmpty else { return }
+        bestArtist = nil
+        search.begin(search.submitted)
+    }
+
+    private func loadResults() async {
+        let q = search.submitted, f = filter
+        let key = "music|\(q)|\(f.rawValue)"
+        await search.load(key: key, online: network.isOnline, offline: offline) {
+            try await MusicAPI.search(q, filter: f)
+        }
+    }
+
+    private func pageFooter(_ token: String) -> some View {
+        SearchPageFooter(failed: search.pageFailed, online: network.isOnline, retry: search.retryPage) {
+            await search.loadMore(token) {
+                try await MusicAPI.search(search.submitted, filter: filter, continuation: token)
             }
         }
-        guard network.isOnline else {
-            if let saved = offline.search([MusicCard].self, key: key) {
-                results = saved; continuation = nil; error = nil
-            } else {
-                self.error = String(localized: "No connection. Search results you have opened before appear here.")
-                results = []
-            }
-            return
-        }
-        do {
-            let (items, next) = try await MusicAPI.search(q, filter: f)
-            guard !Task.isCancelled, q == submitted, f == filter else { return }
-            results = items; continuation = next
-            offline.saveSearch(items, key: key)
-        } catch {
-            guard !Task.isCancelled, q == submitted, f == filter else { return }
-            if let saved = offline.search([MusicCard].self, key: key) {
-                results = saved; self.error = nil
-            } else {
-                self.error = error.localizedDescription; results = []
-            }
-        }
+        .id(token)
     }
 
     /// Suggestions for a query, kept for the session so submitting a typed query reuses them.
     private func suggestionsFor(_ q: String) async -> MusicSuggestions {
-        if let cached = Self.suggestionCache[q] { return cached }
+        let key = InnerTube.shared.language + "|" + q
+        if !IncognitoMode.isOn, let cached = Self.suggestionCache[key] { return cached }
         let found = await MusicAPI.suggestionsAndResults(q)
+        guard !Task.isCancelled, !IncognitoMode.isOn, RecentSearches.isEnabled() else { return found }
         if Self.suggestionCache.count > 100 { Self.suggestionCache.removeAll() }
-        if !found.queries.isEmpty || !found.results.isEmpty { Self.suggestionCache[q] = found }
+        if !found.queries.isEmpty || !found.results.isEmpty { Self.suggestionCache[key] = found }
         return found
     }
 
@@ -248,27 +219,13 @@ struct MusicSearchView: View {
     /// The card that leads the song results: the artist searched for, else the first song.
     private var bestMatch: MusicCard? {
         guard filter == .songs else { return nil }
-        return bestArtist ?? results.first { $0.song != nil }
+        guard !search.loading, search.error == nil else { return nil }
+        return bestArtist ?? search.items.first { $0.song != nil }
     }
 
     private var listedResults: [MusicCard] {
-        guard let lead = bestMatch, bestArtist == nil else { return results }
-        return results.filter { $0.id != lead.id }
-    }
-
-    private func loadMore() async {
-        guard network.isOnline, let token = continuation else { return }
-        let q = submitted, f = filter
-        let page = try? await MusicAPI.search(q, filter: f, continuation: token)
-        // A new search started meanwhile: this page belongs to the old results.
-        guard !Task.isCancelled, continuation == token, q == submitted, f == filter else { return }
-        if let (items, next) = page {
-            let ids = Set(results.map(\.id))
-            let fresh = items.filter { !ids.contains($0.id) }
-            results += fresh
-            // A page that adds nothing new would only bring the same spinner back.
-            continuation = fresh.isEmpty ? nil : next
-        } else { continuation = nil }
+        guard let lead = bestMatch else { return search.items }
+        return search.items.filter { $0.id != lead.id }
     }
 }
 
@@ -319,27 +276,36 @@ struct BestMatchCard: View {
 final class VoiceSearch {
     var transcript = ""
     var isRecording = false
+    var unavailable = false
+    private var requesting = false
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     /// Counts recording sessions, so a late callback or time limit from an earlier one can't stop this one.
     @ObservationIgnored private var recording = 0
 
-    func toggle() { isRecording ? stop() : start() }
-
-    func start() {
+    func toggle() {
+        if requesting || isRecording { stop(); return }
+        requesting = true
+        recording += 1
+        let id = recording
         SFSpeechRecognizer.requestAuthorization { @Sendable status in
             Task { @MainActor in
-                guard status == .authorized else { return }
+                guard self.recording == id else { return }
+                guard status == .authorized else { self.requesting = false; self.unavailable = true; return }
                 AVAudioApplication.requestRecordPermission { @Sendable granted in
-                    Task { @MainActor in if granted { self.begin() } }
+                    Task { @MainActor in
+                        guard self.recording == id else { return }
+                        self.requesting = false
+                        if granted { self.begin() } else { self.unavailable = true }
+                    }
                 }
             }
         }
     }
 
     private func begin() {
-        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { return }
+        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { unavailable = true; return }
         transcript = ""
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
@@ -349,24 +315,25 @@ final class VoiceSearch {
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
             try session.setActive(true)
         } catch {
+            unavailable = true
             cleanupAudio()
             return
         }
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else {
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            unavailable = true
             cleanupAudio()
             return
         }
-        input.removeTap(onBus: 0)
         Self.installTap(on: input, format: format, request: request)
         engine.prepare()
         guard (try? engine.start()) != nil else {
+            unavailable = true
             cleanupAudio()
             return
         }
         isRecording = true
-        recording += 1
         let id = recording
         task = recognizer.recognitionTask(with: request) { @Sendable result, error in
             let text = result?.bestTranscription.formattedString
@@ -396,7 +363,17 @@ final class VoiceSearch {
         func append(_ buffer: AVAudioPCMBuffer) { request.append(buffer) }
     }
 
-    func stop() { cleanupAudio() }
+    func cancel() {
+        transcript = ""
+        stop()
+    }
+
+    private func stop() {
+        // Also invalidate permission callbacks if Search disappeared during the system prompt.
+        recording += 1
+        requesting = false
+        if isRecording { cleanupAudio() }
+    }
 
     /// Stops the engine and gives the audio session back, including after a failed start: otherwise
     /// the microphone indicator stays on, playback stays ducked and no later tap can undo it.

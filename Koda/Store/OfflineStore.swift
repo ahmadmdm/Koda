@@ -16,9 +16,9 @@ final class OfflineStore {
     /// for as long as the app is used. Home's snapshots are rewritten on each load, so they stay.
     nonisolated static let maximumFiles = 400
 
-    init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        directory = base.appendingPathComponent("Offline", isDirectory: true)
+    init(directory customDirectory: URL? = nil) {
+        directory = customDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Offline", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let directory = directory
         Task.detached(priority: .background) { Self.prune(directory, keeping: Self.maximumFiles) }
@@ -82,8 +82,14 @@ final class OfflineStore {
     func watch(id: String) -> WatchDetails? { load(WatchDetails.self, key: "watch-\(fileName(id))") }
     func watchDate(id: String) -> Date? { date(for: "watch-\(fileName(id))") }
 
-    func saveSearch<T: Encodable>(_ value: T, key: String) { save(value, key: "search-\(fileName(key))") }
-    func search<T: Decodable>(_ type: T.Type, key: String) -> T? { load(type, key: "search-\(fileName(key))") }
+    @concurrent nonisolated func saveSearchInBackground<T: Encodable & Sendable>(_ value: T, key: String) async {
+        guard let data = try? JSONEncoder().encode(value), !Task.isCancelled else { return }
+        try? data.write(to: url(for: "search-\(fileName(key))"), options: .atomic)
+    }
+
+    nonisolated func searchInBackground<T: Decodable & Sendable>(_ type: T.Type, key: String) async -> T? {
+        await loadInBackground(type, key: "search-\(fileName(key))")
+    }
 
     // MARK: Paths
 

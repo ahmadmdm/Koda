@@ -106,6 +106,11 @@ struct SettingsView: View {
                 Section {
                     Picker("Streaming quality", selection: $musicQuality) { Text("High (AAC 128 kbps)").tag("high"); Text("Data saver (48 kbps)").tag("low") }
                     Picker("Download quality", selection: $downloadQuality) { Text("High").tag("high"); Text("Saver").tag("saver") }
+                    NavigationLink {
+                        EqualizerView()
+                    } label: {
+                        LabeledContent("Equalizer", value: EqualizerStore.shared.preset.title)
+                    }
                     Toggle("Normalise volume", isOn: $normalize)
                     Toggle("Preload upcoming songs", isOn: $preload)
                     Toggle("Resume when Bluetooth connects", isOn: $resumeOnBluetooth)
@@ -113,6 +118,7 @@ struct SettingsView: View {
                     Picker("Crossfade / AutoMix", selection: $crossfadeSeconds) {
                         Text("Off").tag(0.0)
                         Text("3 seconds").tag(3.0)
+                        Text("4 seconds").tag(4.0)
                         Text("6 seconds").tag(6.0)
                         Text("9 seconds").tag(9.0)
                     }
@@ -221,8 +227,8 @@ private enum SettingsGroup: CaseIterable {
         case .account: "account sign in google youtube login حساب تسجيل"
         case .language: "language arabic english اللغة العربية"
         case .appearance: "appearance theme dark light color palette accent app icon gold"
-        case .player: "player style ambient living animated background live activity dynamic island lock screen bluetooth car resume"
-        case .playback: "playback quality normalise normalize volume preload stream download radio recent skip heard"
+        case .player: "player style ambient living animated background live activity dynamic island lock screen"
+        case .playback: "playback equalizer eq bass treble معادل الصوت ترددات crossfade bluetooth car resume quality normalise normalize volume preload stream download radio recent skip heard"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
         case .content: "content region language country"
         case .storage: "storage downloads cache history clear"
@@ -237,8 +243,8 @@ private enum SettingsGroup: CaseIterable {
         case .account: ["Account", "Sign in with Google", "Sign out", "Add another account"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
         case .appearance: ["Appearance", "Theme", "Colour palette", "App icon", "Home layout", "Video theme", "Haptics"]
-        case .player: ["Player", "Player style", "Ambient artwork background", "Living background", "Live Activity", "Resume when Bluetooth connects", "Crossfade / AutoMix"]
-        case .playback: ["Music playback", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
+        case .player: ["Player", "Player style", "Ambient artwork background", "Living background", "Live Activity"]
+        case .playback: ["Music playback", "Equalizer", "Resume when Bluetooth connects", "Crossfade / AutoMix", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]
         case .content: ["Content", "Region", "Content language", "Hidden & blocked"]
         case .storage: ["Storage", "Downloads", "Manage downloads", "Clear listening & watch history"]

@@ -483,49 +483,33 @@ struct VideoSearchView: View {
     @Environment(NetworkStatus.self) private var network
     @Environment(AppState.self) private var app
     @State private var query = ""
-    @State private var submitted = ""
+    @State private var search = SearchSession<VideoSearchResult>()
     @State private var filter: VideoSearchFilter = .all
     @FocusState private var searchFocused: Bool
     @State private var sort: VideoSort = .relevance
-    @State private var results: [VideoSearchResult] = []
-    @State private var continuation: String?
     @State private var suggestions: [String] = []
-    @State private var loading = false
-    @State private var error: String?
-    /// The running search, cancelled when a newer one starts so its results can't land last.
-    @State private var searchTask: Task<Void, Never>?
     @AppStorage(HideShorts.key) private var hideShorts = false
 
     var body: some View {
         List {
-            if submitted.isEmpty {
-                let items = suggestions.isEmpty ? library.data.videoSearches : suggestions
-                ForEach(items, id: \.self) { s in
-                    Button { submit(s) } label: {
-                        Label(s, systemImage: suggestions.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass").foregroundStyle(.primary)
-                    }
-                }
-                .onDelete { if suggestions.isEmpty { library.data.videoSearches.remove(atOffsets: $0) } }
-                if items.isEmpty {
-                    EmptyState("Search YouTube", systemImage: "play.rectangle.on.rectangle", description: Text("Videos, channels and playlists."))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
+            if search.submitted.isEmpty {
+                SearchStart(mode: .video, query: query, suggestions: suggestions, theme: theme,
+                            run: submit, fill: { query = $0; searchFocused = true })
             } else {
                 // The same scrolling glass chips as music search, so the two searches look alike.
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: Spacing.xs) {
                         HStack(spacing: Spacing.xs) {
+                            if filter == .videos {
+                                Menu { Picker("Sort", selection: $sort) { ForEach(VideoSort.allCases) { Text($0.title).tag($0) } } } label: {
+                                    Label(sort.title, systemImage: "arrow.up.arrow.down").font(theme.font.subheadline)
+                                }
+                                .videoChip(selected: sort != .relevance, theme: theme)
+                                .accessibilityLabel("Sort").accessibilityValue(sort.title)
+                            }
                             ForEach(VideoSearchFilter.allCases) { f in
                                 Button { filter = f } label: { Text(f.title).font(theme.font.sans(15, .medium, .subheadline)) }
                                     .videoChip(selected: filter == f, theme: theme)
-                            }
-                            if filter == .videos {
-                                Menu { Picker("Sort", selection: $sort) { ForEach(VideoSort.allCases) { Text($0.title).tag($0) } } } label: {
-                                    Image(systemName: "line.3.horizontal.decrease")
-                                }
-                                .videoChip(selected: false, theme: theme)
-                                .accessibilityLabel("Sort")
                             }
                         }
                         .padding(.horizontal, Spacing.m)
@@ -534,23 +518,29 @@ struct VideoSearchView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: Spacing.xxs, leading: 0, bottom: Spacing.xxs, trailing: 0))
-                if loading && results.isEmpty { LoadingView().listRowBackground(Color.clear).listRowSeparator(.hidden) }
-                if let error, results.isEmpty {
+                if search.loading {
+                    SearchSkeleton(video: true).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                }
+                if search.saved {
+                    Label("Saved results", systemImage: "clock.arrow.circlepath")
+                        .font(theme.font.subheadline).foregroundStyle(.secondary).listRowSeparator(.hidden)
+                }
+                if let error = search.error {
                     Group {
                         if network.isOnline { ErrorView(message: error) { startSearch() } }
                         else { IllustratedEmptyState(image: AppArt.emptyOffline, title: "No connection", verbatim: error) }
                     }
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-                let shown = results.withoutShorts(hideShorts)
-                if !loading, error == nil, shown.isEmpty {
+                let shown = search.items.visibleResults(hideShorts: hideShorts, isHidden: library.isHidden)
+                if !search.loading, search.error == nil, shown.isEmpty, search.continuation == nil {
                     IllustratedEmptyState(image: AppArt.emptySearch, title: "No results", message: "Try other words or check the spelling.")
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 let videos = shown.compactMap { if case .video(let v) = $0 { v } else { nil } }
                 ForEach(shown) { r in
                     switch r {
-                    case .video(let v): if !library.isHidden(v) { VideoCard(video: v, compact: true, queue: videos) }
+                    case .video(let v): VideoCard(video: v, compact: true, queue: videos)
                     case .channel(let c):
                         NavigationLink(value: Route.channel(c.id)) {
                             HStack(spacing: 14) {
@@ -571,7 +561,7 @@ struct VideoSearchView: View {
                         }
                     }
                 }
-                if let continuation { ProgressView().frame(maxWidth: .infinity).task(id: continuation) { await loadMore() } }
+                if let token = search.continuation { pageFooter(token) }
             }
         }
         .listStyle(.plain)
@@ -585,23 +575,27 @@ struct VideoSearchView: View {
         // Opening Search with nothing searched yet goes straight to typing.
         .task {
             // After the search field is in the bar; focusing earlier is ignored.
-            guard submitted.isEmpty, query.isEmpty else { return }
+            guard search.submitted.isEmpty, query.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, query.isEmpty else { return }
             searchFocused = true
         }
         .onSubmit(of: .search) { submit(query) }
-        .onChange(of: query) { _, new in
-            if new.isEmpty { searchTask?.cancel(); submitted = ""; results = []; continuation = nil }
+        .onChange(of: query) { _, text in
+            search.edit(text)
+            suggestions = []
         }
-        // Debounced; typing again cancels the previous request.
         .task(id: query) {
-            let q = query
-            guard !q.isEmpty, q != submitted else { suggestions = []; return }
+            guard let q = RecentSearches.cleaned(query), q != search.submitted, network.isOnline else { return }
             try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, q != search.submitted else { return }
             let found = await VideoAPI.suggestions(q)
-            guard !Task.isCancelled, q == query, q != submitted else { return }
+            guard !Task.isCancelled, q == RecentSearches.cleaned(query), q != search.submitted else { return }
             suggestions = found
+        }
+        .task(id: search.id) { await loadResults() }
+        .onChange(of: network.isOnline) { _, online in
+            if online && (search.saved || search.error != nil) { startSearch() }
         }
         .onChange(of: filter) { startSearch() }
         .onChange(of: sort) { startSearch() }
@@ -611,67 +605,34 @@ struct VideoSearchView: View {
     }
 
     private func submit(_ raw: String) {
+        guard let q = RecentSearches.cleaned(raw.decodingHTMLEntities) else { return }
         searchFocused = false
-        let q = raw.decodingHTMLEntities
-        query = q; submitted = q; suggestions = []
-        if !IncognitoMode.isOn { library.addSearch(q, mode: .video) }
-        startSearch()
+        query = q
+        suggestions = []
+        library.recordSearch(q, mode: .video)
+        search.begin(q)
     }
 
     private func startSearch() {
-        searchTask?.cancel()
-        // At once, so "No results" never shows for a moment before the search begins.
-        if !submitted.isEmpty { loading = true }
-        searchTask = Task { await search() }
+        guard !search.submitted.isEmpty else { return }
+        search.begin(search.submitted)
     }
 
-    private func search() async {
-        guard !submitted.isEmpty else { return }
-        // The old query's next page must not load (or land) while the new one is on its way.
-        loading = true; error = nil; continuation = nil
-        let key = "video|\(submitted)|\(filter.rawValue)|\(sort.rawValue)|\(InnerTube.shared.language)"
-        guard network.isOnline else {
-            if let saved = offline.search([VideoSearchResult].self, key: key) {
-                results = saved; error = nil
-            } else {
-                self.error = String(localized: "No connection. Search results you have opened before appear here.")
-                results = []
-            }
-            loading = false
-            return
+    private func loadResults() async {
+        let q = search.submitted, f = filter, order = filter == .videos ? sort : .relevance
+        let key = "video|\(q)|\(f.rawValue)|\(order.rawValue)|\(InnerTube.shared.language)"
+        await search.load(key: key, online: network.isOnline, offline: offline) {
+            try await VideoAPI.search(q, filter: f, sort: order)
         }
-        do {
-            let (found, next) = try await VideoAPI.search(submitted, filter: filter, sort: sort)
-            guard !Task.isCancelled else { return }
-            results = found; continuation = next
-            offline.saveSearch(found, key: key)
-        } catch {
-            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
-            if let saved = offline.search([VideoSearchResult].self, key: key) {
-                results = saved; self.error = nil
-            } else {
-                self.error = error.localizedDescription; results = []
-            }
-        }
-        loading = false
     }
 
-    private func loadMore() async {
-        guard network.isOnline, let token = continuation else { return }
-        do {
-            let (more, next) = try await VideoAPI.search(submitted, filter: filter, continuation: token)
-            // A new search started meanwhile: this page belongs to the old one.
-            guard continuation == token else { return }
-            let ids = Set(results.map(\.id))
-            let fresh = more.filter { !ids.contains($0.id) }
-            results += fresh
-            // A page that adds nothing new would only bring the same spinner back.
-            continuation = fresh.isEmpty ? nil : next
-        } catch {
-            // Scrolling the spinner away cancels the request; it should load again when it's back.
-            if Task.isCancelled || (error as? URLError)?.code == .cancelled { return }
-            continuation = nil
+    private func pageFooter(_ token: String) -> some View {
+        SearchPageFooter(failed: search.pageFailed, online: network.isOnline, retry: search.retryPage) {
+            await search.loadMore(token) {
+                try await VideoAPI.search(search.submitted, filter: filter, sort: sort, continuation: token)
+            }
         }
+        .id(token)
     }
 }
 

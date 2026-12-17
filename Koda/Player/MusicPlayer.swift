@@ -137,6 +137,7 @@ final class MusicPlayer {
             try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
         }
         installTimeObserver(on: player)
+        EqualizerStore.shared.activationChanged = { [weak self] active in self?.equalizerActivationChanged(active) }
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             // Compare identities, so the non-Sendable notification never crosses into the main actor.
             let ended = (note.object as AnyObject?).map(ObjectIdentifier.init)
@@ -550,6 +551,8 @@ final class MusicPlayer {
                 let item = AVPlayerItem(asset: asset)
                 item.audioTimePitchAlgorithm = .timeDomain
                 item.preferredForwardBufferDuration = 30
+                await self.attachEqualizer(to: item, url: url, songId: song.id, rampIn: false)
+                guard !Task.isCancelled, self.current?.id == song.id else { return }
                 // Observe before the item is in the player, with its current status, so a quick
                 // readyToPlay or failure is never missed.
                 self.statusObservation = item.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
@@ -569,6 +572,7 @@ final class MusicPlayer {
                     }
                 }
                 self.player.replaceCurrentItem(with: item)
+                self.refreshEqualizerNote()
                 self.itemSongId = song.id
                 self.applyNormalization(loudness)
                 if resumeAt > 1 { await self.player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600)) }
@@ -654,6 +658,7 @@ final class MusicPlayer {
             UserDefaults.standard.removeObject(forKey: "visitorDataAt")
             statusObservation = nil
             player.replaceCurrentItem(with: nil)
+            refreshEqualizerNote()
             itemSongId = nil
             isLoading = true
             isPlaying = false
@@ -674,6 +679,7 @@ final class MusicPlayer {
         // Nothing more will come from this item: remove it, so Play starts a fresh load.
         statusObservation = nil
         player.replaceCurrentItem(with: nil)
+        refreshEqualizerNote()
         itemSongId = nil
         isLoading = false
         isPlaying = false
@@ -888,6 +894,7 @@ final class MusicPlayer {
         statusObservation = nil
         removeTimeObserver(from: player)
         player.replaceCurrentItem(with: nil)
+        refreshEqualizerNote()
         player = AVPlayer()
         installTimeObserver(on: player)
         itemSongId = nil
@@ -907,6 +914,73 @@ final class MusicPlayer {
         }
         resolved.removeAll()
         load(autoplay: wantsPlayback && !NowPlayingOwner.isVideo, resumeAt: position)
+    }
+
+    // MARK: Equalizer
+
+    /// Puts the equalizer's tap on `item` when the equalizer is on. Flat installs nothing. An HLS
+    /// stream (lossless streaming, YouTube's HLS fallback) has no audio track a tap can sit on: it
+    /// plays as it is, and the Equalizer screen says so. Volume (normalisation, crossfade) stays
+    /// the player's, after the tap.
+    private func attachEqualizer(to item: AVPlayerItem, url: URL, songId: String, rampIn: Bool) async {
+        guard EqualizerStore.shared.isActive else {
+            item.audioMix = nil
+            equalizerUnsupported.remove(item)
+            playbackLog.info("eq: flat, no tap for \(songId, privacy: .public)")
+            refreshEqualizerNote()
+            return
+        }
+        let track: AVAssetTrack?
+        if url.pathExtension.lowercased() == "m3u8" {
+            track = nil
+        } else {
+            track = try? await item.asset.loadTracks(withMediaType: .audio).first
+        }
+        // Turned off while the tracks loaded.
+        guard EqualizerStore.shared.isActive else { return }
+        if let track, let mix = EqualizerTap.audioMix(for: track, rampIn: rampIn) {
+            item.audioMix = mix
+            equalizerUnsupported.remove(item)
+            playbackLog.info("eq: tap installed on \(songId, privacy: .public) preset=\(EqualizerStore.shared.preset.rawValue, privacy: .public) ramp=\(rampIn)")
+        } else {
+            equalizerUnsupported.add(item)
+            playbackLog.info("eq: not applicable to \(songId, privacy: .public) (HLS or no audio track): plays unequalized")
+        }
+        refreshEqualizerNote()
+    }
+
+    /// Items the equalizer could not be put on.
+    @ObservationIgnored private let equalizerUnsupported = NSHashTable<AVPlayerItem>.weakObjects()
+    @ObservationIgnored private var equalizerOffTask: Task<Void, Never>?
+
+    private func refreshEqualizerNote() {
+        let unsupported = EqualizerStore.shared.isActive && player.currentItem.map(equalizerUnsupported.contains) == true
+        if EqualizerStore.shared.currentStreamUnsupported != unsupported { EqualizerStore.shared.currentStreamUnsupported = unsupported }
+    }
+
+    /// The equalizer was turned on or off while songs may be playing: on adds the tap to what
+    /// plays (gliding in from flat); off lets the taps glide to flat, then removes them.
+    private func equalizerActivationChanged(_ active: Bool) {
+        equalizerOffTask?.cancel()
+        equalizerOffTask = nil
+        let items = [player.currentItem, crossfadePlayer?.currentItem].compactMap { $0 }
+        if active {
+            for item in items where item.audioMix == nil {
+                guard let url = (item.asset as? AVURLAsset)?.url else { continue }
+                Task { await self.attachEqualizer(to: item, url: url, songId: self.itemSongId ?? "?", rampIn: true) }
+            }
+        } else {
+            equalizerOffTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let self, !Task.isCancelled, !EqualizerStore.shared.isActive else { return }
+                for item in [self.player.currentItem, self.crossfadePlayer?.currentItem].compactMap({ $0 }) where item.audioMix != nil {
+                    item.audioMix = nil
+                }
+                playbackLog.info("eq: turned off, taps removed")
+                self.refreshEqualizerNote()
+            }
+        }
+        refreshEqualizerNote()
     }
 
     private func normalizedVolume(_ loudness: Double?) -> Float {
@@ -982,6 +1056,8 @@ final class MusicPlayer {
                 ]))
                 item.audioTimePitchAlgorithm = .timeDomain
                 item.preferredForwardBufferDuration = 30
+                await attachEqualizer(to: item, url: url, songId: next.id, rampIn: false)
+                guard !Task.isCancelled, crossfading, current?.id == outgoingSong.id else { cancelCrossfade(); return }
                 let incoming = AVPlayer(playerItem: item)
                 incoming.automaticallyWaitsToMinimizeStalling = true
                 incoming.volume = 0
@@ -1047,6 +1123,7 @@ final class MusicPlayer {
         learnedId = nil
         lastTick = currentTime
         player.volume = normalizedVolume(loudness)
+        refreshEqualizerNote()
         observeItemStatus(incoming.currentItem, song: song)
         saveSession()
         updateNowPlaying()
@@ -1328,11 +1405,15 @@ final class MusicPlayer {
 
     func stop() {
         cancelCrossfade()
+        loadTask?.cancel()
+        statusObservation = nil
+        isLoading = false
         retryTask?.cancel()
         failureCounts.removeAll()
         if isCastingMusic { CastManager.shared.stopMedia() }
         commitListening()
         player.replaceCurrentItem(with: nil)
+        refreshEqualizerNote()
         itemSongId = nil
         wantsPlayback = false
         queueGeneration += 1

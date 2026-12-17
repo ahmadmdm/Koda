@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 @testable import Koda
 
-/// Screenshots of the player, onboarding and icon picker, written only when the run sets
+/// UI snapshots, written only when the run sets
 /// TEST_RUNNER_KODA_SNAPSHOT_DIR (and the covers in TEST_RUNNER_KODA_SNAPSHOT_COVERS); skipped otherwise.
 @MainActor
 @Suite("Visual snapshots", .serialized)
@@ -26,6 +26,50 @@ struct VisualSnapshotTests {
         window.isHidden = true
         try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
         try image.pngData()?.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
+    }
+
+    @Test func equalizer() async throws {
+        guard outDir != nil else { return }
+        let suite = "EqualizerSnapshot-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = EqualizerStore(defaults: defaults, target: EqualizerTarget())
+        for dark in [false, true] {
+            store.select(dark ? .bassBoost : .vocal)
+            let view = NavigationStack { EqualizerView(store: store) }
+                .environment(\.locale, Locale(identifier: "ar_SA"))
+                .environment(\.layoutDirection, .rightToLeft)
+            try await snapshot(view, name: "equalizer-\(dark ? "dark" : "light")", dark: dark, wait: 0.6)
+        }
+        let large = NavigationStack { EqualizerView(store: store) }
+            .environment(\.locale, Locale(identifier: "ar_SA"))
+            .environment(\.layoutDirection, .rightToLeft)
+            .dynamicTypeSize(.accessibility2)
+        try await snapshot(large, name: "equalizer-large", dark: false, wait: 0.6)
+    }
+
+    @Test func searchStart() async throws {
+        guard outDir != nil else { return }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SearchSnapshot-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = LibraryStore(profiles: ProfileStore(files: ProfileFiles(base: directory)))
+        let app = AppState.current ?? AppState()
+        for mode in [AppMode.music, .video] {
+            let view = NavigationStack {
+                List {
+                    SearchStart(mode: mode, query: "", suggestions: [], run: { _ in }, fill: { _ in })
+                }
+                .listStyle(.plain).navigationTitle("Search")
+                .regionalCategoryDestination()
+                .searchable(text: .constant(""), prompt: "Search")
+            }
+            .environment(app)
+            .environment(library)
+            .environment(\.locale, Locale(identifier: "ar_SA"))
+            .environment(\.layoutDirection, .rightToLeft)
+            try await snapshot(view, name: "search-\(mode.rawValue)", dark: mode == .video, wait: 0.9)
+        }
     }
 
     @Test func player() async throws {

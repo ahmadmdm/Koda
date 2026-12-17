@@ -488,6 +488,7 @@ struct PlayerMenu<MenuLabel: View>: View {
     var onStyle: () -> Void
     var onCustomize: () -> Void = {}
     var onLayouts: () -> Void = {}
+    @State private var showEqualizer = false
     @ViewBuilder var label: () -> MenuLabel
     @Environment(MusicPlayer.self) private var player
     @Environment(AppState.self) private var app
@@ -510,6 +511,7 @@ struct PlayerMenu<MenuLabel: View>: View {
                 if !song.isLocal { SongShareMenu(song: song) }
             }
             Divider()
+            Button("Equalizer", systemImage: "slider.horizontal.3") { showEqualizer = true }
             Menu("Playback Speed", systemImage: "gauge.with.dots.needle.67percent") {
                 Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
                     ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0] as [Float], id: \.self) { Text($0.speedLabel).tag($0) }
@@ -523,6 +525,16 @@ struct PlayerMenu<MenuLabel: View>: View {
             Button("Player Layouts…", systemImage: "rectangle.stack") { onLayouts() }
         } label: {
             label()
+        }
+        .sheet(isPresented: $showEqualizer) {
+            NavigationStack {
+                EqualizerView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showEqualizer = false }
+                        }
+                    }
+            }
         }
     }
 }
