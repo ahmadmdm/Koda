@@ -10,6 +10,7 @@ struct VideoCard: View {
     /// Classic's full-width feed on iPhone: the thumbnail runs edge to edge with square corners and the
     /// text row keeps its own margin.
     var edgeToEdge = false
+    var spotlight: TrendingCover.Placement?
     @Environment(VideoPlayerModel.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
@@ -19,7 +20,10 @@ struct VideoCard: View {
 
     var body: some View {
         Button { player.open(video, queue: queue) } label: {
-            if theme.isClassic {
+            if let spotlight {
+                TrendingCover(video: video, placement: spotlight, downloaded: downloads.isDownloaded(video.id),
+                              progress: library.data.videoHistory.first { $0.video.id == video.id }.flatMap(WatchProgress.fraction))
+            } else if theme.isClassic {
                 classicLabel
             } else if compact {
                 HStack(alignment: .top, spacing: 12) {
@@ -190,6 +194,7 @@ struct VideoHomeView: View {
     private var store: VideoFeedStore { .shared }
 
     private var topic: VideoTopic { store.topic }
+    private var cinematic: Bool { topic == .hype && !theme.isClassic }
 
     private var key: String {
         _ = (languageSetting, regionSetting)
@@ -211,17 +216,27 @@ struct VideoHomeView: View {
             // A plain VStack: the feed is one lazy grid inside it. A LazyVStack around the grid kept
             // re-estimating the grid's height (thousands of points either way) as it scrolled, so the
             // page jumped back; the grid alone lays out lazily and exactly.
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: cinematic ? 14 : 22) {
                 UpdateBanner()
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassEffectContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(VideoTopic.all) { t in
-                                Button { store.topic = t } label: {
-                                    // Classic's chips are words only, as in familiar video apps.
-                                    if theme.isClassic { Text(t.title) } else { Label(t.title, systemImage: t.icon).font(theme.font.sans(15, .medium, .subheadline)) }
+                                if cinematic && topic == t {
+                                    Button { store.topic = t } label: {
+                                        Label(t.title, systemImage: t.icon)
+                                            .font(KodaFont.sans(15, .bold, .subheadline))
+                                            .foregroundStyle(.black)
+                                            .padding(.horizontal, 14).frame(minHeight: 34)
+                                            .background(TrendingStyle.bronze, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain).accessibilityAddTraits(.isSelected)
+                                } else {
+                                    Button { store.topic = t } label: {
+                                        if theme.isClassic { Text(t.title) } else { Label(t.title, systemImage: t.icon).font(theme.font.sans(15, .medium, .subheadline)) }
+                                    }
+                                    .videoChip(selected: topic == t, theme: theme)
                                 }
-                                .videoChip(selected: topic == t, theme: theme)
                             }
                         }
                         .padding(.horizontal)
@@ -240,8 +255,10 @@ struct VideoHomeView: View {
                 }
                 OfflineBanner(date: store.cachedAt[key])
                 // The same snapshot as the row: it doesn't come and go as a video opens and minimizes.
-                if let first = continueWatching.first { ContinueCard(videoEntry: first) }
-                if !hideShorts {
+                if let first = continueWatching.first {
+                    if cinematic { TrendingResume(entry: first) } else { ContinueCard(videoEntry: first) }
+                }
+                if !cinematic && !hideShorts {
                     ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
                 }
                 feed(key: key)
@@ -249,6 +266,7 @@ struct VideoHomeView: View {
             }
             .padding(.bottom, 24)
         }
+        .background { if cinematic { TrendingStyle.Background() } }
         .videoPageBackground(theme)
         .videoThemeRoot(theme)
         .navigationTitle("Home")
@@ -389,6 +407,19 @@ struct VideoHomeView: View {
             } else {
                 EmptyState("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
+            }
+        } else if cinematic, let first = store.feeds[key]?.first, !first.videos.isEmpty {
+            TrendingShowcase(shelf: first)
+            if !hideShorts {
+                ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
+            }
+            // The spotlight replaces only the first row's videos. Preserve playlists and all categories.
+            ForEach(shelves) { shelf in
+                if shelf.id != first.id {
+                    VideoShelfRow(shelf: shelf)
+                } else if !shelf.playlists.isEmpty {
+                    VideoShelfRow(shelf: VideoShelf(id: shelf.id, title: shelf.title, playlists: shelf.playlists))
+                }
             }
         } else if shelves.count == 1, shelves[0].playlists.isEmpty {
             if shelves[0].id == VideoAPI.HomePage.weeklyID {

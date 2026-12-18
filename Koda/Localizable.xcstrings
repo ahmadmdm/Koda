@@ -2,6 +2,10 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Trending today": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "رائج اليوم" } } } },
+    "Show all": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "عرض الكل" } } } },
+    "Resume": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "متابعة" } } } },
+    "Rank %lld": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "المركز %lld" } } } },
     "Popular videos this week": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مقاطع شائعة هذا الأسبوع" } } } },
     "Playback source": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مصدر التشغيل" } } } },
     "Direct from YouTube": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مباشرة من يوتيوب" } } } },

@@ -28,6 +28,32 @@ struct VisualSnapshotTests {
         try image.pngData()?.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name + ".png"))
     }
 
+    @Test func trendingShowcase() async throws {
+        guard outDir != nil else { return }
+        let shelves = VideoAPI.parseShelves(try Fixture.json("video_topic_hype_ar"))
+        let shelf = try #require(shelves.first)
+        let previous = try #require(shelves.last?.videos.first)
+        let entry = VideoEntry(video: previous, date: .now, position: 310, duration: 600)
+        for large in [false, true] {
+            let view = NavigationStack {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        TrendingResume(entry: entry)
+                        TrendingShowcase(shelf: shelf)
+                    }
+                }
+                .background { TrendingStyle.Background() }
+            }
+            .environment(AppState.current ?? AppState())
+            .environment(LibraryStore.shared).environment(VideoPlayerModel.shared)
+            .environment(\.locale, Locale(identifier: "ar_SA"))
+            .environment(\.layoutDirection, .rightToLeft)
+            .dynamicTypeSize(large ? .accessibility1 : .large)
+            .tint(TrendingStyle.accent)
+            try await snapshot(view, name: large ? "bronze-large" : "bronze-dark", dark: !large)
+        }
+    }
+
     @Test func playbackSource() async throws {
         guard outDir != nil else { return }
         for dark in [false, true] {

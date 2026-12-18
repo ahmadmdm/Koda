@@ -47,7 +47,7 @@ struct MiniPlayer: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if placement != .inline {
-                MiniProgress(color: .accentColor) { (player.currentTime, player.duration) }
+                MiniProgress { (player.currentTime, player.duration) }
                     .padding(.horizontal, 18)
             }
         }
@@ -88,7 +88,7 @@ struct VideoMiniPlayer: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             if placement != .inline, video.current?.isLive != true {
-                MiniProgress(color: theme.isClassic ? ClassicPalette.red : .accentColor) { (video.elapsed, video.duration) }
+                MiniProgress(color: theme.isClassic ? ClassicPalette.red : nil) { (video.elapsed, video.duration) }
                     .padding(.horizontal, 18)
             }
         }
@@ -99,7 +99,7 @@ struct VideoMiniPlayer: View {
 
 /// Isolate clock updates from artwork, labels and controls. Video time comes from AVPlayer.
 private struct MiniProgress: View {
-    let color: Color
+    var color: Color? = nil
     let timing: () -> (Double, Double)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -111,7 +111,8 @@ private struct MiniProgress: View {
                 GeometryReader { g in
                     Capsule().fill(.secondary.opacity(0.2))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(color).frame(width: g.size.width * fraction)
+                            Capsule().fill(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.tint))
+                                .frame(width: g.size.width * fraction)
                         }
                 }
                 .frame(height: 2)

@@ -76,6 +76,7 @@ struct AppScene: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
     @AppStorage("onboarded") private var onboarded = false
+    @StoredVideoTheme private var videoTheme
 
     var body: some View {
         RootView()
@@ -101,6 +102,10 @@ struct AppScene: View {
     }
 
     private var tint: Color {
+        if app.mode == .video, app.tab == .home, app.paths[.home]?.isEmpty == true,
+           !videoTheme.isClassic, VideoFeedStore.shared.topic == .hype {
+            return TrendingStyle.accent
+        }
         let p = Palette(rawValue: palette) ?? .violet
         if p == .artwork, let c = ArtworkTint.shared.color { return c }
         return p.color
