@@ -39,6 +39,7 @@ extension View {
 struct VideoGrid: View {
     var videos: [Video]
     var spacing: CGFloat = 22
+    var queue: [Video]? = nil
     @Environment(\.videoTheme) private var theme
 
     var body: some View {
@@ -49,7 +50,7 @@ struct VideoGrid: View {
                   ? [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)]
                   : [GridItem(.flexible())],
                   alignment: .leading, spacing: spacing) {
-            ForEach(videos) { VideoCard(video: $0, queue: videos, edgeToEdge: edgeToEdge) }
+            ForEach(videos) { VideoCard(video: $0, queue: queue ?? videos, edgeToEdge: edgeToEdge) }
         }
         .padding(.horizontal, edgeToEdge ? 0 : nil)
     }

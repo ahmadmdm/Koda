@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Rank is the position on YouTube's first shelf before local visibility filters.
+/// Position in the selected list before local visibility filters. Local picks are labelled separately.
 /// The weekly search is a backup and has no official rank.
 nonisolated struct TrendingItem: Identifiable, Sendable {
     let video: Video
@@ -90,7 +90,11 @@ struct TrendingShowcase: View {
     @AppStorage(HideShorts.key) private var hideShorts = false
 
     private var title: LocalizedStringKey {
-        shelf.id == VideoAPI.HomePage.weeklyID ? "Popular videos this week" : "Trending today"
+        switch shelf.id {
+        case VideoAPI.HomePage.weeklyID: "Popular videos this week"
+        case VideoAPI.HomePage.localID: "Popular in \(VideoMarket.current.name)"
+        default: "Trending today"
+        }
     }
 
     var body: some View {
@@ -100,8 +104,13 @@ struct TrendingShowcase: View {
             VStack(alignment: .leading, spacing: 14) {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
                 layout {
-                    Text(title).font(KodaFont.sans(26, .bold, .title)).accessibilityAddTraits(.isHeader)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(KodaFont.sans(24, .bold, .title)).accessibilityAddTraits(.isHeader)
+                        if shelf.id == VideoAPI.HomePage.localID {
+                            Text("Weekly picks by topic and views").font(KodaFont.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if items.count > 3 {
                         NavigationLink {
                             TrendingList(shelf: shelf).navigationTitle(title)

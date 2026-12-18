@@ -2,6 +2,15 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Popular in %@": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "رائج في %@" } } } },
+    "Discover in %@": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "اكتشف في %@" } } } },
+    "Weekly picks by topic and views": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مختارات الأسبوع حسب الموضوع والمشاهدات" } } } },
+    "Trending source": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مصدر المقاطع الرائجة" } } } },
+    "YouTube Hype": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "قائمة يوتيوب" } } } },
+    "Picked for you": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مختارات لك" } } } },
+    "A mix of channels based on your interests": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "قنوات متنوعة حسب اهتماماتك" } } } },
+    "Entertainment": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "ترفيه" } } } },
+    "Vlogs": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يوميات" } } } },
     "Trending today": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "رائج اليوم" } } } },
     "Show all": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "عرض الكل" } } } },
     "Resume": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "متابعة" } } } },
@@ -55,7 +64,6 @@
     "Clear all searches?": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مسح كل عمليات البحث؟" } } } },
     "Recent music and video searches in this profile are removed from this iPhone.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "ستُحذف عمليات البحث الأخيرة في الموسيقى والفيديو لهذا الملف الشخصي من هذا الآيفون." } } } },
     "Recent searches are kept on this iPhone for each profile, and not while incognito is on.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تُحفظ عمليات البحث الأخيرة على هذا الآيفون لكل ملف شخصي، ولا تُحفظ أثناء التصفح المخفي." } } } },
-    "YouTube sees this connection (often the mobile carrier's network) as coming from %@, where this song may not be available. On another network (Wi-Fi) it may play.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يرى يوتيوب أن هذا الاتصال (وغالبًا شبكة شركة الجوال) قادم من %@، وقد لا تكون هذه الأغنية متاحة هناك. قد تعمل على شبكة أخرى (Wi-Fi)." } } } },
     "Living background": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "خلفية حيّة" } } } },
     "App icon": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "أيقونة التطبيق" } } } },
     "Gold": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "ذهبي" } } } },
@@ -10558,16 +10566,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "日本語"
-          }
-        }
-      }
-    },
-    "YouTube sees your connection as coming from %@, where this may be blocked. A VPN, proxy or custom DNS (such as NextDNS or Hiddify) can cause this: turn it off for YouTube.": {
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "يرى يوتيوب أن اتصالك قادم من %@، وقد يكون هذا المحتوى محجوبًا هناك. قد يكون السبب VPN أو بروكسي أو DNS مخصص (مثل NextDNS أو Hiddify): أوقفه ليوتيوب."
           }
         }
       }

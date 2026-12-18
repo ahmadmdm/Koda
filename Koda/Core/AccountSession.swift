@@ -131,8 +131,7 @@ nonisolated final class AccountSession: @unchecked Sendable {
         }
         if outcome == true {
             // Signed out until now (nothing could be read): the anonymous visitor token isn't this account's.
-            UserDefaults.standard.removeObject(forKey: "visitorData")
-            UserDefaults.standard.removeObject(forKey: "visitorDataAt")
+            InnerTube.shared.invalidateVisitor()
             NotificationCenter.default.post(name: Self.didChange, object: nil)
         }
         return outcome != false
@@ -256,8 +255,7 @@ nonisolated final class AccountSession: @unchecked Sendable {
         }
         if changedIdentity {
             // The visitor token is the anti-bot identity: never replay one account's under another.
-            UserDefaults.standard.removeObject(forKey: "visitorData")
-            UserDefaults.standard.removeObject(forKey: "visitorDataAt")
+            InnerTube.shared.invalidateVisitor()
         }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
     }

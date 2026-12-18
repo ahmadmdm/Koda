@@ -96,8 +96,9 @@ import Testing
     /// Opt in with TEST_RUNNER_KODA_DIRECT_PROBE=1. Never print signed queries.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["KODA_DIRECT_PROBE"] == "1"))
     @MainActor func liveMediaOrigins() async throws {
+        let id = ProcessInfo.processInfo.environment["KODA_MEDIA_ID"] ?? "jNQXAC9IVRw"
         for purpose in [InnerTube.StreamPurpose.audio, .video] {
-            let info = try await InnerTube.shared.player(videoId: "jNQXAC9IVRw", purpose: purpose)
+            let info = try await InnerTube.shared.player(videoId: id, purpose: purpose)
             let url = try #require(purpose == .audio ? info.audioURL : info.hlsURL ?? info.progressiveURL)
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.setValue(InnerTube.userAgent(for: url), forHTTPHeaderField: "User-Agent")
@@ -125,6 +126,20 @@ import Testing
                 try await Task.sleep(for: .milliseconds(100))
             }
             let played = player.currentTime().seconds
+            if ProcessInfo.processInfo.environment["KODA_MEDIA_ID"] != nil, info.duration > 60, !info.isLive {
+                let target = info.duration / 2
+                let sought = await player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                                               toleranceBefore: .zero, toleranceAfter: .zero)
+                try #require(sought)
+                player.play()
+                for _ in 0..<150 {
+                    if player.currentTime().seconds > target + 0.5 || item.status == .failed { break }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let resumed = player.currentTime().seconds
+                print("MEDIA_SEEK \(purpose) target=\(target) seconds=\(resumed)")
+                #expect(resumed > target + 0.5)
+            }
             let origins = item.accessLog()?.events.compactMap { $0.uri.flatMap(URL.init(string:)) } ?? []
             let hosts = Set(origins.compactMap(\.host))
             print("MEDIA_PLAY \(purpose) seconds=\(played) hosts=\(hosts)")

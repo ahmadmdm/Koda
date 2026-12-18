@@ -195,11 +195,21 @@ struct VideoHomeView: View {
 
     private var topic: VideoTopic { store.topic }
     private var cinematic: Bool { topic == .hype && !theme.isClassic }
+    @State private var originalLeaderboard = false
+    private var market: VideoMarket { .current }
+    private var shortsQuery: String {
+        let base = topic.shortsQuery(language: market.language)
+        if topic == .hype || topic.source == .forYou { return base + " " + market.searchName }
+        return base
+    }
 
     private var key: String {
         _ = (languageSetting, regionSetting)
-        return VideoFeedStore.homeKey(topic: store.topic.id, account: account.active?.id.uuidString,
-                                      language: InnerTube.shared.language, region: InnerTube.shared.region)
+        var source = topic.id
+        if topic == .hype { source += originalLeaderboard ? "-youtube" : "-local" }
+        if topic.source == .forYou { source += "-v2-" + (library.activeProfile?.id.uuidString ?? "default") }
+        return VideoFeedStore.homeKey(topic: source, account: account.active?.id.uuidString,
+                                      language: market.language, region: market.region)
     }
 
     /// Continue watching as of Home's last load, with each entry's latest progress.
@@ -242,8 +252,16 @@ struct VideoHomeView: View {
                         .padding(.horizontal)
                     }
                 }
+                if topic == .hype {
+                    Picker("Trending source", selection: $originalLeaderboard) {
+                        Text(verbatim: market.name).tag(false)
+                        Text("YouTube Hype").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                }
                 let continueWatching = continueWatching
-                if topic.source == .forYou, !continueWatching.isEmpty {
+                if topic.source == .forYou, continueWatching.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Continue watching").font(theme.font.title3Bold).padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -255,11 +273,11 @@ struct VideoHomeView: View {
                 }
                 OfflineBanner(date: store.cachedAt[key])
                 // The same snapshot as the row: it doesn't come and go as a video opens and minimizes.
-                if let first = continueWatching.first {
+                if let first = continueWatching.first, topic.source != .forYou || continueWatching.count == 1 {
                     if cinematic { TrendingResume(entry: first) } else { ContinueCard(videoEntry: first) }
                 }
-                if !cinematic && !hideShorts {
-                    ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
+                if !cinematic && !hideShorts && topic.source != .forYou {
+                    ShortsShelf(source: .search(shortsQuery))
                 }
                 feed(key: key)
                 moreSection(key: key)
@@ -292,6 +310,8 @@ struct VideoHomeView: View {
                 await load(key: key)
             }
         }
+        .onChange(of: regionSetting) { _, _ in originalLeaderboard = false }
+        .onChange(of: library.activeProfile?.id) { _, _ in snapshotContinueWatching() }
         .onChange(of: network.isOnline) { _, online in
             if online { revisit() }
         }
@@ -360,7 +380,7 @@ struct VideoHomeView: View {
     }
 
     private func loadMore(key: String) async {
-        guard store.feeds[key] != nil, !store.moreLoading.contains(key), !store.moreDone.contains(key) else { return }
+        guard key == self.key, store.feeds[key] != nil, !store.moreLoading.contains(key), !store.moreDone.contains(key) else { return }
         let topic = topic
         let loadedAt = store.loadedAt[key]
         // The offline copy doesn't persist YouTube's short-lived continuation token.
@@ -372,8 +392,8 @@ struct VideoHomeView: View {
         do {
             let videos: [Video]
             let next: String?
-            if weekly || topic == .hype {
-                (videos, next) = try await VideoAPI.weeklyVideos(continuation: store.moreTokens[key])
+            if weekly || topic == .hype || topic.source == .forYou {
+                (videos, next) = try await VideoAPI.weeklyVideos(market: market, continuation: store.moreTokens[key])
             } else {
                 let page = try await VideoAPI.search(topic.feedQuery(language: InnerTube.shared.language),
                                                      filter: .videos, continuation: store.moreTokens[key])
@@ -381,9 +401,10 @@ struct VideoHomeView: View {
                 next = page.1
             }
             // A refresh may have switched between the leaderboard and weekly feed.
-            guard !Task.isCancelled, store.loadedAt[key] == loadedAt else { return }
+            guard !Task.isCancelled, key == self.key, store.loadedAt[key] == loadedAt else { return }
             let known = Set((store.feeds[key] ?? []).flatMap { $0.videos.map(\.id) } + (store.more[key] ?? []).map(\.id))
-            let fresh = videos.filter { !known.contains($0.id) && !library.isHidden($0) }
+            let watched = topic.source == .forYou ? Set(library.data.videoHistory.prefix(100).map(\.id)) : []
+            let fresh = videos.filter { !known.contains($0.id) && !watched.contains($0.id) && !library.isHidden($0) }
             store.more[key, default: []] += fresh
             store.moreTokens[key] = next?.isEmpty == false ? next : nil
             if store.moreTokens[key] == nil || fresh.isEmpty { store.moreDone.insert(key) }
@@ -408,10 +429,30 @@ struct VideoHomeView: View {
                 EmptyState("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
             }
+        } else if topic.source == .forYou, let first = shelves.first {
+            let discovery = first.id == "discover"
+            VStack(alignment: .leading, spacing: 5) {
+                Label {
+                    if discovery { Text("Discover in \(market.name)") } else { Text("Picked for you") }
+                } icon: {
+                    Image(systemName: discovery ? "globe" : "sparkles").foregroundStyle(.tint)
+                }
+                .font(theme.font.title2).accessibilityAddTraits(.isHeader)
+                if !discovery {
+                    Text("A mix of channels based on your interests")
+                        .font(theme.font.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+            VideoGrid(videos: Array(first.videos.prefix(3)), queue: first.videos)
+            if !hideShorts { ShortsShelf(source: .search(shortsQuery)) }
+            if first.videos.count > 3 {
+                VideoGrid(videos: Array(first.videos.dropFirst(3)), queue: first.videos)
+            }
         } else if cinematic, let first = store.feeds[key]?.first, !first.videos.isEmpty {
             TrendingShowcase(shelf: first)
             if !hideShorts {
-                ShortsShelf(source: .search(topic.shortsQuery(language: InnerTube.shared.language)))
+                ShortsShelf(source: .search(shortsQuery))
             }
             // The spotlight replaces only the first row's videos. Preserve playlists and all categories.
             ForEach(shelves) { shelf in
@@ -434,17 +475,30 @@ struct VideoHomeView: View {
 
     private func load(key: String) async {
         guard network.isOnline else { return }
+        guard key == self.key else { return }
         let topic = topic
+        let market = market
         store.loadingKey = key
         defer { if store.loadingKey == key { store.loadingKey = nil } }
         do {
             let page: VideoAPI.HomePage
-            if topic.source == .forYou, AccountAPI.isSignedIn, let home = try? await AccountAPI.videoHome(), !home.isEmpty {
-                page = VideoAPI.HomePage(shelves: [VideoShelf(id: "home", title: nil, videos: home)])
+            if topic.source == .forYou {
+                let follows = library.subscriptions(for: account.active)
+                var preferences = VideoPreferences(
+                    history: library.data.videoHistory, likes: library.data.likedVideos,
+                    follows: follows, hiddenVideos: library.data.hiddenVideos,
+                    hiddenChannels: library.data.hiddenChannels, hideShorts: hideShorts)
+                let uploadsKey = VideoFeedStore.subscriptionKey(follows: follows.map(\.id), account: account.active?.id.uuidString)
+                if store.subscriptionKey == uploadsKey {
+                    preferences.recentUploads = Array(store.subscriptionFeed.prefix(12))
+                }
+                page = try await VideoAPI.forYou(preferences, market: market, signedIn: AccountAPI.isSignedIn)
+            } else if topic == .hype && originalLeaderboard {
+                page = try await VideoAPI.hypePage()
             } else {
-                page = try await VideoAPI.feed(topic: topic, seeds: library.data.videoHistory.prefix(3).map(\.video.id))
+                page = try await VideoAPI.feed(topic: topic, seeds: [])
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, key == self.key else { return }
             store.replaceHome(page, key: key)
             offline.saveVideoHome(page.shelves, key: key)
             store.cachedAt[key] = nil

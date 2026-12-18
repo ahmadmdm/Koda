@@ -13,6 +13,7 @@ final class NetworkStatus {
     private(set) var isExpensive = false
     private(set) var isWiFi = false
 
+    @ObservationIgnored private var lastPath: NWPath?
     @ObservationIgnored private let monitor = NWPathMonitor()
     @ObservationIgnored private let queue = DispatchQueue(label: "com.koda.network")
 
@@ -23,6 +24,10 @@ final class NetworkStatus {
             let wifi = path.usesInterfaceType(.wifi)
             AppLog.event(.network, "path \(path.status) wifi=\(wifi) cellular=\(path.usesInterfaceType(.cellular)) expensive=\(expensive) constrained=\(path.isConstrained)")
             Task { @MainActor in
+                if let previous = self?.lastPath, previous != path {
+                    InnerTube.shared.invalidateVisitor()
+                }
+                self?.lastPath = path
                 self?.isOnline = online
                 self?.isExpensive = expensive
                 self?.isWiFi = wifi

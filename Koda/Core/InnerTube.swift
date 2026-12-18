@@ -43,31 +43,71 @@ nonisolated final class InnerTube: Sendable {
 
     // MARK: Visitor identity
 
-    private static let visitorKey = "visitorData", visitorAtKey = "visitorDataAt"
-
-    /// The visitor_id request under way: every caller that finds the token missing or old at once
-    /// (a launch after six hours fires a dozen Home and player requests together) shares this one.
-    private let visitorFetch = Mutex<Task<String?, Never>?>(nil)
-
-    func visitorData(forceNew: Bool = false) async -> String {
-        let defaults = UserDefaults.standard
-        if !forceNew, let token = defaults.string(forKey: Self.visitorKey),
-           Date().timeIntervalSince1970 - defaults.double(forKey: Self.visitorAtKey) < 6 * 3600 {
-            return token
-        }
-        let task = visitorFetch.withLock { running -> Task<String?, Never> in
-            if let running { return running }
-            let task = Task { await self.fetchVisitorData() }
-            running = task
-            return task
-        }
-        let token = await task.value
-        visitorFetch.withLock { if $0 == task { $0 = nil } }
-        return token ?? defaults.string(forKey: Self.visitorKey) ?? ""
+    /// Tokens and resolved URLs are valid only for this network, account and content region.
+    nonisolated struct StreamScope: Sendable, Equatable {
+        let region: String
+        let generation: UInt64
     }
 
-    private func fetchVisitorData() async -> String? {
-        let defaults = UserDefaults.standard
+    private struct VisitorState: Sendable {
+        var generation: UInt64 = 0
+        var region: String?
+        var token: String?
+        var expiry = Date.distantPast
+        var task: Task<String?, Never>?
+    }
+    private let visitor = Mutex(VisitorState())
+
+    var streamScope: StreamScope {
+        StreamScope(region: region, generation: visitor.withLock { $0.generation })
+    }
+
+    func invalidateVisitor() {
+        visitor.withLock { state in
+            state.task?.cancel()
+            state = VisitorState(generation: state.generation &+ 1)
+        }
+        verifiedVisitor.withLock { $0 = nil }
+    }
+
+    /// Share the pending request. No visitor data survives an app restart or a network handoff.
+    func visitorData(forceNew: Bool = false) async -> String {
+        var refresh = forceNew
+        while !Task.isCancelled {
+            let requestedRegion = region
+            let result = visitor.withLock { state -> (token: String?, pending: Task<String?, Never>?, generation: UInt64) in
+                if let previous = state.region, previous != requestedRegion {
+                    state.task?.cancel()
+                    state = VisitorState(generation: state.generation &+ 1, region: requestedRegion)
+                }
+                state.region = requestedRegion
+                if let task = state.task { return (nil, task, state.generation) }
+                if !refresh, state.expiry > .now, let token = state.token {
+                    return (token, nil, state.generation)
+                }
+                state.token = nil
+                let task = Task { await self.fetchVisitorData(region: requestedRegion) }
+                state.task = task
+                return (nil, task, state.generation)
+            }
+            guard let pending = result.pending else { return result.token ?? "" }
+            let token = await pending.value
+            let current = visitor.withLock { state -> Bool in
+                guard state.generation == result.generation else { return false }
+                if state.task == pending {
+                    state.task = nil
+                    state.token = token
+                    state.expiry = Date().addingTimeInterval(6 * 3600)
+                }
+                return true
+            }
+            if current && requestedRegion == region { return token ?? "" }
+            refresh = false
+        }
+        return ""
+    }
+
+    private func fetchVisitorData(region: String) async -> String? {
         let body: [String: Any] = ["context": ["client": ["clientName": "WEB", "clientVersion": Self.webVersion, "hl": "en", "gl": region]]]
         var request = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")!)
         request.httpMethod = "POST"
@@ -78,8 +118,6 @@ nonisolated final class InnerTube: Sendable {
            let token = J(data: data).path("responseContext.visitorData").string?
                .replacingOccurrences(of: "%3D", with: "=").replacingOccurrences(of: "%3d", with: "="),
            !token.isEmpty {
-            defaults.set(token, forKey: Self.visitorKey)
-            defaults.set(Date().timeIntervalSince1970, forKey: Self.visitorAtKey)
             return token
         }
         return nil
@@ -146,11 +184,11 @@ nonisolated final class InnerTube: Sendable {
 
     /// `anonymous` sends the request without the signed-in account (public pages that the account's
     /// own view of returns empty).
-    func web(_ endpoint: String, _ body: [String: Any], anonymous: Bool = false) async throws -> J {
+    func web(_ endpoint: String, _ body: [String: Any], anonymous: Bool = false, market: VideoMarket? = nil) async throws -> J {
         let vd = await visitorData()
         var b = body
         b["context"] = ["client": ["clientName": "WEB", "clientVersion": Self.webVersion,
-                                   "hl": language, "gl": region, "visitorData": vd]]
+                                   "hl": market?.language ?? language, "gl": market?.region ?? region, "visitorData": vd]]
         return try await post("https://www.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false", body: b,
                               signedInOrigin: anonymous ? nil : "https://www.youtube.com", headers: [
             "User-Agent": Self.browserUA, "Origin": "https://www.youtube.com", "Referer": "https://www.youtube.com/",
@@ -215,7 +253,7 @@ nonisolated final class InnerTube: Sendable {
     /// 2. NewPipe Extractor's chain (`NewPipeClients`), each client under an identity minted for it,
     ///    bounded by `NewPipeClients.budget`;
     /// 3. ANDROID_VR and IOS as the last resort (their URLs are often cut off after about 1 MB).
-    /// Only a reason every client agrees on (age, region, private) is reported.
+    /// Surface a refusal from the player without deriving a country from visitor data.
     /// `quick` asks visionOS once, for probing alternates where a refusal is the expected answer.
     @concurrent func player(videoId: String, purpose: StreamPurpose = .audio, quick: Bool = false) async throws -> StreamInfo {
         var lastError: Error = InnerTubeError.noStream
@@ -226,7 +264,7 @@ nonisolated final class InnerTube: Sendable {
                 let root = try await player(videoId: videoId, client: client, visitorData: vd)
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
-                    lastError = InnerTubeError.unplayable(root.path("playabilityStatus.reason").string ?? status)
+                    lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
                     logRefusal(client.name, videoId: videoId, status: status, root: root)
                     return nil
                 }
@@ -268,9 +306,6 @@ nonisolated final class InnerTube: Sendable {
             for client in Self.nativeFallbacks {
                 if let info = try await attempt(client, freshToken: false) { return info }
             }
-        }
-        if case InnerTubeError.unplayable(let reason) = lastError, let hint = await connectionCountryHint() {
-            throw InnerTubeError.unplayable(reason + "\n" + hint)
         }
         throw lastError
     }
@@ -327,7 +362,7 @@ nonisolated final class InnerTube: Sendable {
                                           headers: headers)
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
-                    lastError = InnerTubeError.unplayable(root.path("playabilityStatus.reason").string ?? status)
+                    lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
                     logRefusal(name, videoId: videoId, status: status, root: root)
                     continue
                 }
@@ -384,32 +419,14 @@ nonisolated final class InnerTube: Sendable {
         return Self.parseStream(root).progressiveURL
     }
 
-    /// The country YouTube places this connection in, from the visitorData it minted for it
-    /// (field 1 of its location message, e.g. `0a 02 53 41` = "SA").
-    func connectionCountry() async -> String? {
-        let vd = await visitorData()
-        guard let decoded = vd.removingPercentEncoding,
-              let data = Data(base64Encoded: decoded.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-                .padding(toLength: (decoded.count + 3) / 4 * 4, withPad: "=", startingAt: 0)) else { return nil }
-        let bytes = [UInt8](data)
-        for i in stride(from: bytes.count - 4, through: 0, by: -1) where bytes[i] == 0x0A && bytes[i + 1] == 0x02 {
-            let code = String(decoding: bytes[(i + 2)...(i + 3)], as: UTF8.self)
-            if code.allSatisfy({ $0.isASCII && $0.isUppercase }) { return code }
-        }
-        return nil
-    }
-
-    /// When a video is refused and YouTube sees the connection in another country than the
-    /// iPhone's region, say so instead of only "unavailable". The usual cause is the address itself: some
-    /// mobile carriers' addresses are placed abroad by YouTube's geolocation (a DNS service only answers
-    /// names and does not change where the traffic comes from), or a VPN/proxy.
-    private func connectionCountryHint() async -> String? {
-        guard let country = await connectionCountry(), country != region else { return nil }
-        return Self.countryHint(name: Locale.current.localizedString(forRegionCode: country) ?? country)
-    }
-
-    nonisolated static func countryHint(name: String) -> String {
-        String(localized: "YouTube sees this connection (often the mobile carrier's network) as coming from \(name), where this song may not be available. On another network (Wi-Fi) it may play.")
+    /// Visitor data is opaque. Give the reason YouTube actually supplied for this item.
+    static func refusal(_ root: J, status: String) -> String {
+        let playability = root["playabilityStatus"]
+        let message = playability.path("errorScreen.playerErrorMessageRenderer")
+        let reason = playability["reason"].string ?? message["reason"].text ?? status
+        guard let detail = message["subreason"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !detail.isEmpty, !reason.contains(detail) else { return reason }
+        return reason + "\n" + detail
     }
 
     private func player(videoId: String, client: PlayerClient, visitorData vd: String) async throws -> J {

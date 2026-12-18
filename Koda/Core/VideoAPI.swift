@@ -46,7 +46,7 @@ nonisolated enum VideoSort: String, CaseIterable, Identifiable, Sendable {
 ///
 /// YouTube retired its Trending page in 2025: `FEtrending`, `FEexplore` and `FEgaming` answer HTTP 400.
 /// Its Explore menu now opens the Hype leaderboard and one official topic channel per subject, and
-/// those pages follow the request's `gl`/`hl` (with gl=SA, hl=ar: Saudi Hype, Arabic news and sports).
+/// the leaderboard may ignore gl. The default regional tab makes explicit country searches.
 /// Hype can reject a browse request or return an empty leaderboard in some sessions.
 nonisolated struct VideoTopic: Hashable, Identifiable, Sendable {
     enum Source: Hashable, Sendable {
@@ -161,9 +161,10 @@ nonisolated enum VideoAPI {
         // requesting page one again and mistaking duplicates for the end of the feed.
         var weeklyContinuation: String? = nil
         static let weeklyID = "popular-week"
+        static let localID = "local-popular"
     }
 
-    /// Both the leaderboard and the backup are public, regional YouTube pages.
+    /// YouTube’s own leaderboard is available separately from local picks.
     /// A failed account-specific browse must not prevent opening the public leaderboard.
     static func hypePage(
         leaderboard: () async throws -> [VideoShelf] = {
@@ -186,43 +187,28 @@ nonisolated enum VideoAPI {
     }
 
     /// A separate label distinguishes recent popular search results from the official Hype ranking.
-    @concurrent static func weeklyVideos(continuation: String? = nil) async throws -> ([Video], String?) {
+    @concurrent static func weeklyVideos(market: VideoMarket = .current, category: VideoMarket.Category? = nil, continuation: String? = nil) async throws -> ([Video], String?) {
         let body: [String: String]
         if let continuation {
             body = ["continuation": continuation]
         } else {
             // Videos, published this week, sorted by views.
-            body = ["query": VideoTopic.hype.feedQuery(language: api.language), "params": "CAMSBAgDEAE%3D"]
+            body = ["query": market.query(category), "params": "CAMSBAgDEAE%3D"]
         }
-        let (results, token) = parseSearch(try await api.web("search", body, anonymous: true))
+        let (results, token) = parseSearch(try await api.web("search", body, anonymous: true, market: market))
         let videos = results.compactMap { if case .video(let v) = $0 { return v } else { return nil } }
-        return (videos, token)
+        return (market.prioritizeLocal(videos.filter(market.accepts)), token)
     }
 
     /// The shelves of a Home topic. A feed without titled rows (For You, a search) is one untitled shelf.
     @concurrent static func feed(topic: VideoTopic, seeds: [String]) async throws -> HomePage {
         switch topic.source {
         case .forYou:
-            var videos: [Video] = []
-            for seed in seeds.prefix(3) {
-                try Task.checkCancellation()
-                if let details = try? await watch(seed) { videos += details.related }
-            }
-            if videos.count < 8 {
-                do {
-                    let page = try await hypePage()
-                    if videos.isEmpty, page.shelves.first?.id == HomePage.weeklyID { return page }
-                    videos += page.shelves.flatMap(\.videos)
-                } catch {
-                    try Task.checkCancellation()
-                    if videos.isEmpty { throw error }
-                }
-            }
-            var seen = Set<String>()
-            let unique = videos.filter { seen.insert($0.id).inserted }.shuffled()
-            return HomePage(shelves: [VideoShelf(id: "for-you", title: nil, videos: unique)])
+            var preferences = VideoPreferences()
+            preferences.seeds = seeds
+            return try await forYou(preferences, market: .current, signedIn: AccountAPI.isSignedIn)
         case .browse(VideoTopic.hypeBrowseId):
-            return try await hypePage()
+            return try await regionalPage(.current)
         case .browse(let browseId):
             return HomePage(shelves: parseShelves(try await api.web("browse", ["browseId": browseId])))
         case .search(let en, let ar):

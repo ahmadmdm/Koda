@@ -496,8 +496,6 @@ final class ClipSplitter {
         }
     }
 
-    nonisolated private struct SessionBox: @unchecked Sendable { let session: AVAssetExportSession }
-
     /// Writes each part of `plan` from `source` into `folder` as an `.mp4` (passthrough when the source
     /// allows it, re-encoded otherwise), checks it, and returns the parts written.
     @concurrent nonisolated static func exportParts(of source: URL, plan: [ClipPlan.Part], names: [String], into folder: URL,
@@ -514,6 +512,8 @@ final class ClipSplitter {
         var written: [ClipPart] = []
         for (index, part) in plan.enumerated() {
             try Task.checkCancellation()
+            // Very short exports can finish while AVFoundation initializes its states iterator
+            // and trap inside ProgressStates. Report part boundaries, finishing only after validation.
             progress(part.number, 0)
             let range = ClipPlan.timeRange(of: part, isLast: index == plan.count - 1, assetDuration: assetDuration)
             let output = folder.appendingPathComponent(names[index])
@@ -525,15 +525,8 @@ final class ClipSplitter {
                 session.timeRange = range
                 session.shouldOptimizeForNetworkUse = true
                 try? FileManager.default.removeItem(at: partial)
-                let box = SessionBox(session: session)
-                let monitor = Task {
-                    for await state in box.session.states(updateInterval: 0.25) {
-                        if case .exporting(let p) = state { progress(part.number, p.fractionCompleted) }
-                    }
-                }
                 do {
                     try await session.export(to: partial, as: .mp4)
-                    monitor.cancel()
                     let check = AVURLAsset(url: partial)
                     let hasVideo = try await !check.loadTracks(withMediaType: .video).isEmpty
                     let hasAudio = try await !check.loadTracks(withMediaType: .audio).isEmpty
@@ -545,7 +538,6 @@ final class ClipSplitter {
                     written.append(ClipPart(number: part.number, fileName: names[index], start: part.start, duration: length, bytes: bytes))
                     done = true
                 } catch {
-                    monitor.cancel()
                     try? FileManager.default.removeItem(at: partial)
                     if Task.isCancelled || error is CancellationError { throw CancellationError() }
                     clipLog.error("part \(part.number) with \(preset, privacy: .public) failed: \(String(describing: error), privacy: .public)")
