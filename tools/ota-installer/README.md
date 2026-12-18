@@ -124,3 +124,11 @@ with `rcodesign` (Linux), and serves an `itms-services://` install page.
 - **UDIDs** are stored upper case and compared case-insensitively (`ota/udid.py`); older rows are migrated at start.
 - **Apple's `Retry-After`** is honoured up to 120 s per retry.
 - **If the app's targets or entitlements change:** run `scripts/sync_project_config.py` and redeploy.
+
+## تطبيق Lumen المصاحب
+
+يقرأ خادم التوقيع النسخة الاختيارية من `data/uploads/Lumen.ipa` على الخادم. يضعها المشغّل عبر SSH بعد التحقق من الحزمة. لا ترفعها إلى GitHub ولا تضعها مكان `base.ipa`. يتوقع الخادم تطبيق iPhone واحدًا بمعرّف `app.lumen.player` ويعيد توقيعه بمعرّف التوزيع `com.koda.lumen.t45n44` وملف مستقل للأجهزة المعتمدة نفسها. لا يضع فيه مفتاح تحديث A!.
+
+عند تغيير الأجهزة أو إعادة بناء الإصدار، يتحقق الخادم من توقيع التطبيقين قبل تحويل روابط التنزيل إلى الإصدار الجديد. تعطل أي توقيع يبقي الإصدار المنشور السابق. لتحديث Lumen فقط، استبدل الملف بطريقة ذرية ثم اختر إعادة البناء من لوحة الإدارة. لإيقاف إتاحته انقل الملف خارج مجلد الرفع وأعد البناء.
+
+تعرض صفحة التثبيت الجاهزة زرين. يتذكر Safari رابط الصفحة لمدة 90 يومًا عند فتحها، ويتحقق الخادم من حالة الطلب عند كل زيارة. يستطيع مستخدم A! فتح الإعدادات واختيار «تثبيت Lumen». يحصل التطبيق الموقّع على رابط مؤقت صالح لنصف ساعة ويطلب iOS تأكيد المستخدم.

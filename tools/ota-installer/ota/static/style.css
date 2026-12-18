@@ -60,3 +60,6 @@ pre { white-space: pre-wrap; word-break: break-word; direction: ltr; text-align:
 form.inline { display: inline; }
 footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 28px; }
 .center { text-align: center; }
+.companion { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
+.companion img { border-radius:14px; }
+.companion h2 { text-align:right; margin:0; }

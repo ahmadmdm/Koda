@@ -11,6 +11,7 @@ final class NetworkStatus {
 
     private(set) var isOnline = true
     private(set) var isExpensive = false
+    private(set) var isConstrained = false
     private(set) var isWiFi = false
 
     @ObservationIgnored private var lastPath: NWPath?
@@ -30,6 +31,7 @@ final class NetworkStatus {
                 self?.lastPath = path
                 self?.isOnline = online
                 self?.isExpensive = expensive
+                self?.isConstrained = path.isConstrained
                 self?.isWiFi = wifi
             }
         }

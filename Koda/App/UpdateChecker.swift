@@ -35,8 +35,10 @@ final class UpdateChecker {
         var itmsURL: String
         var publishedAt: String?
         var notes: String?
+        var lumenManifest: String? = nil
 
         enum CodingKeys: String, CodingKey {
+            case lumenManifest = "lumen_manifest"
             case version, build, notes
             case manifestURL = "manifest_url"
             case itmsURL = "itms_url"
@@ -65,6 +67,7 @@ final class UpdateChecker {
             manifestURL = try c.decode(String.self, forKey: .manifestURL)
             itmsURL = try c.decode(String.self, forKey: .itmsURL)
             publishedAt = try c.decodeIfPresent(String.self, forKey: .publishedAt)
+            lumenManifest = try c.decodeIfPresent(String.self, forKey: .lumenManifest)
             notes = try c.decodeIfPresent(String.self, forKey: .notes)
         }
 
@@ -156,7 +159,8 @@ final class UpdateChecker {
         let stamp = now()
         lastCheck = stamp
         defaults.set(stamp, forKey: Key.lastCheck)
-        guard let result else { return }  // network or server trouble: keep what we had, say nothing
+        guard var result else { return }  // network or server trouble: keep what we had, say nothing
+        result.lumenManifest = nil // Companion downloads always use a fresh, short-lived URL.
         if Self.isNewer(serverVersion: result.version, serverBuild: result.build,
                         currentVersion: currentVersion, currentBuild: currentBuild) {
             available = result

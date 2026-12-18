@@ -6,6 +6,15 @@
   <p class="muted">تطبيق موسيقى وفيديو للآيفون: استماع بجودة عالية، قوائم تشغيل، تنزيل، CarPlay وSiri وأداة على الشاشة الرئيسية.</p>
 </header>
 
+{% if build and build.lumen %}
+<section class="card">
+  <div class="companion"><img src="/static/lumen.png" alt="" width="60" height="60"><div>
+    <h2 dir="ltr">Lumen</h2><p class="muted">مشغّل فيديو للآيفون · <bdi>iOS {{ build.lumen.min_os }}+</bdi></p>
+  </div></div>
+  {% if returning %}<a class="btn" href="/i/{{ returning }}">فتح تطبيقاتي</a>
+  {% else %}<p>تسجيل واحد يكفي للتطبيقين. إذا سبق أن ثبّتّ <bdi>{{ title }}</bdi>، افتح رابط التثبيت السابق أو اختر «تثبيت Lumen» من إعدادات التطبيق المحدّث.</p>{% endif %}
+</section>
+{% endif %}
 <section class="card">
   <h2>كيف تثبّته؟</h2>
   <ol class="steps">

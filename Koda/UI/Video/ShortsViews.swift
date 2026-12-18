@@ -209,6 +209,8 @@ struct ShortVideoSurface: UIViewRepresentable {
 // MARK: Pager
 
 struct ShortsPagerView: View {
+    @StoredVideoTheme private var theme
+    private var classic: Bool { theme.isClassic && UIDevice.current.userInterfaceIdiom == .phone }
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var app
     @State private var feed: ShortsFeed
@@ -228,7 +230,8 @@ struct ShortsPagerView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(feed.items) { item in
                         ShortPageView(item: item, details: feed.details[item.id], player: players[item.id],
-                                      insets: geo.safeAreaInsets,
+                                      insets: EdgeInsets(top: geo.safeAreaInsets.top, leading: 0,
+                                                        bottom: geo.safeAreaInsets.bottom + (classic ? 62 : 0), trailing: 0),
                                       onComments: { comments = feed.details[item.id] },
                                       onChannel: { id in dismiss(); app.navigate(.channel(id)) },
                                       onLeave: leave)
@@ -251,8 +254,14 @@ struct ShortsPagerView: View {
                         .glassIconButton()
                         .accessibilityLabel("Close")
                     Spacer()
-                    Text("Shorts").font(KodaFont.headline).foregroundStyle(.white).shadow(radius: 4)
-                    Spacer()
+                    if classic {
+                        Button { leave { app.tab = .search; app.focusSearch += 1 } } label: {
+                            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.white).shadow(radius: 3).frame(width: 44, height: 44)
+                        }.accessibilityLabel("Search")
+                    } else {
+                        Text("Shorts").font(KodaFont.headline).foregroundStyle(.white).shadow(radius: 4)
+                        Spacer()
+                    }
                     Button { muted.toggle() } label: {
                         Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(KodaFont.headline).frame(width: 40, height: 40)
                     }
@@ -262,7 +271,11 @@ struct ShortsPagerView: View {
                 .padding(.horizontal)
             }
         }
+        .overlay(alignment: .bottom) {
+            if classic { ClassicDock(inShorts: true) { dismiss() }.padding(.bottom, 4) }
+        }
         .background(.black)
+        .environment(\.videoTheme, theme)
         .environment(\.colorScheme, .dark)
         .sheet(item: Binding(get: { comments.flatMap { d in d.commentsToken.map { CommentsSheetItem(token: $0, count: d.commentCount) } } },
                              set: { if $0 == nil { comments = nil } })) { c in
@@ -320,6 +333,7 @@ private struct CommentsSheetItem: Identifiable {
 }
 
 struct ShortPageView: View {
+    @Environment(\.videoTheme) private var theme
     var item: ShortItem
     var details: ShortDetails?
     var player: ShortPlayer?
@@ -362,7 +376,7 @@ struct ShortPageView: View {
         .contentShape(Rectangle())
         .onTapGesture { player?.togglePause() }
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(theme.isClassic ? 0.93 : 0.65)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 260).allowsHitTesting(false)
         }
         .overlay(alignment: .bottomLeading) { caption }
@@ -393,16 +407,26 @@ struct ShortPageView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    Button(library.isSubscribed(channel.id) ? "Subscribed" : "Subscribe") { library.toggleSubscription(channel) }
-                        .font(KodaFont.sans(12, .bold, .caption))
-                        .buttonStyle(library.isSubscribed(channel.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
-                        .controlSize(.small)
+                    if theme.isClassic {
+                        let subscribed = library.isSubscribed(channel.id)
+                        Button { library.toggleSubscription(channel) } label: {
+                            Text(subscribed ? "Subscribed" : "Subscribe").font(.subheadline.bold())
+                                .foregroundStyle(subscribed ? .white : .black)
+                                .padding(.horizontal, 13).frame(minHeight: 33)
+                                .background(subscribed ? Color(white: 0.2) : .white, in: Capsule())
+                        }.buttonStyle(.plain)
+                    } else {
+                        Button(library.isSubscribed(channel.id) ? "Subscribed" : "Subscribe") { library.toggleSubscription(channel) }
+                            .font(KodaFont.sans(12, .bold, .caption))
+                            .buttonStyle(library.isSubscribed(channel.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
+                            .controlSize(.small)
+                    }
                 }
             }
             let title = details?.title ?? item.title
-            if !title.isEmpty { Text(verbatim: title).font(KodaFont.subheadline).lineLimit(3) }
+            if !title.isEmpty { Text(verbatim: title).font(theme.font.subheadline).lineLimit(theme.isClassic ? 2 : 3) }
             let meta = [details?.views ?? item.views, details?.published].compactMap { $0 }.filter { !$0.isEmpty }
-            if !meta.isEmpty { Text(verbatim: meta.joined(separator: " • ")).font(KodaFont.caption).foregroundStyle(.white.opacity(0.75)) }
+            if !theme.isClassic && !meta.isEmpty { Text(verbatim: meta.joined(separator: " • ")).font(KodaFont.caption).foregroundStyle(.white.opacity(0.75)) }
         }
         .shadow(color: .black.opacity(0.5), radius: 3)
         .padding(.leading, 16)
@@ -411,9 +435,9 @@ struct ShortPageView: View {
     }
 
     private var actions: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: theme.isClassic ? 13 : 18) {
             let liked = library.isVideoLiked(item.id)
-            actionButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", details?.likes ?? String(localized: "Like")) {
+            actionButton(theme.isClassic ? (liked ? "heart.fill" : "heart") : (liked ? "hand.thumbsup.fill" : "hand.thumbsup"), details?.likes ?? String(localized: "Like")) {
                 library.toggleVideoLike(video)
             }
             // The visible label is the like count; VoiceOver hears what the button does.
@@ -421,12 +445,17 @@ struct ShortPageView: View {
             .accessibilityValue(details?.likes ?? "")
             .accessibilityAddTraits(liked ? .isSelected : [])
             if details?.commentsToken != nil {
-                actionButton("text.bubble.fill", details?.commentCount ?? String(localized: "Comments"), action: onComments)
+                actionButton(theme.isClassic ? "text.bubble" : "text.bubble.fill", details?.commentCount ?? String(localized: "Comments"), action: onComments)
                     .accessibilityLabel("Comments")
                     .accessibilityValue(details?.commentCount ?? "")
             }
+            if theme.isClassic {
+                actionButton(library.isInWatchLater(item.id) ? "bookmark.fill" : "bookmark", String(localized: "Save")) {
+                    library.toggleWatchLater(video)
+                }.accessibilityLabel("Watch Later")
+            }
             ShareLink(item: item.shareURL) {
-                actionLabel("arrowshape.turn.up.right.fill", String(localized: "Share"))
+                actionLabel(theme.isClassic ? "arrowshape.turn.up.right" : "arrowshape.turn.up.right.fill", String(localized: "Share"))
             }
             .buttonStyle(.plain)
             Menu {
@@ -457,6 +486,7 @@ struct ShortPageView: View {
         }
         .padding(.trailing, 12)
         .padding(.bottom, insets.bottom + 24)
+        .shadow(color: .black.opacity(theme.isClassic ? 0.55 : 0), radius: 4)
     }
 
     private func actionButton(_ icon: String, _ label: String?, action: @escaping () -> Void) -> some View {
@@ -465,10 +495,15 @@ struct ShortPageView: View {
 
     private func actionLabel(_ icon: String, _ label: String?) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: icon).font(KodaFont.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
-            if let label { Text(verbatim: label).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1).shadow(radius: 3) }
+            if theme.isClassic {
+                Image(systemName: icon).font(.system(size: 23, weight: .semibold)).frame(width: 44, height: label == nil ? 44 : 27)
+                if let label { Text(verbatim: label).font(.system(.footnote, weight: .semibold)).lineLimit(1) }
+            } else {
+                Image(systemName: icon).font(KodaFont.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
+                if let label { Text(verbatim: label).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1).shadow(radius: 3) }
+            }
         }
-        .frame(minWidth: 56)
+        .frame(minWidth: 56).contentShape(Rectangle())
     }
 }
 

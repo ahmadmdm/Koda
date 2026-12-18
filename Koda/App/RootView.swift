@@ -8,10 +8,54 @@ struct RootView: View {
     @Environment(NetworkStatus.self) private var network
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerNamespace
+    @StoredVideoTheme private var videoTheme
 
     var body: some View {
         @Bindable var app = app
         @Bindable var video = video
+        Group {
+            if app.mode == .video && videoTheme.isClassic && UIDevice.current.userInterfaceIdiom == .phone {
+                ClassicShell()
+            } else {
+                standardTabs
+            }
+        }
+        .fullScreenCover(isPresented: $app.showPlayer) {
+            PlayerView()
+                .navigationTransition(.zoom(sourceID: "player", in: playerNamespace))
+        }
+        .fullScreenCover(isPresented: $video.isPresented) {
+            WatchView()
+                // Clear behind the page, so pulling it down shows the app underneath.
+                .presentationBackground(.clear)
+        }
+        .fullScreenCover(item: $app.shorts) { ShortsPagerView(launch: $0) }
+        // The full-screen player presents its own copy; this one only shows when nothing covers the root.
+        .addToPlaylistPresenter(isActive: !app.showPlayer && !video.isPresented && app.shorts == nil)
+        .toastOverlay()
+        .background { KeyboardShortcutsLayer() }
+        .task(id: player.current?.id) { await artworkTint.update(from: player.current?.artwork) }
+        .task {
+            player.prepareRestoredSession()
+            consumeShare()
+            // Smart downloads waits for the first screen and for the network status to arrive.
+            try? await Task.sleep(for: .seconds(5))
+            SmartDownloads.shared.runIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { consumeShare(); SmartDownloads.shared.runIfNeeded() }
+        }
+        .onChange(of: network.isWiFi) { _, wifi in
+            if wifi { SmartDownloads.shared.runIfNeeded() }
+        }
+        .modifier(AccountPresenter())
+        // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep
+        // their own size and face.
+        .font(KodaFont.body)
+    }
+
+    @ViewBuilder private var standardTabs: some View {
+        @Bindable var app = app
         TabView(selection: $app.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack(path: app.path(.home)) {
@@ -71,38 +115,6 @@ struct RootView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $app.showPlayer) {
-            PlayerView()
-                .navigationTransition(.zoom(sourceID: "player", in: playerNamespace))
-        }
-        .fullScreenCover(isPresented: $video.isPresented) {
-            WatchView()
-                // Clear behind the page, so pulling it down shows the app underneath.
-                .presentationBackground(.clear)
-        }
-        .fullScreenCover(item: $app.shorts) { ShortsPagerView(launch: $0) }
-        // The full-screen player presents its own copy; this one only shows when nothing covers the root.
-        .addToPlaylistPresenter(isActive: !app.showPlayer && !video.isPresented && app.shorts == nil)
-        .toastOverlay()
-        .background { KeyboardShortcutsLayer() }
-        .task(id: player.current?.id) { await artworkTint.update(from: player.current?.artwork) }
-        .task {
-            player.prepareRestoredSession()
-            consumeShare()
-            // Smart downloads waits for the first screen and for the network status to arrive.
-            try? await Task.sleep(for: .seconds(5))
-            SmartDownloads.shared.runIfNeeded()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { consumeShare(); SmartDownloads.shared.runIfNeeded() }
-        }
-        .onChange(of: network.isWiFi) { _, wifi in
-            if wifi { SmartDownloads.shared.runIfNeeded() }
-        }
-        .modifier(AccountPresenter())
-        // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep
-        // their own size and face.
-        .font(KodaFont.body)
     }
 
     private func consumeShare() {

@@ -18,7 +18,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from . import access, certs, entitlements as ents, ipa, signer
+from . import access, certs, entitlements as ents, ipa, lumen, signer
 from .asc import ASCError
 from .db import DB, now
 from .udid import canon
@@ -167,6 +167,14 @@ class Pipeline:
                 raise JobError(f"The IPA contains bundles not in app_config.json: {unknown}. "
                                "Run scripts/sync_project_config.py and redeploy.")
 
+            companion = None
+            source = s.data_dir / "uploads" / "Lumen.ipa"
+            if source.is_file():
+                companion = lumen.prepare(source, work / "lumen")
+                bundle_ids.append(companion.bundle_id)
+                declared[companion.bundle_id] = {}
+            signing_targets = bundles + ([companion] if companion else [])
+
             # 5. profiles: reuse the current ones if nothing changed, else make new ones
             profiles, created = self._profiles(asc, ident, enabled, udids, bundle_ids)
 
@@ -182,7 +190,7 @@ class Pipeline:
             warnings: list[str] = []
             team = s.app_config["team_id"]
             entitlement_map, profile_bytes = {}, {}
-            for b in bundles:
+            for b in signing_targets:
                 data = (s.data_dir / "profiles" / profiles[b.bundle_id]["file"]).read_bytes()
                 p = ents.parse_profile(data)
                 if cert_der not in p.get("DeveloperCertificates", []):
@@ -194,8 +202,11 @@ class Pipeline:
                 self._note("warning: " + w)
             signer.sign_bundles(bundles, profile_bytes, entitlement_map, ident.key_path, ident.cert_path,
                                 work / "ent", s.rcodesign, team, ident.chain_path)
+            if companion:
+                signer.sign_bundles([companion], profile_bytes, entitlement_map, ident.key_path, ident.cert_path,
+                                    work / "lumen-ent", s.rcodesign, team, ident.chain_path)
             problems = []
-            for b in bundles:
+            for b in signing_targets:
                 sealed = {access.BUNDLE_KEY_FILE: key.encode()} if b.path == app else None
                 problems += signer.verify_bundle(b.path, entitlement_map[b.bundle_id], profile_bytes[b.bundle_id],
                                                  sealed=sealed)
@@ -219,10 +230,17 @@ class Pipeline:
                 "notes": str((db.get("base_ipa") or {}).get("notes") or ""),
                 "ota_key": True,  # OTAKey.txt is inside (the key itself is never stored with the build)
             }
+            if companion:
+                ipa.pack(work / "lumen", out / "Lumen.ipa")
+                build["lumen"] = {"bundle_id": companion.bundle_id,
+                                  "version": str(companion.info["CFBundleShortVersionString"]),
+                                  "build": str(companion.info["CFBundleVersion"]),
+                                  "min_os": str(companion.info.get("MinimumOSVersion", ""))}
+                self._note("verified Lumen for the same devices")
             previous = db.get("current_build")
             if previous:
                 db.put("previous_build", {k: previous.get(k) for k in ("id", "version", "build", "created",
-                                                                         "bundle_id")})
+                                                                         "bundle_id", "lumen")})
             db.put("current_build", build)
             self._note(f"published build {build['version']} ({build['build']}) for {len(udids)} devices")
         finally:

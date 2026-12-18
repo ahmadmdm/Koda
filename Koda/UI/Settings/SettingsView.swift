@@ -36,6 +36,9 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            if UpdateChecker.appKey != nil && (query.isEmpty || "Lumen لومِن لومين".localizedCaseInsensitiveContains(query)) {
+                Section { LumenInstallButton() }
+            }
             if matches(.account) { AccountSection() }
             ProfilesSettingsSection(query: query)
             if PrivacySettingsSection.matches(query) { PrivacySettingsSection() }

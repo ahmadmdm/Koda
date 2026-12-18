@@ -52,3 +52,47 @@ struct UpdateSettingsRow: View {
         .padding(.vertical, 2)
     }
 }
+
+/// Only the signed app can ask for a fresh, short-lived companion link. Never persist it.
+struct LumenInstallButton: View {
+    @State private var loading = false
+    @State private var failed = false
+
+    var body: some View {
+        if UpdateChecker.appKey != nil {
+            Button {
+                loading = true
+            } label: {
+                HStack {
+                    Label("Install Lumen", systemImage: "arrow.down.app")
+                    Spacer()
+                    if loading { ProgressView() }
+                }
+            }
+            .disabled(loading)
+            .task(id: loading) {
+                guard loading else { return }
+                defer { loading = false }
+                guard let manifest = await UpdateChecker.fetchLatest()?.lumenManifest,
+                      let url = Self.installURL(manifest), !Task.isCancelled else { failed = !Task.isCancelled; return }
+                failed = !(await UIApplication.shared.open(url))
+            }
+            .alert("Lumen is unavailable. Try again later.", isPresented: $failed) { Button("OK") {} }
+        }
+    }
+
+    nonisolated static func installURL(_ manifest: String) -> URL? {
+        guard let url = URLComponents(string: manifest), url.scheme == "https",
+              url.host == UpdateChecker.endpoint.host, url.port == nil, url.user == nil, url.password == nil,
+              url.fragment == nil, url.queryItems?.count == 1, url.queryItems?.first?.name == "g",
+              let token = url.queryItems?.first?.value, !token.isEmpty else { return nil }
+        let path = url.path.components(separatedBy: "/")
+        guard path.count == 4, path[0].isEmpty, path[1] == "b", path[3] == "lumen.plist",
+              !path[2].isEmpty, path[2].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+        var install = URLComponents()
+        install.scheme = "itms-services"
+        install.host = ""
+        install.queryItems = [.init(name: "action", value: "download-manifest"), .init(name: "url", value: manifest)]
+        return install.url
+    }
+}

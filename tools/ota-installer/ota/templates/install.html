@@ -16,6 +16,15 @@
   {% if build.min_os %}<p class="muted">يتطلب iOS {{ build.min_os }} أو أحدث.</p>{% endif %}
 </section>
 
+{% if lumen_url %}
+<section class="card">
+  <div class="companion"><img src="/static/lumen.png" alt="" width="60" height="60"><div>
+    <h2 dir="ltr">Lumen</h2><p class="muted">الإصدار {{ build.lumen.version }} · <bdi>iOS {{ build.lumen.min_os }}+</bdi></p>
+  </div></div>
+  <p>جهازك معتمد لهذا التطبيق أيضًا. يمكنك تثبيته دون تسجيل جديد.</p>
+  <a class="btn" href="{{ lumen_url }}">تثبيت <bdi>Lumen</bdi></a>
+</section>
+{% endif %}
 <section class="card">
   <details>
     <summary>إن لم ينجح التثبيت</summary>

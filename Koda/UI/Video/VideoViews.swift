@@ -19,44 +19,51 @@ struct VideoCard: View {
     private var downloads: VideoDownloadManager { .shared }
 
     var body: some View {
-        Button { player.open(video, queue: queue) } label: {
-            if let spotlight {
-                TrendingCover(video: video, placement: spotlight, downloaded: downloads.isDownloaded(video.id),
-                              progress: library.data.videoHistory.first { $0.video.id == video.id }.flatMap(WatchProgress.fraction))
-            } else if theme.isClassic {
-                classicLabel
-            } else if compact {
-                HStack(alignment: .top, spacing: 12) {
-                    thumbnail.frame(width: 168, height: 94)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2)
-                        Text(video.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Text(caption ?? video.metaLine).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+        Group {
+            if theme.isClassic && edgeToEdge && !compact {
+                ClassicCard(video: video, queue: queue) { menu }
+            } else {
+                Button { player.open(video, queue: queue) } label: { cardLabel }.buttonStyle(.plain)
+            }
+        }
+        .contextMenu { menu }
+        .sheet(isPresented: $choosingDownload) { VideoDownloadSheet(video: video) }
+    }
+
+    @ViewBuilder private var cardLabel: some View {
+        if let spotlight {
+            TrendingCover(video: video, placement: spotlight, downloaded: downloads.isDownloaded(video.id),
+                          progress: library.data.videoHistory.first { $0.video.id == video.id }.flatMap(WatchProgress.fraction))
+        } else if theme.isClassic {
+            classicLabel
+        } else if compact {
+            HStack(alignment: .top, spacing: 12) {
+                thumbnail.frame(width: 168, height: 94)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(video.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2)
+                    Text(video.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(caption ?? video.metaLine).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                thumbnail.aspectRatio(16 / 9, contentMode: .fit)
+                HStack(alignment: .top, spacing: 10) {
+                    if let avatar = video.channelAvatar {
+                        Artwork(url: URL(string: avatar), cornerRadius: 18, placeholderIcon: "person.fill").frame(width: 36, height: 36)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        // Two lines kept even for a short title: every card in a feed is the same height,
+                        // so the lazy grids measure ahead exactly and scrolling never jumps.
+                        Text(video.title).font(theme.font.sans(17, .medium, .body)).lineLimit(2, reservesSpace: true)
+                        Text([video.channel, video.metaLine].filter { !$0.isEmpty }.joined(separator: " • "))
+                            .font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    thumbnail.aspectRatio(16 / 9, contentMode: .fit)
-                    HStack(alignment: .top, spacing: 10) {
-                        if let avatar = video.channelAvatar {
-                            Artwork(url: URL(string: avatar), cornerRadius: 18, placeholderIcon: "person.fill").frame(width: 36, height: 36)
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            // Two lines kept even for a short title: every card in a feed is the same height,
-                            // so the lazy grids measure ahead exactly and scrolling never jumps.
-                            Text(video.title).font(theme.font.sans(17, .medium, .body)).lineLimit(2, reservesSpace: true)
-                            Text([video.channel, video.metaLine].filter { !$0.isEmpty }.joined(separator: " • "))
-                                .font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
             }
         }
-        .buttonStyle(.plain)
-        .contextMenu { menu }
-        .sheet(isPresented: $choosingDownload) { VideoDownloadSheet(video: video) }
     }
 
     /// Classic: a compact row (thumbnail on the leading side, text beside it), or a feed card with the
@@ -194,6 +201,7 @@ struct VideoHomeView: View {
     private var store: VideoFeedStore { .shared }
 
     private var topic: VideoTopic { store.topic }
+    private var classicPhone: Bool { theme.isClassic && UIDevice.current.userInterfaceIdiom == .phone }
     private var cinematic: Bool { topic == .hype && !theme.isClassic }
     @State private var originalLeaderboard = false
     private var market: VideoMarket { .current }
@@ -228,28 +236,30 @@ struct VideoHomeView: View {
             // page jumped back; the grid alone lays out lazily and exactly.
             VStack(alignment: .leading, spacing: cinematic ? 14 : 22) {
                 UpdateBanner()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(VideoTopic.all) { t in
-                                if cinematic && topic == t {
-                                    Button { store.topic = t } label: {
-                                        Label(t.title, systemImage: t.icon)
-                                            .font(KodaFont.sans(15, .bold, .subheadline))
-                                            .foregroundStyle(.black)
-                                            .padding(.horizontal, 14).frame(minHeight: 34)
-                                            .background(TrendingStyle.bronze, in: Capsule())
+                if !classicPhone {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                ForEach(VideoTopic.all) { t in
+                                    if cinematic && topic == t {
+                                        Button { store.topic = t } label: {
+                                            Label(t.title, systemImage: t.icon)
+                                                .font(KodaFont.sans(15, .bold, .subheadline))
+                                                .foregroundStyle(.black)
+                                                .padding(.horizontal, 14).frame(minHeight: 34)
+                                                .background(TrendingStyle.bronze, in: Capsule())
+                                        }
+                                        .buttonStyle(.plain).accessibilityAddTraits(.isSelected)
+                                    } else {
+                                        Button { store.topic = t } label: {
+                                            if theme.isClassic { Text(t.title) } else { Label(t.title, systemImage: t.icon).font(theme.font.sans(15, .medium, .subheadline)) }
+                                        }
+                                        .videoChip(selected: topic == t, theme: theme)
                                     }
-                                    .buttonStyle(.plain).accessibilityAddTraits(.isSelected)
-                                } else {
-                                    Button { store.topic = t } label: {
-                                        if theme.isClassic { Text(t.title) } else { Label(t.title, systemImage: t.icon).font(theme.font.sans(15, .medium, .subheadline)) }
-                                    }
-                                    .videoChip(selected: topic == t, theme: theme)
                                 }
                             }
+                            .padding(.horizontal)
                         }
-                        .padding(.horizontal)
                     }
                 }
                 if topic == .hype {
@@ -261,7 +271,7 @@ struct VideoHomeView: View {
                     .padding(.horizontal)
                 }
                 let continueWatching = continueWatching
-                if topic.source == .forYou, continueWatching.count > 1 {
+                if !classicPhone, topic.source == .forYou, continueWatching.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Continue watching").font(theme.font.title3Bold).padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -273,10 +283,10 @@ struct VideoHomeView: View {
                 }
                 OfflineBanner(date: store.cachedAt[key])
                 // The same snapshot as the row: it doesn't come and go as a video opens and minimizes.
-                if let first = continueWatching.first, topic.source != .forYou || continueWatching.count == 1 {
+                if !classicPhone, let first = continueWatching.first, topic.source != .forYou || continueWatching.count == 1 {
                     if cinematic { TrendingResume(entry: first) } else { ContinueCard(videoEntry: first) }
                 }
-                if !cinematic && !hideShorts && topic.source != .forYou {
+                if !classicPhone && !cinematic && !hideShorts && topic.source != .forYou {
                     ShortsShelf(source: .search(shortsQuery))
                 }
                 feed(key: key)
@@ -284,6 +294,8 @@ struct VideoHomeView: View {
             }
             .padding(.bottom, 24)
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if classicPhone { ClassicHeader() } }
+        .toolbar(classicPhone ? .hidden : .automatic, for: .navigationBar)
         .background { if cinematic { TrendingStyle.Background() } }
         .videoPageBackground(theme)
         .videoThemeRoot(theme)
@@ -429,6 +441,8 @@ struct VideoHomeView: View {
                 EmptyState("Nothing here right now", systemImage: topic.icon,
                                        description: Text("Pull to refresh or choose another topic."))
             }
+        } else if classicPhone && topic != .hype {
+            ClassicTopicFeed(shelves: shelves, live: topic.key == "Live")
         } else if topic.source == .forYou, let first = shelves.first {
             let discovery = first.id == "discover"
             VStack(alignment: .leading, spacing: 5) {
@@ -1068,6 +1082,8 @@ struct SubscriptionsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
     @Environment(\.scenePhase) private var scenePhase
+    private var classicPhone: Bool { theme.isClassic && UIDevice.current.userInterfaceIdiom == .phone }
+    @AppStorage("classicSubscriptionsOpened") private var lastOpened = 0.0
     @State private var loading = false
     @State private var channelFilter: String?
     @State private var maxAgeDays = 0
@@ -1090,7 +1106,21 @@ struct SubscriptionsView: View {
         let follows = follows
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                if !follows.isEmpty {
+                if classicPhone && !follows.isEmpty {
+                    HStack(spacing: 4) {
+                        ClassicChannels(channels: follows, selected: channelFilter, live: false,
+                                        fresh: Set(feed.filter { (dates[$0.id]?.timeIntervalSince1970 ?? 0) > lastOpened }.compactMap(\.channelId))) { id in
+                            channelFilter = channelFilter == id ? nil : id
+                        }
+                        Menu {
+                            Button("All") { channelFilter = nil; maxAgeDays = 0 }
+                            Picker("Uploaded", selection: $maxAgeDays) {
+                                Text("Today").tag(1); Text("This week").tag(7); Text("This month").tag(30); Text("Any time").tag(0)
+                            }
+                            NavigationLink(value: Route.subscriptionsManage) { Text("Manage") }
+                        } label: { Text("All").font(.subheadline.bold()).foregroundStyle(.blue).frame(minWidth: 44, minHeight: 44) }
+                    }.padding(.trailing, 8)
+                } else if !follows.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 14) {
                             ForEach(follows) { c in
@@ -1131,6 +1161,9 @@ struct SubscriptionsView: View {
                 EmptyState("No subscriptions", systemImage: "rectangle.stack.badge.person.crop", description: Text("Subscribe to channels from their page. Follows stay on this iPhone."))
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if classicPhone { ClassicHeader() } }
+        .onDisappear { if classicPhone && loaded { lastOpened = Date().timeIntervalSince1970 } }
+        .toolbar(classicPhone ? .hidden : .automatic, for: .navigationBar)
         .navigationTitle("Subscriptions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

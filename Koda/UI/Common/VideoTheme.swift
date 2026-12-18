@@ -165,11 +165,15 @@ extension View {
 
 /// The video theme picker for Settings › Appearance.
 struct VideoThemePickerRow: View {
+    @AppStorage("classicWiFiPreviews") private var previews = true
     @AppStorage(VideoTheme.storageKey) private var raw = VideoTheme.standard.rawValue
 
     var body: some View {
         Picker("Video theme", selection: Binding(get: { VideoTheme(stored: raw) }, set: { raw = $0.rawValue })) {
             ForEach(VideoTheme.allCases) { Text($0.title).tag($0) }
+        }
+        if VideoTheme(stored: raw).isClassic && UIDevice.current.userInterfaceIdiom == .phone {
+            Toggle("Muted previews on Wi-Fi", isOn: $previews)
         }
     }
 }

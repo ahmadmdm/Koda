@@ -157,7 +157,11 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
     # --- public pages ------------------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def landing(request: Request, code: str = ""):
-        return render(request, "landing.html", code=invites.normalize(code))
+        rid = request.cookies.get("__Host-install", "")
+        response = render(request, "landing.html", code=invites.normalize(code),
+                          returning=rid if rid and request_token_ok(rid) else None)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     @app.post("/request")
     def new_request(request: Request, name: str = Form(""), code: str = Form("")):
@@ -261,7 +265,12 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             return RedirectResponse(f"/r/{rid}", status_code=303)
         # this request's own link: it stops working once the request is no longer ready
         url = manifest.itms_url(manifest_url(build["id"], ("t", r["id"])))
-        return render(request, "install.html", r=r, itms=url)
+        companion = None
+        if build.get("lumen"):
+            companion = manifest.itms_url(with_credential(f"{s.base_url}/b/{build['id']}/lumen.plist", ("t", rid)))
+        response = render(request, "install.html", r=r, itms=url, lumen_url=companion, build=build)
+        response.set_cookie("__Host-install", rid, max_age=90 * 86400, secure=True, httponly=True, samesite="lax")
+        return response
 
     def build_dir(build_id: str) -> Path:
         d = (s.data_dir / "builds" / build_id)
@@ -285,7 +294,7 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         r = db.one("SELECT * FROM requests WHERE id=?", (token,))
         return bool(r) and access.same(token, r["id"]) and effective_status(r) == "ready"
 
-    def download_credential(request: Request, build_id: str) -> tuple[tuple[str, str], dict]:
+    def download_credential(request: Request, build_id: str, *, companion=False) -> tuple[tuple[str, str], dict]:
         """(the query credential that lets this client download `build_id`, that build). Everything else is the
         same 404 as a file that does not exist (nothing to learn from it); 429 once this network sent too many
         wrong ones."""
@@ -298,16 +307,17 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
             raise HTTPException(429)
         param, value = given
         if param == "k":
-            valid = access.same(value, app_key)
+            valid = not companion and access.same(value, app_key)
         elif param == "t":
             valid = request_token_ok(value)
         else:
-            valid = grace.token_ok(value, build_id)
+            valid = (access.grace_token_ok(secret, "lumen:" + build_id, value, time.time())
+                     if companion else grace.token_ok(value, build_id))
         if not valid:
             credential_ip.hit(bucket)
             raise HTTPException(404)
         build = builds_on_offer().get(build_id)
-        if build is None:
+        if build is None or (companion and not build.get("lumen")):
             raise HTTPException(404)
         return (param, value), build
 
@@ -327,6 +337,25 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         download_credential(request, build_id)
         return FileResponse(build_dir(build_id) / "A.ipa", media_type="application/octet-stream",
                             filename="A.ipa")
+
+    @app.api_route("/b/{build_id}/lumen.plist", methods=["GET", "HEAD"])
+    def lumen_manifest(request: Request, build_id: str):
+        cred, build = download_credential(request, build_id, companion=True)
+        info = build["lumen"]
+        if not (build_dir(build_id) / "Lumen.ipa").is_file():
+            raise HTTPException(404)
+        url = with_credential(f"{s.base_url}/b/{build_id}/Lumen.ipa", cred)
+        icon = f"{s.base_url}/static/lumen.png"
+        body = manifest.build(url, info["bundle_id"], info["version"], "Lumen", icon, icon)
+        return Response(body, media_type="text/xml")
+
+    @app.api_route("/b/{build_id}/Lumen.ipa", methods=["GET", "HEAD"])
+    def lumen_file(request: Request, build_id: str):
+        download_credential(request, build_id, companion=True)
+        path = build_dir(build_id) / "Lumen.ipa"
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream", filename="Lumen.ipa")
 
     @app.get("/healthz")
     def health():
@@ -359,6 +388,10 @@ def create_app(settings: Settings | None = None, asc_factory=None) -> FastAPI:
         if cred:
             url = manifest_url(build["id"], cred)
             body.update(manifest_url=url, itms_url=manifest.itms_url(url))
+            if cred[0] == "k" and build.get("lumen"):
+                # A short-lived, app-specific link. Legacy keyless update links cannot open Lumen.
+                token = access.grace_token(secret, "lumen:" + build["id"], int(time.time()) + 1800)
+                body["lumen_manifest"] = with_credential(f"{s.base_url}/b/{build['id']}/lumen.plist", ("g", token))
         published = datetime.fromtimestamp(build.get("created") or 0, timezone.utc)
         body.update(published_at=published.strftime("%Y-%m-%dT%H:%M:%SZ"), notes=build.get("notes") or None)
         return JSONResponse(body, headers=headers)
