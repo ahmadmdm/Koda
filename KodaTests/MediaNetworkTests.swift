@@ -98,7 +98,11 @@ import Testing
     @MainActor func liveMediaOrigins() async throws {
         let id = ProcessInfo.processInfo.environment["KODA_MEDIA_ID"] ?? "jNQXAC9IVRw"
         for purpose in [InnerTube.StreamPurpose.audio, .video] {
-            let info = try await InnerTube.shared.player(videoId: id, purpose: purpose)
+            let info = if purpose == .video {
+                try await InnerTube.shared.watchStream(videoId: id, purpose: purpose)
+            } else {
+                try await InnerTube.shared.player(videoId: id, purpose: purpose)
+            }
             let url = try #require(purpose == .audio ? info.audioURL : info.hlsURL ?? info.progressiveURL)
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.setValue(InnerTube.userAgent(for: url), forHTTPHeaderField: "User-Agent")
@@ -119,12 +123,20 @@ import Testing
             let item = AVPlayerItem(asset: asset)
             let player = AVPlayer(playerItem: item)
             player.isMuted = true
-            player.play()
+            // Exercise the same startup policy as MusicPlayer and the watch page.
+            if purpose == .audio {
+                item.preferredForwardBufferDuration = 30
+                player.playImmediately(atRate: 1)
+            } else {
+                player.play()
+            }
             defer { player.pause() }
+            let start = Date()
             for _ in 0..<150 {
                 if player.currentTime().seconds > 0.5 || item.status == .failed { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
+            print("MEDIA_START_SECONDS", Date().timeIntervalSince(start))
             let played = player.currentTime().seconds
             if ProcessInfo.processInfo.environment["KODA_MEDIA_ID"] != nil, info.duration > 60, !info.isLive {
                 let target = info.duration / 2

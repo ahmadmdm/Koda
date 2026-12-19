@@ -58,6 +58,7 @@ final class VideoPlayerModel {
     var isPresented = false
     var isLoading = false
     var errorMessage: String?
+    private(set) var requiresVerification = false
     var isPlaying = false
     var chapters: [Chapter] = []
     var segments: [SponsorSegment] = []
@@ -397,6 +398,7 @@ final class VideoPlayerModel {
         details = nil
         chapters = []
         segments = []
+        requiresVerification = false
         errorMessage = nil
         audioTracks = []
         selectedAudio = nil
@@ -565,7 +567,7 @@ final class VideoPlayerModel {
                 } else {
                     // Once MP4 has failed for this item, keep trying clients until one provides HLS.
                     let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .hls : .video
-                    let info = try await InnerTube.shared.player(videoId: video.id, purpose: purpose)
+                    let info = try await InnerTube.shared.watchStream(videoId: video.id, purpose: purpose)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     guard let url = info.hlsURL else {
                         // ANDROID_VR resolves no HLS at all, only formats with
@@ -634,7 +636,8 @@ final class VideoPlayerModel {
                 // A stream URL that could not be resolved (a lost connection, an expired link) gets
                 // a fresh link before the watch page reports an error.
                 let attempts = failureCounts[video.id, default: 0]
-                if attempts < 2, !isCasting {
+                requiresVerification = error is PlaybackVerification
+                if !requiresVerification, attempts < 2, !isCasting {
                     failureCounts[video.id] = attempts + 1
                     errorMessage = nil
                     isLoading = true

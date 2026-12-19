@@ -2,6 +2,8 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "YouTube requires verification to play this video.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يطلب YouTube تأكيد هويتك لتشغيل هذا المقطع." } } } },
+    "Open in YouTube": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "فتح في YouTube" } } } },
     "Muted previews on Wi-Fi": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "معاينات صامتة على شبكة Wi-Fi" } } } },
     "Install Lumen": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تثبيت Lumen" } } } },
     "Lumen is unavailable. Try again later.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تعذّر تحميل Lumen. حاول مجددًا لاحقًا." } } } },

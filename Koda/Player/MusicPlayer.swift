@@ -604,7 +604,7 @@ final class MusicPlayer {
                 // A lost connection, a tunnel or a car's hand-off can make the resolve fail too:
                 // retry the same song at its position before showing an error or skipping it.
                 let attempts = self.failureCounts[song.id, default: 0]
-                if attempts < 3, !self.isCasting {
+                if !(error is PlaybackVerification), attempts < 3, !self.isCasting {
                     self.failureCounts[song.id] = attempts + 1
                     self.resolved[song.id] = nil
                     InnerTube.shared.invalidateVisitor()
@@ -627,7 +627,7 @@ final class MusicPlayer {
                 self.isLoading = false
                 self.isPlaying = false
                 self.errorMessage = error.localizedDescription
-                if song.id == self.chosenId {
+                if error is PlaybackVerification || song.id == self.chosenId {
                     AppState.current?.showToast("Couldn't play \(song.title): \(error.localizedDescription)")
                     return
                 }

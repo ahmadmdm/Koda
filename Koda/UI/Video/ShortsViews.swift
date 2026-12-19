@@ -76,6 +76,7 @@ final class ShortPlayer {
     let id: String
     @ObservationIgnored let player = AVPlayer()
     private(set) var isReady = false
+    private(set) var requiresVerification = false
     private(set) var error: String?
     private(set) var progress: Double = 0
     private(set) var isPortrait = true
@@ -133,6 +134,7 @@ final class ShortPlayer {
                 if active && !userPaused { player.play() }
             } catch is CancellationError {
             } catch {
+                self.requiresVerification = error is PlaybackVerification
                 self.error = error.localizedDescription
             }
         }
@@ -363,6 +365,9 @@ struct ShortPageView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").font(KodaFont.largeTitle)
                     Text(verbatim: error).font(KodaFont.callout).multilineTextAlignment(.center)
+                    if player?.requiresVerification == true, let url = PlaybackVerification.watchURL(video.id) {
+                        Link("Open in YouTube", destination: url).buttonStyle(.glassProminent).tint(.red)
+                    }
                 }
                 .foregroundStyle(.white).padding(32)
             } else if player?.isReady != true {

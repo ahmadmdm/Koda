@@ -296,6 +296,7 @@ struct WatchView: View {
     @Environment(AppState.self) private var app
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
+    @State private var verificationSignIn = false
     @State private var showSource = false
     @State private var showTranscript = false
     @State private var showDescription = false
@@ -486,10 +487,29 @@ struct WatchView: View {
             if model.isLoading { ProgressView().tint(.white).controlSize(.large) }
             if let e = model.errorMessage {
                 VStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
+                    if !model.requiresVerification {
+                        Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
+                    }
                     Text(e).multilineTextAlignment(.center).font(theme.font.callout)
-                    if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
+                    if let video = model.current {
+                        HStack {
+                            if model.requiresVerification, let url = PlaybackVerification.watchURL(video.id) {
+                                Link("Open in YouTube", destination: url).buttonStyle(.glassProminent).tint(.red)
+                            }
+                            if model.requiresVerification, !IncognitoMode.isOn, AccountModel.shared.active?.expired != false {
+                                Button("Sign in") { verificationSignIn = true }.buttonStyle(.glass)
+                            } else {
+                                Button("Retry") { model.retry() }.buttonStyle(.glass)
+                            }
+                        }
+                    }
                 }.foregroundStyle(.white).padding()
+                .fullScreenCover(isPresented: $verificationSignIn) {
+                    GoogleSignInView { success in
+                        verificationSignIn = false
+                        if success && model.requiresVerification { model.retry() }
+                    }
+                }
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)

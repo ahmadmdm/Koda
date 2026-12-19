@@ -26,7 +26,10 @@ nonisolated final class InnerTube: Sendable {
     static let webVersion = "2.20260903.01.00"
     static let visionUA = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; GB)"
 
-    private let session: URLSession = {
+    private let session: URLSession
+
+    init(session: URLSession? = nil) {
+        if let session { self.session = session; return }
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -34,8 +37,8 @@ nonisolated final class InnerTube: Sendable {
         config.httpShouldSetCookies = false
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
-        return URLSession(configuration: config, delegate: MediaNetwork.api, delegateQueue: nil)
-    }()
+        self.session = URLSession(configuration: config, delegate: MediaNetwork.api, delegateQueue: nil)
+    }
 
     static var defaultLanguage: String { Bundle.main.preferredLocalizations.first == "ar" ? "ar" : "en" }
     var language: String { UserDefaults.standard.string(forKey: "contentLanguage") ?? Self.defaultLanguage }
@@ -54,6 +57,7 @@ nonisolated final class InnerTube: Sendable {
         var region: String?
         var token: String?
         var expiry = Date.distantPast
+        var probesPausedUntil = Date.distantPast
         var task: Task<String?, Never>?
     }
     private let visitor = Mutex(VisitorState())
@@ -126,7 +130,7 @@ nonisolated final class InnerTube: Sendable {
     // MARK: Requests
 
     /// - Parameter signedInOrigin: when set and an account is signed in, the request carries that
-    ///   account's cookies and SAPISIDHASH for this origin. Stream resolution never passes it: the
+    ///   account's cookies and SAPISIDHASH for this origin. Only WEB can use it for account playback. The
     ///   native player clients answer a signed request with HTTP 400.
     private func post(_ url: String, body: [String: Any], signedInOrigin: String? = nil, headers: [String: String]) async throws -> J {
         try await send(url, body: try JSONSerialization.data(withJSONObject: body), signedInOrigin: signedInOrigin, headers: headers)
@@ -142,6 +146,11 @@ nonisolated final class InnerTube: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         let account = signedInOrigin.flatMap { AccountSession.shared.authenticate(&request, origin: $0) }
+        if let expected = Self.playbackAccount {
+            guard account?.id == expected, account?.expired == false, !(await IncognitoMode.isOn) else {
+                throw InnerTubeError.noStream
+            }
+        }
         let (data, response) = try await session.data(for: request)
         let http = response as? HTTPURLResponse
         let code = http?.statusCode ?? 0
@@ -223,6 +232,7 @@ nonisolated final class InnerTube: Sendable {
     static func userAgent(for url: URL) -> String {
         let c = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "c" }?.value
         switch c {
+        case "WEB": return browserUA
         case "IOS": return iosUA
         case "ANDROID_VR": return androidVRUA
         default: return visionUA
@@ -256,6 +266,8 @@ nonisolated final class InnerTube: Sendable {
     /// Surface a refusal from the player without deriving a country from visitor data.
     /// `quick` asks visionOS once, for probing alternates where a refusal is the expected answer.
     @concurrent func player(videoId: String, purpose: StreamPurpose = .audio, quick: Bool = false) async throws -> StreamInfo {
+        if quick, visitor.withLock({ $0.probesPausedUntil > Date.now }) { throw InnerTubeError.noStream }
+        let scope = streamScope
         var lastError: Error = InnerTubeError.noStream
         func attempt(_ client: PlayerClient, freshToken: Bool) async throws -> StreamInfo? {
             try Task.checkCancellation()
@@ -265,6 +277,10 @@ nonisolated final class InnerTube: Sendable {
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
+                    if let challenge = PlaybackVerification.challenge(root) {
+                        pauseProbes(scope)
+                        throw challenge
+                    }
                     logRefusal(client.name, videoId: videoId, status: status, root: root)
                     return nil
                 }
@@ -286,7 +302,7 @@ nonisolated final class InnerTube: Sendable {
                 return info
             } catch {
                 // A closed watch page cancels the load: don't try the remaining clients for it.
-                if Self.isCancellation(error) { throw error }
+                if error is PlaybackVerification || Self.isCancellation(error) { throw error }
                 AppLog.error(.player, "player \(client.name) \(videoId) failed", error)
                 lastError = error
                 return nil
@@ -302,6 +318,10 @@ nonisolated final class InnerTube: Sendable {
             if let info { return info }
             try Task.checkCancellation()
             // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
+            if let challenge = error as? PlaybackVerification {
+                pauseProbes(scope)
+                throw challenge
+            }
             if let error, case InnerTubeError.unplayable = error { lastError = error }
             for client in Self.nativeFallbacks {
                 if let info = try await attempt(client, freshToken: false) { return info }
@@ -342,6 +362,12 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
+    private func pauseProbes(_ scope: StreamScope) {
+        visitor.withLock { state in
+            if state.generation == scope.generation { state.probesPausedUntil = Date.now.addingTimeInterval(600) }
+        }
+    }
+
     private func newPipeChain(videoId: String, purpose: StreamPurpose) async -> (StreamInfo?, Error?) {
         var lastError: Error?
         for client in NewPipeClients.chain {
@@ -363,6 +389,7 @@ nonisolated final class InnerTube: Sendable {
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
+                    if let challenge = PlaybackVerification.challenge(root) { return (nil, challenge) }
                     logRefusal(name, videoId: videoId, status: status, root: root)
                     continue
                 }
