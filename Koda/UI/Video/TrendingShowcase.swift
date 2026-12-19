@@ -192,7 +192,6 @@ struct TrendingCover: View {
     }
 
     private var overlayTitle: Bool { placement.featured && typeSize <= .xLarge }
-    private var metadata: String { video.metaLine.isEmpty ? video.channel : video.metaLine }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: placement.featured ? 23 : 16, style: .continuous)
@@ -249,11 +248,9 @@ struct TrendingCover: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(video.title).font(overlayTitle ? KodaFont.sans(23, .bold, .title2) : KodaFont.sans(16, .bold, .headline))
                 .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
-            if !metadata.isEmpty {
-                Text(metadata).font(overlayTitle ? KodaFont.subheadline : KodaFont.caption)
-                    .foregroundStyle(overlayTitle ? Color.white.opacity(0.87) : Color.secondary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            }
+            VideoMetadataLine(video: video, includeChannel: video.views == nil, ageColor: overlayTitle ? .white : .primary)
+                .font(overlayTitle ? KodaFont.subheadline : KodaFont.caption)
+                .foregroundStyle(overlayTitle ? Color.white.opacity(0.87) : Color.secondary)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)

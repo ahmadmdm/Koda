@@ -612,6 +612,19 @@ nonisolated enum VideoAPI {
 
     // MARK: Parsers
 
+    /// Some cards combine age and views in one field, or omit the count.
+    private static func videoStats(_ fields: [String]) -> (views: String?, age: String?) {
+        let parts = fields.flatMap { $0.split(whereSeparator: { $0 == "·" || $0 == "•" }) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if let index = parts.firstIndex(where: {
+            $0.hasPrefix("قبل ") || $0.hasPrefix("منذ ") || $0.hasSuffix(" ago")
+                || $0 == "yesterday" || $0 == "أمس"
+        }) {
+            return (parts.enumerated().first { $0.offset != index }?.element, parts[index])
+        }
+        return (parts.first, parts.dropFirst().first)
+    }
+
     /// `videoRenderer`, `compactVideoRenderer`, `playlistVideoRenderer`, `gridVideoRenderer` (Hype) and
     /// `videoCardRenderer` (the Gaming topic, with views and date in one `metadataText`).
     static func parseVideoRenderer(_ v: J) -> Video? {
@@ -625,8 +638,9 @@ nonisolated enum VideoAPI {
             .compactMap { $0.path("thumbnailOverlayTimeStatusRenderer.text").text }
             .first { $0.contains(":") }
         // "88 million views · 1 month ago"
-        let cardParts = (v["metadataText"].text ?? "").components(separatedBy: " · ")
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let metadata = videoStats([v["metadataText"].text ?? ""])
+        let counts = videoStats([v["shortViewCountText"].text ?? v["viewCountText"].text ?? v["videoInfo"].text ?? ""])
+        let age = v["publishedTimeText"].text?.trimmingCharacters(in: .whitespacesAndNewlines)
         return Video(
             id: id,
             title: v["title"].text ?? "",
@@ -635,8 +649,8 @@ nonisolated enum VideoAPI {
             channelAvatar: v["channelThumbnailSupportedRenderers"].bestThumbnail ?? v["channelThumbnail"].bestThumbnail,
             thumbnail: v["thumbnail"].bestThumbnail,
             durationText: v["lengthText"].text ?? overlayDuration,
-            views: v["shortViewCountText"].text ?? v["viewCountText"].text ?? v["videoInfo"].text ?? cardParts.first,
-            published: v["publishedTimeText"].text ?? (cardParts.count > 1 ? cardParts[1] : nil),
+            views: counts.views ?? metadata.views,
+            published: age?.isEmpty == false ? age : (metadata.age ?? counts.age),
             isLive: isLive,
             isShort: isShortsCommand(v["navigationEndpoint"]))
     }
@@ -655,7 +669,7 @@ nonisolated enum VideoAPI {
         let rows = meta.path("metadata.contentMetadataViewModel.metadataRows").array
         let parts = rows.map { $0["metadataParts"].array.compactMap { $0["text"]["content"].string } }
         let channelRow = parts.count > 1 ? parts[0] : []
-        let statRow = parts.count > 1 ? parts[1] : (parts.first ?? [])
+        let stats = videoStats(parts.count > 1 ? parts[1] : (parts.first ?? []))
         let badge = l.findAll("thumbnailBadgeViewModel").first
         let duration = badge?["text"].string
         let avatarCmd = meta.path("image.decoratedAvatarViewModel")
@@ -667,8 +681,8 @@ nonisolated enum VideoAPI {
             channelAvatar: avatarCmd.bestThumbnail,
             thumbnail: l["contentImage"].first("image").bestThumbnail ?? "https://i.ytimg.com/vi/\(id)/hqdefault.jpg",
             durationText: duration.flatMap { $0.contains(":") ? $0 : nil },
-            views: statRow.first,
-            published: statRow.count > 1 ? statRow[1] : nil,
+            views: stats.views,
+            published: stats.age,
             isLive: (duration ?? "").uppercased() == "LIVE",
             isShort: isShortsCommand(l.path("rendererContext.commandContext.onTap.innertubeCommand")))
     }

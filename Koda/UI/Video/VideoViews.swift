@@ -42,7 +42,7 @@ struct VideoCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(video.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2)
                     Text(video.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Text(caption ?? video.metaLine).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+                    VideoMetadataLine(video: video, caption: caption).font(theme.font.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -57,8 +57,8 @@ struct VideoCard: View {
                         // Two lines kept even for a short title: every card in a feed is the same height,
                         // so the lazy grids measure ahead exactly and scrolling never jumps.
                         Text(video.title).font(theme.font.sans(17, .medium, .body)).lineLimit(2, reservesSpace: true)
-                        Text([video.channel, video.metaLine].filter { !$0.isEmpty }.joined(separator: " • "))
-                            .font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+                        VideoMetadataLine(video: video, includeChannel: true)
+                            .font(theme.font.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -75,8 +75,8 @@ struct VideoCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(video.title).font(.system(.subheadline, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(video.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Text(caption ?? video.metaLine.replacingOccurrences(of: " • ", with: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    VideoMetadataLine(video: video, caption: caption, separator: " · ")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -92,8 +92,8 @@ struct VideoCard: View {
                         // Two lines kept even for a short title, as in the default theme: equal card heights.
                         Text(video.title).font(.system(.callout, weight: .medium)).lineLimit(2, reservesSpace: true)
                             .multilineTextAlignment(.leading)
-                        Text(VideoTheme.classicMetaLine(channel: video.channel, views: video.views, published: video.published))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        VideoMetadataLine(video: video, includeChannel: true, separator: " · ")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }

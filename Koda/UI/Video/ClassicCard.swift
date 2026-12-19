@@ -51,10 +51,7 @@ struct ClassicCard<Actions: View>: View {
                     .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(video.channel).font(.subheadline).lineLimit(1)
-                    HStack(spacing: 3) {
-                        if video.views != nil && !video.isLive { Image(systemName: "play").font(.caption2) }
-                        Text(video.metaLine).font(.caption).lineLimit(1).minimumScaleFactor(0.78)
-                    }
+                    VideoMetadataLine(video: video).font(.caption)
                 }.foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }

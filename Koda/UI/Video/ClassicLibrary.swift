@@ -136,7 +136,7 @@ struct ClassicLibrary: View {
                         }
                     }.clipShape(RoundedRectangle(cornerRadius: 8))
                 Text(v.title).font(.subheadline.bold()).lineLimit(2)
-                Text(v.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                VideoMetadataLine(video: v, caption: v.channel).font(.caption).foregroundStyle(.secondary)
             }.multilineTextAlignment(.leading).frame(width: 148, alignment: .leading)
         }.contextMenu {
             Button("Watch Later", systemImage: "bookmark") { library.toggleWatchLater(v) }

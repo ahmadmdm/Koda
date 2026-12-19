@@ -54,3 +54,30 @@ import Testing
         #expect(VideoTheme.classicMetaLine(channel: "", views: "5 views", published: nil) == LocaleDigits.localize("5 views"))
     }
 }
+
+extension VideoThemeTests {
+    @Test func publicationIsIndependentOfLongTitlesAndChannels() {
+        let long = String(repeating: "عنوان طويل ", count: 30)
+        var video = Video(id: "T0nHvXBpN1A", title: long, channel: long, views: "1M views", published: " قبل ساعتين ")
+        #expect(video.publicationLabel() == "قبل ساعتين")
+        video.published = "  "
+        #expect(video.publicationLabel() == nil)
+        let now = Date()
+        video.publishedDate = now.addingTimeInterval(-7200)
+        #expect(video.publicationLabel(now: now, locale: Locale(identifier: "en_US")) == LocaleDigits.localize("2 hours ago"))
+        #expect(video.publicationLabel(now: now, locale: Locale(identifier: "ar_SA"))?.contains("ساعتين") == true)
+        video.isLive = true
+        #expect(video.publicationLabel(now: now) == nil)
+    }
+}
+
+extension VideoThemeTests {
+    @Test func ageSurvivesMissingOrCombinedViewCount() {
+        let card = VideoAPI.parseVideoRenderer(J(["videoId": "a", "videoInfo": ["simpleText": "١٠ مشاهدات • قبل ساعة"]]))
+        #expect(card?.published == "قبل ساعة")
+        #expect(card?.views == "١٠ مشاهدات")
+        let single = VideoAPI.parseVideoRenderer(J(["videoId": "b", "metadataText": ["simpleText": "2 hours ago"]]))
+        #expect(single?.published == "2 hours ago")
+        #expect(single?.views == nil)
+    }
+}
