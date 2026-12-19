@@ -298,7 +298,6 @@ struct WatchView: View {
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
     @State private var verificationSignIn = false
-    @State private var webPageID: String?
     @State private var showSource = false
     @State private var showTranscript = false
     @State private var showDescription = false
@@ -507,39 +506,7 @@ struct WatchView: View {
         }
     }
 
-    @ViewBuilder private var videoSurface: some View {
-        if model.requiresVerification, let video = model.current, !model.isCasting {
-            VStack(spacing: 6) {
-                if model.isPresented {
-                    YouTubeInlinePlayer(videoID: video.id, page: webPageID == video.id, privateMode: IncognitoMode.isOn)
-                        .id("\(video.id)-\(webPageID == video.id)-\(IncognitoMode.isOn)")
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .background(.black)
-                }
-                HStack {
-                    Button(webPageID == video.id ? LocalizedStringKey("YouTube player") : LocalizedStringKey("Watch page")) {
-                        webPageID = webPageID == video.id ? nil : video.id
-                    }
-                    Spacer()
-                    if !IncognitoMode.isOn {
-                        Button("Sign in") { verificationSignIn = true }
-                    }
-                    Button("Retry") { model.retry() }
-                }
-                .font(.subheadline).buttonStyle(.bordered).padding(.horizontal, 10)
-            }
-            .fullScreenCover(isPresented: $verificationSignIn) {
-                GoogleSignInView { success in
-                    verificationSignIn = false
-                    if success && model.requiresVerification { model.retry() }
-                }
-            }
-        } else {
-            nativeSurface
-        }
-    }
-
-    private var nativeSurface: some View {
+    private var videoSurface: some View {
         ZStack {
             Color.black
             SystemVideoPlayer(player: model.player,
@@ -552,7 +519,12 @@ struct WatchView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
                     Text(e).multilineTextAlignment(.center).font(theme.font.callout)
-                    if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
+                    HStack {
+                        if model.requiresVerification && !IncognitoMode.isOn {
+                            Button("Sign in") { verificationSignIn = true }.buttonStyle(.glassProminent)
+                        }
+                        if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
+                    }
                 }.foregroundStyle(.white).padding()
             }
         }
@@ -565,6 +537,12 @@ struct WatchView: View {
             }
         }
         .animation(.easeInOut, value: model.skippedNotice)
+        .fullScreenCover(isPresented: $verificationSignIn) {
+            GoogleSignInView { success in
+                verificationSignIn = false
+                if success && model.requiresVerification { model.retry() }
+            }
+        }
     }
 
     @ViewBuilder private var upNextAndRelated: some View {

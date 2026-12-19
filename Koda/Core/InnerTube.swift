@@ -245,10 +245,17 @@ nonisolated final class InnerTube: Sendable {
         func accepts(_ info: StreamInfo) -> Bool {
             switch self {
             case .audio, .videoDownload: info.audioURL != nil || info.hlsURL != nil
-            case .video: info.hlsURL != nil || info.progressiveURL != nil
+            case .video:
+                info.hlsURL != nil || info.progressiveURL != nil || Self.hasNativePair(info)
             case .hls: info.hlsURL != nil
             case .audioDownload: info.audioURL != nil
             }
+        }
+
+        private static func hasNativePair(_ info: StreamInfo) -> Bool {
+            guard !info.isLive else { return false }
+            let tracks = AdaptiveHLS.choose(info.adaptiveFormats)
+            return !tracks.video.isEmpty && !tracks.audio.isEmpty
         }
 
         // The tail request validates the standalone audio file. Video uses a
@@ -275,7 +282,18 @@ nonisolated final class InnerTube: Sendable {
             try Task.checkCancellation()
             let vd = await visitorData(forceNew: freshToken)
             do {
-                let root = try await player(videoId: videoId, client: client, visitorData: vd)
+                let root: J
+                var playbackNonce: String?
+                if !freshToken && client.name == Self.visionOS.name && (purpose == .video || purpose == .hls) {
+                    let np = NewPipeClients.visionOS
+                    let nonce = NewPipeClients.nonce(16)
+                    playbackNonce = nonce
+                    root = try await post(NewPipeClients.playerURL(videoId: videoId, t: NewPipeClients.nonce(12)),
+                        body: NewPipeClients.playerBody(np, videoId: videoId, cpn: nonce, visitorData: vd, hl: language, gl: region),
+                        headers: NewPipeClients.headers(np))
+                } else {
+                    root = try await player(videoId: videoId, client: client, visitorData: vd)
+                }
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     let reason = Self.refusal(root, status: status)
@@ -288,8 +306,9 @@ nonisolated final class InnerTube: Sendable {
                     logRefusal(client.name, videoId: videoId, status: status, root: root)
                     return nil
                 }
-                let info = Self.parseStream(root)
-                guard purpose.accepts(info) else { lastError = InnerTubeError.noStream; return nil }
+                var info = Self.parseStream(root)
+                if let playbackNonce { info = NewPipeClients.stampingCPN(info, cpn: playbackNonce) }
+                guard (quick && purpose == .video ? info.hlsURL != nil || info.progressiveURL != nil : purpose.accepts(info)) else { lastError = InnerTubeError.noStream; return nil }
                 // As upstream vets a visionOS identity (StreamProbe): about one token in five is served only
                 // the opening minute, then 403, so the song stalls. A refused tail moves on to the next try.
                 if !quick, purpose.checksTail, client.name == Self.visionOS.name, let audio = info.audioURL,

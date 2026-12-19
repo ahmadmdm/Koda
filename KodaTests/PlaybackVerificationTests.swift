@@ -26,11 +26,6 @@ import Testing
         #expect(result("Y2BDWGoory4", "OK", "tube.clo0.net") == nil)
     }
 
-    @Test func officialLinkKeepsIDInOneParameter() {
-        let url = PlaybackVerification.watchURL("abc&list=123")
-        #expect(url?.host == "www.youtube.com")
-        #expect(url?.query == "v=abc%26list%3D123")
-    }
 }
 
 import Synchronization
@@ -86,27 +81,22 @@ extension PlaybackVerificationTests {
             _ = try InnerTube.accountStream(removed, videoId: id, purpose: .video)
         }
         let unsupported = J(["playabilityStatus": ["status": "OK"], "videoDetails": ["videoId": id]])
-        do {
+        #expect(throws: InnerTubeError.self) {
             _ = try InnerTube.accountStream(unsupported, videoId: id, purpose: .video)
-            Issue.record("Expected the official player option")
-        } catch let error as PlaybackVerification {
-            #expect(error.reason == String(localized: "No compatible stream. Try the YouTube player."))
         }
     }
-}
 
-extension PlaybackVerificationTests {
-    @MainActor @Test func inAppPlayerUsesOfficialOriginAndExactVideo() throws {
-        let id = "EBn0bdHNbH4"
-        let request = try #require(YouTubeInlinePlayer.request(id: id, page: false, bundleID: "app.test"))
-        #expect(request.url?.path == "/embed/" + id)
-        #expect(request.value(forHTTPHeaderField: "Referer") == "https://app.test/")
-        #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
-        #expect(YouTubeInlinePlayer.request(id: id + "/x", page: false, bundleID: "app.test") == nil)
-        #expect(YouTubeInlinePlayer.request(id: id, page: true, bundleID: "app.test")?.url == PlaybackVerification.watchURL(id))
-        for link in ["youtube://watch?v=abc", "https://youtube.com.example.org/", "itms-apps://example"] {
-            let url = try #require(URL(string: link))
-            #expect(!YouTubeInlinePlayer.Coordinator.allows(url))
-        }
+    @Test func nativePlaybackRequiresBothTracks() throws {
+        var info = InnerTube.parseStream(try Fixture.json("player_adaptive_visionos_ar"))
+        info.hlsURL = nil
+        info.progressiveURL = nil
+        info.isLive = false
+        #expect(InnerTube.StreamPurpose.video.accepts(info))
+        #expect(!InnerTube.StreamPurpose.hls.accepts(info))
+        info.isLive = true
+        #expect(!InnerTube.StreamPurpose.video.accepts(info))
+        info.isLive = false
+        info.adaptiveFormats.removeAll { $0.isAudio }
+        #expect(!InnerTube.StreamPurpose.video.accepts(info))
     }
 }

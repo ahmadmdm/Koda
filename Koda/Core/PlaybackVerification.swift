@@ -18,11 +18,6 @@ nonisolated struct PlaybackVerification: LocalizedError, Sendable {
             : reason)
     }
 
-    static func watchURL(_ id: String) -> URL? {
-        var url = URLComponents(string: "https://www.youtube.com/watch")
-        url?.queryItems = [URLQueryItem(name: "v", value: id)]
-        return url?.url
-    }
 }
 
 nonisolated extension InnerTube {
@@ -70,7 +65,7 @@ nonisolated extension InnerTube {
             if RemovedVideo.matches(reason) { throw RemovedVideo() }
             if reason != status { throw PlaybackVerification(reason: reason) }
         }
-        throw PlaybackVerification(reason: String(localized: "No compatible stream. Try the YouTube player."))
+        throw InnerTubeError.noStream
     }
 
     static func verifiedStream(_ response: J, videoId: String, purpose: StreamPurpose) -> StreamInfo? {

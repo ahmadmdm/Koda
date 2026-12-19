@@ -331,7 +331,7 @@ final class VideoPlayerModel {
 
     /// Builds an HLS stream from the video's adaptive formats on a new loopback proxy (`AdaptiveHLS`),
     /// or returns nil when it can't. Marks the video as having used it, so a failure moves on.
-    private func adaptivePlaybackURL(for videoId: String) async -> URL? {
+    private func adaptivePlaybackURL(for videoId: String, prepareFallback: Bool = true) async -> URL? {
         guard let adaptive = adaptiveFormats, adaptive.id == videoId, !adaptiveTriedIds.contains(videoId) else { return nil }
         adaptiveTriedIds.insert(videoId)
         stopPlaybackProxy()
@@ -346,7 +346,7 @@ final class VideoPlayerModel {
             AppLog.event(.video, "\(videoId): path adaptive HLS (\(adaptive.formats.count) formats)")
             // The muxed MP4 stays the last resort, should this stream fail too: resolve it now, off the
             // critical path, so `itemFailed` finds it.
-            if progressive?.id != videoId {
+            if prepareFallback && progressive?.id != videoId {
                 Task {
                     guard let mp4 = await InnerTube.shared.progressiveStream(videoId: videoId),
                           current?.id == videoId, progressive == nil else { return }
@@ -587,15 +587,22 @@ final class VideoPlayerModel {
                         library.recordWatch(video)
                     }
                     guard let url = info.hlsURL else {
-                        // ANDROID_VR resolves no HLS at all, only formats with
-                        // a muxed MP4: play that rather than report "No playable stream".
-                        guard let mp4 = info.progressiveURL, !failedProgressiveIds.contains(video.id) else { throw InnerTubeError.noStream }
+                        originalAudioLanguage = info.originalAudioLanguage
                         if info.duration > 0 { knownDuration = Double(info.duration) }
                         fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
                                duration: info.isLive ? nil : info.duration, isLive: info.isLive)
                         applyCaptions(info.captions)
                         let start = info.isLive ? 0 : WatchProgress.resumePosition(saved: resumeAt, duration: knownDuration) ?? 0
-                        playProgressive(video, at: start, url: mp4)
+                        if let mp4 = info.progressiveURL, !failedProgressiveIds.contains(video.id) {
+                            playProgressive(video, at: start, url: mp4)
+                        } else {
+                            adaptiveFormats = (video.id, info.adaptiveFormats)
+                            let local = await adaptivePlaybackURL(for: video.id, prepareFallback: false)
+                            guard !Task.isCancelled, current?.id == video.id else { return }
+                            guard let local else { throw InnerTubeError.noStream }
+                            usingProxyIds.insert(video.id)
+                            playProxied(video, at: start, url: local)
+                        }
                         break playback
                     }
                     castStream = (video.id, url, info.isLive)
