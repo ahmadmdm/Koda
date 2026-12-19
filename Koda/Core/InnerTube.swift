@@ -251,7 +251,9 @@ nonisolated final class InnerTube: Sendable {
             }
         }
 
-        var checksTail: Bool { self != .audioDownload && self != .videoDownload }
+        // The tail request validates the standalone audio file. Video uses a
+        // different resource (HLS or muxed MP4), even when audioURL is present.
+        var checksTail: Bool { self == .audio }
     }
 
     static let nativeFallbacks = [androidVR, iOSClient]
@@ -276,7 +278,9 @@ nonisolated final class InnerTube: Sendable {
                 let root = try await player(videoId: videoId, client: client, visitorData: vd)
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
-                    lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
+                    let reason = Self.refusal(root, status: status)
+                    if RemovedVideo.matches(reason) { throw RemovedVideo() }
+                    lastError = InnerTubeError.unplayable(reason)
                     if let challenge = PlaybackVerification.challenge(root) {
                         pauseProbes(scope)
                         throw challenge
@@ -302,7 +306,7 @@ nonisolated final class InnerTube: Sendable {
                 return info
             } catch {
                 // A closed watch page cancels the load: don't try the remaining clients for it.
-                if error is PlaybackVerification || Self.isCancellation(error) { throw error }
+                if error is RemovedVideo || error is PlaybackVerification || Self.isCancellation(error) { throw error }
                 AppLog.error(.player, "player \(client.name) \(videoId) failed", error)
                 lastError = error
                 return nil
@@ -318,6 +322,7 @@ nonisolated final class InnerTube: Sendable {
             if let info { return info }
             try Task.checkCancellation()
             // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
+            if let removed = error as? RemovedVideo { throw removed }
             if let challenge = error as? PlaybackVerification {
                 pauseProbes(scope)
                 throw challenge
@@ -388,7 +393,9 @@ nonisolated final class InnerTube: Sendable {
                                           headers: headers)
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
-                    lastError = InnerTubeError.unplayable(Self.refusal(root, status: status))
+                    let reason = Self.refusal(root, status: status)
+                    if RemovedVideo.matches(reason) { return (nil, RemovedVideo()) }
+                    lastError = InnerTubeError.unplayable(reason)
                     if let challenge = PlaybackVerification.challenge(root) { return (nil, challenge) }
                     logRefusal(name, videoId: videoId, status: status, root: root)
                     continue
@@ -450,8 +457,10 @@ nonisolated final class InnerTube: Sendable {
     static func refusal(_ root: J, status: String) -> String {
         let playability = root["playabilityStatus"]
         let message = playability.path("errorScreen.playerErrorMessageRenderer")
-        let reason = playability["reason"].string ?? message["reason"].text ?? status
-        guard let detail = message["subreason"].text?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let panel = playability.path("errorScreen.playerInterstitialRenderer.content.interstitialViewModel")
+        let reason = playability["reason"].string ?? message["reason"].text ?? panel["title"].text ?? status
+        let description = message["subreason"].text ?? panel["description"].text
+        guard let detail = description?.trimmingCharacters(in: .whitespacesAndNewlines),
               !detail.isEmpty, !reason.contains(detail) else { return reason }
         return reason + "\n" + detail
     }

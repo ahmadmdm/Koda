@@ -78,6 +78,9 @@ import Testing
         #expect(Purpose.video.accepts(hls))
         #expect(Purpose.hls.accepts(hls))
         #expect(!Purpose.audioDownload.accepts(hls))
+        #expect(Purpose.audio.checksTail)
+        #expect(!Purpose.video.checksTail)
+        #expect(!Purpose.hls.checksTail)
         #expect(!Purpose.audioDownload.checksTail)
         #expect(InnerTube.nativeFallbacks.map(\.name) == ["ANDROID_VR", "IOS"])
     }

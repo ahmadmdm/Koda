@@ -2,6 +2,9 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Play next": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تشغيل التالي" } } } },
+    "The uploader removed this video.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "حذف صاحب القناة هذا الفيديو من YouTube." } } } },
+    "Video removed": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "الفيديو محذوف" } } } },
     "YouTube requires verification to play this video.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "يطلب YouTube تأكيد هويتك لتشغيل هذا المقطع." } } } },
     "Open in YouTube": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "فتح في YouTube" } } } },
     "Muted previews on Wi-Fi": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "معاينات صامتة على شبكة Wi-Fi" } } } },

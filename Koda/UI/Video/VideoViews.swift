@@ -712,6 +712,19 @@ struct VideoSearchView: View {
         .onChange(of: sort) { startSearch() }
         // ⌘F from a hardware keyboard, as music search does: in video mode it only switched tabs.
         .onChange(of: app.focusSearch) { searchFocused = true }
+        .onChange(of: app.videoSearchRequest, initial: true) { _, request in
+            guard let request else { return }
+            app.videoSearchRequest = nil
+            filter = .all
+            sort = .relevance
+            if request.isEmpty {
+                query = ""
+                search.begin("")
+                searchFocused = true
+            } else {
+                submit(request)
+            }
+        }
         .toolbar { ToolbarItem(placement: .principal) { ModeSwitcher() } }
     }
 
@@ -919,7 +932,7 @@ struct ChannelView: View {
                 .padding(.horizontal)
             }
         } else {
-            let uploads = items.videos.withoutShorts(hideShorts)
+            let uploads = items.videos.withoutShorts(hideShorts).filter { !library.isRemoved($0) }
             let videos = uploads.filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
             HStack {
                 TextField("Search uploads", text: $filter).textFieldStyle(.roundedBorder)
@@ -1016,12 +1029,13 @@ struct VideoPlaylistView: View {
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
+        let visible = videos.filter { !library.isRemoved($0) }
         List {
-            if !videos.isEmpty {
-                Button { player.playAll(library.filtered(videos)) } label: { Label("Play all", systemImage: "play.fill").frame(maxWidth: .infinity) }
+            if !visible.isEmpty {
+                Button { player.playAll(library.filtered(visible)) } label: { Label("Play all", systemImage: "play.fill").frame(maxWidth: .infinity) }
                     .buttonStyle(.glassProminent).controlSize(.large).listRowBackground(Color.clear)
             }
-            ForEach(videos) { VideoCard(video: $0, compact: true, queue: videos) }
+            ForEach(visible) { VideoCard(video: $0, compact: true, queue: visible) }
             if let token = nextPage {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -1033,7 +1047,7 @@ struct VideoPlaylistView: View {
         .listStyle(.plain)
         .readableContentWidth()
         .overlay {
-            if videos.isEmpty && error == nil {
+            if visible.isEmpty && nextPage == nil && error == nil {
                 if loaded { EmptyState("No videos", systemImage: "list.bullet.rectangle", description: Text("This playlist is empty.")) }
                 else { LoadingView() }
             }
@@ -1300,10 +1314,13 @@ struct VideoListView: View {
         case .watchLater: library.data.watchLater
         case .liked: library.data.likedVideos
         }
-        let videos = entries.map(\.video)
+        let videos = entries.map(\.video).filter { !library.isRemoved($0) }
         List {
             ForEach(videos) { VideoCard(video: $0, compact: true, queue: videos) }
-                .onDelete { idx in
+                .onDelete { offsets in
+                    // Hidden removals shift the visible offsets. Delete the selected IDs only.
+                    let ids = Set(offsets.map { videos[$0].id })
+                    let idx = IndexSet(entries.indices.filter { ids.contains(entries[$0].video.id) })
                     switch kind {
                     case .history: library.data.videoHistory.remove(atOffsets: idx)
                     case .watchLater: library.data.watchLater.remove(atOffsets: idx)
@@ -1346,7 +1363,7 @@ struct VideoLibraryView: View {
             }
             if !library.data.videoHistory.isEmpty {
                 Section("Recently watched") {
-                    ForEach(library.data.videoHistory.prefix(10)) { VideoCard(video: $0.video, compact: true) }
+                    ForEach(library.data.videoHistory.filter { !library.isRemoved($0.video) }.prefix(10)) { VideoCard(video: $0.video, compact: true) }
                 }
             }
         }

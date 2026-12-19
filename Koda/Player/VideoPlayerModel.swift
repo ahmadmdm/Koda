@@ -59,6 +59,7 @@ final class VideoPlayerModel {
     var isLoading = false
     var errorMessage: String?
     private(set) var requiresVerification = false
+    private(set) var removedTitle: String?
     var isPlaying = false
     var chapters: [Chapter] = []
     var segments: [SponsorSegment] = []
@@ -139,6 +140,8 @@ final class VideoPlayerModel {
     /// `itemFailed`'s move to the proxy or the adaptive stream; a new load cancels it, so it can't put
     /// its item in the player over the new one (or report the new load as failed).
     @ObservationIgnored private var fallbackTask: Task<Void, Never>?
+    @ObservationIgnored private var startupTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingCache: (item: AVPlayerItem, id: String, title: String, url: URL, start: Double)?
     @ObservationIgnored private var hlsStream: (id: String, url: URL)?
     /// The variant check (`HLSVariantCheck`) running beside the direct item's start, and a failure of
     /// that item that waits for it: the check decides which fallback fits.
@@ -337,7 +340,7 @@ final class VideoPlayerModel {
         do {
             let port = try await proxy.start()
             let url = try await AdaptiveHLS.publish(adaptive.formats, on: proxy, port: port)
-            guard current?.id == videoId, generation == proxyGeneration else { proxy.stop(); return nil }
+            guard !Task.isCancelled, current?.id == videoId, generation == proxyGeneration else { proxy.stop(); return nil }
             playbackProxy = proxy
             playbackLog.info("video \(videoId, privacy: .public): playing adaptive HLS")
             AppLog.event(.video, "\(videoId): path adaptive HLS (\(adaptive.formats.count) formats)")
@@ -398,6 +401,7 @@ final class VideoPlayerModel {
         details = nil
         chapters = []
         segments = []
+        removedTitle = nil
         requiresVerification = false
         errorMessage = nil
         audioTracks = []
@@ -418,12 +422,14 @@ final class VideoPlayerModel {
         self.queue = queue.filter { $0.id != video.id }
         isPresented = true
         resumeAt = library.data.videoHistory.first { $0.video.id == video.id }?.position ?? 0
-        if !IncognitoMode.isOn { library.recordWatch(video) } // Incognito: no watch history.
+
         load(video)
         updateNowPlaying()
     }
 
     func close() {
+        startupTask?.cancel()
+        pendingCache = nil
         saveProgress()
         cancelVariantCheck()
         fallbackTask?.cancel()
@@ -474,6 +480,7 @@ final class VideoPlayerModel {
     }
 
     func pause() {
+        startupTask?.cancel()
         player.pause()
         if isCasting { CastManager.shared.pause(); isPlaying = false; updateNowPlaying() }
     }
@@ -510,11 +517,13 @@ final class VideoPlayerModel {
     }
 
     private func load(_ video: Video) {
+        startupTask?.cancel()
         loadTask?.cancel()
         cancelVariantCheck()
         fallbackTask?.cancel()
         stopPlaybackProxy()
         itemStatusObservation = nil
+        pendingCache = nil
         hlsStream = nil
         adaptiveFormats = nil
         // A watch page opened offline still has its title, chapters, channel and related videos.
@@ -529,7 +538,10 @@ final class VideoPlayerModel {
         // Not under music that owns playback (an automatic retry): `play()` sets it when the video plays.
         if NowPlayingOwner.isVideo { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
         AppLog.event(.video, "load \(video.id)")
+        // Shared links may refer to removed videos. Record only after finding a source.
+        let recordHistory = !IncognitoMode.isOn
         loadTask = Task {
+            guard !Task.isCancelled, current?.id == video.id else { return }
             async let detailsTask = try? VideoAPI.watch(video.id)
             async let segmentsTask = Self.sponsorSegments(video.id)
             // An item that failed is `itemFailed`'s to recover (cached copy, MP4, loopback proxy,
@@ -540,6 +552,7 @@ final class VideoPlayerModel {
                 // from YouTube when there is a connection. A cached copy that already failed is skipped.
                 let cached = failedCacheIds.contains(video.id) ? nil : VideoPlaybackCache.shared.localURL(for: video.id)
                 if let local = VideoDownloadManager.shared.localURL(for: video.id) ?? cached {
+                    if recordHistory, !IncognitoMode.isOn { library.recordWatch(video) }
                     let asset = AVURLAsset(url: local)
                     let item = AVPlayerItem(asset: asset)
                     item.externalMetadata = Self.metadata(title: video.title, artist: video.channel)
@@ -569,6 +582,10 @@ final class VideoPlayerModel {
                     let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .hls : .video
                     let info = try await InnerTube.shared.watchStream(videoId: video.id, purpose: purpose)
                     guard !Task.isCancelled, current?.id == video.id else { return }
+                    if recordHistory, !IncognitoMode.isOn {
+                        RemovedVideoStore.shared.restore(video.id)
+                        library.recordWatch(video)
+                    }
                     guard let url = info.hlsURL else {
                         // ANDROID_VR resolves no HLS at all, only formats with
                         // a muxed MP4: play that rather than report "No playable stream".
@@ -583,7 +600,6 @@ final class VideoPlayerModel {
                     }
                     castStream = (video.id, url, info.isLive)
                     progressive = info.progressiveURL.map { (video.id, $0) }
-                    if !info.isLive { VideoPlaybackCache.shared.start(id: video.id, title: info.title, hlsURL: url) }
                     if info.duration > 0 { knownDuration = Double(info.duration) }
                     // A link opens with only the video's id: name it in the history now.
                     fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
@@ -612,17 +628,26 @@ final class VideoPlayerModel {
                     if checksVariants { startVariantCheck(video, item: item, master: url) }
                     applyCaptions(info.captions)
                     originalAudioLanguage = info.originalAudioLanguage
-                    await loadAudioTracks(item, originalLanguage: info.originalAudioLanguage)
+                    // Discover renditions while AVPlayer prepares the item. Selection
+                    // is guarded by item identity inside loadAudioTracks.
+                    async let tracks: Void = loadAudioTracks(item, originalLanguage: info.originalAudioLanguage)
                     let start = await resumePosition(item, videoId: video.id, isLive: info.isLive || video.isLive)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     // A fallback (cached copy, MP4, loopback proxy) may have replaced this item while
                     // a seek was waiting: its own path owns playback now, and the details still load.
                     guard player.currentItem === item else { break playback }
                     if item.status == .failed { itemFailure = true; throw item.error ?? InnerTubeError.noStream }
+                    if !info.isLive && !video.isLive {
+                        pendingCache = (item, video.id, info.title, url, start)
+                    }
                     startPlayback(at: start)
                     trackingId = video.id
                     isLoading = false
                     errorMessage = nil
+                    if !info.isLive, !video.isLive {
+                        monitorStartup(video, item: item, start: start)
+                    }
+                    await tracks
                 }
             } catch {
                 // A superseded load fails with a cancellation error: it belongs to the old video.
@@ -636,6 +661,18 @@ final class VideoPlayerModel {
                 // A stream URL that could not be resolved (a lost connection, an expired link) gets
                 // a fresh link before the watch page reports an error.
                 let attempts = failureCounts[video.id, default: 0]
+                if error is RemovedVideo {
+                    if recordHistory, !IncognitoMode.isOn { RemovedVideoStore.shared.remember(video.id) }
+                    isLoading = false
+                    isPlaying = false
+                    errorMessage = error.localizedDescription
+                    removedTitle = video.title.isEmpty ? (details?.title ?? "") : video.title
+                    details = nil
+                    chapters = []
+                    queue = []
+                    updateNowPlaying()
+                    return
+                }
                 requiresVerification = error is PlaybackVerification
                 if !requiresVerification, attempts < 2, !isCasting {
                     failureCounts[video.id] = attempts + 1
@@ -659,7 +696,7 @@ final class VideoPlayerModel {
             }
             let d = await detailsTask
             let s = await segmentsTask
-            guard current?.id == video.id else { return }
+            guard !Task.isCancelled, current?.id == video.id else { return }
             if let d {
                 details = d
                 chapters = Self.parseChapters(d.description)
@@ -669,6 +706,54 @@ final class VideoPlayerModel {
             }
             segments = s
             updateNowPlaying()
+        }
+    }
+
+    /// A CDN can keep AVPlayer waiting indefinitely without marking the item
+    /// failed (for example DNS failures on individual HLS segments). Keep the
+    /// original item until a local playlist backed by direct formats is ready.
+    private func monitorStartup(_ video: Video, item: AVPlayerItem, start: Double) {
+        startupTask?.cancel()
+        startupTask = Task { [weak self, weak item] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, let self, let item else { return }
+            @MainActor func stillWaiting() -> Bool {
+                !Task.isCancelled && self.current?.id == video.id && self.player.currentItem === item
+                    && !self.isCasting && NowPlayingOwner.isVideo && item.status != .failed
+                    && self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                    && abs(self.player.currentTime().seconds - start) < 0.1
+                    && !self.usingProxyIds.contains(video.id)
+            }
+            while self.variantCheck?.item === item && stillWaiting() {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            guard stillWaiting(), self.deferredFailure == nil,
+                  self.variantCheck == nil, !self.adaptiveTriedIds.contains(video.id) else { return }
+            guard let url = await self.adaptivePlaybackURL(for: video.id) else {
+                // Some uploads have no compatible indexed tracks. Try a muxed
+                // MP4 once, without interrupting HLS if it has since started.
+                guard stillWaiting(), !self.failedProgressiveIds.contains(video.id) else { return }
+                var mp4 = self.progressive?.url
+                if mp4 == nil { mp4 = await InnerTube.shared.progressiveStream(videoId: video.id) }
+                guard let mp4, stillWaiting(), MediaNetwork.isYouTube(mp4) else { return }
+                var request = URLRequest(url: mp4, timeoutInterval: 4)
+                request.setValue("bytes=0-31", forHTTPHeaderField: "Range")
+                request.setValue(InnerTube.userAgent(for: mp4), forHTTPHeaderField: "User-Agent")
+                guard let (bytes, response) = try? await MediaNetwork.session.bytes(for: request) else { return }
+                defer { bytes.task.cancel() }
+                guard let http = response as? HTTPURLResponse, (200...206).contains(http.statusCode),
+                      stillWaiting() else { return }
+                self.pendingCache = nil
+                self.playProgressive(video, at: start, url: mp4)
+                return
+            }
+            guard stillWaiting() else {
+                if self.player.currentItem === item { self.stopPlaybackProxy() }
+                return
+            }
+            self.pendingCache = nil
+            self.usingProxyIds.insert(video.id)
+            self.playProxied(video, at: start, url: url)
         }
     }
 
@@ -774,6 +859,7 @@ final class VideoPlayerModel {
     /// The item failed after the API answered (an expired link, a dropped network, a damaged file):
     /// try a fresh stream at the same position first, and only then show the Retry message.
     private func itemFailed(_ message: String?) {
+        startupTask?.cancel()
         guard let video = current else { return }
         itemStatusObservation = nil
         // The variant check of this item is still running: what it finds decides the fallback
@@ -973,6 +1059,7 @@ final class VideoPlayerModel {
     }
 
     private func watchItem(_ item: AVPlayerItem, for video: Video) {
+        startupTask?.cancel()
         itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] item, _ in
             guard item.status == .failed else { return }
             let message = item.error?.localizedDescription
@@ -1011,6 +1098,17 @@ final class VideoPlayerModel {
 
     private func tick(_ t: Double) {
         guard t.isFinite, !isCasting else { return }
+        // Give playback priority over a second HLS transfer, and skip caching
+        // videos closed before they actually play.
+        if let pending = pendingCache {
+            if player.currentItem !== pending.item || current?.id != pending.id {
+                pendingCache = nil
+            } else if t >= pending.start + 2, player.timeControlStatus == .playing {
+                startupTask?.cancel()
+                pendingCache = nil
+                VideoPlaybackCache.shared.start(id: pending.id, title: pending.title, hlsURL: pending.url)
+            }
+        }
         if let id = current?.id, trackingId == id { lastTick = (id, t) }
         updateCaption(t)
         skipSponsorSegment(at: t)
@@ -1361,6 +1459,7 @@ final class VideoPlayerModel {
     }
 
     func seek(to seconds: Double) {
+        startupTask?.cancel()
         if isCasting {
             CastManager.shared.seek(to: seconds)
             castPosition = seconds

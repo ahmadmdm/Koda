@@ -251,6 +251,8 @@ private struct ClassicCover: View {
                 caption = cues.last { t >= $0.start && t < $0.end }?.text ?? ""
                 if t >= 30 || (duration > 0 && t >= duration - 0.3) { break }
             }
+        } catch is RemovedVideo {
+            if !Task.isCancelled, !IncognitoMode.isOn { RemovedVideoStore.shared.remember(video.id) }
         } catch { /* A preview failure leaves the regular playable thumbnail in place. */ }
     }
 }

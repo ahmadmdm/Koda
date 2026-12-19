@@ -644,8 +644,14 @@ final class LibraryStore {
         data.hiddenChannels.append(channel)
     }
 
+    func isRemoved(_ video: Video) -> Bool {
+        RemovedVideoStore.shared.contains(video.id)
+            && VideoDownloadManager.shared.localURL(for: video.id) == nil
+            && VideoPlaybackCache.shared.localURL(for: video.id) == nil
+    }
+
     func isHidden(_ v: Video) -> Bool {
-        data.hiddenVideos.contains(v.id) || data.hiddenChannels.contains { $0.id == v.channelId }
+        isRemoved(v) || data.hiddenVideos.contains(v.id) || data.hiddenChannels.contains { $0.id == v.channelId }
     }
 
     func filtered(_ videos: [Video]) -> [Video] { videos.filter { !isHidden($0) } }

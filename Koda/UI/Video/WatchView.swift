@@ -289,6 +289,7 @@ struct TrackMenus: View {
 }
 
 struct WatchView: View {
+    @Binding var pendingVideoSearch: String?
     @StoredVideoTheme private var theme
     @Environment(VideoPlayerModel.self) private var model
     @Environment(LibraryStore.self) private var library
@@ -321,8 +322,37 @@ struct WatchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
-            if isWide {
+            if model.removedTitle == nil {
+                topBar
+            } else {
+                HStack {
+                    Spacer()
+                    Button { model.close() } label: {
+                        Image(systemName: "xmark").frame(width: 40, height: 40)
+                    }
+                    .glassIconButton()
+                    .accessibilityLabel("Close")
+                }.padding(.horizontal)
+            }
+            if let title = model.removedTitle {
+                ContentUnavailableView {
+                    Label("Video removed", systemImage: "video.slash")
+                } description: {
+                    Text("The uploader removed this video.")
+                    if !title.isEmpty { Text(title).lineLimit(3) }
+                } actions: {
+                    Button {
+                        pendingVideoSearch = title
+                        model.close()
+                    } label: {
+                        Label("Search YouTube", systemImage: "magnifyingglass")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    if !model.userQueue.isEmpty {
+                        Button("Play next") { model.playNext() }
+                    }
+                }
+            } else if isWide {
                 HStack(alignment: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         videoSurface

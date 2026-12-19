@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(ArtworkTint.self) private var artworkTint
     @Environment(NetworkStatus.self) private var network
     @Environment(\.scenePhase) private var scenePhase
+    @State private var pendingVideoSearch: String?
     @Namespace private var playerNamespace
     @StoredVideoTheme private var videoTheme
 
@@ -24,8 +25,16 @@ struct RootView: View {
             PlayerView()
                 .navigationTransition(.zoom(sourceID: "player", in: playerNamespace))
         }
-        .fullScreenCover(isPresented: $video.isPresented) {
-            WatchView()
+        .fullScreenCover(isPresented: $video.isPresented, onDismiss: {
+            guard let query = pendingVideoSearch else { return }
+            pendingVideoSearch = nil
+            guard video.current == nil, app.mode == .video else { return }
+            app.paths[.search] = NavigationPath()
+            app.tab = .search
+            app.videoSearchRequest = query
+        }) {
+            WatchView(pendingVideoSearch: $pendingVideoSearch)
+                .environment(video)
                 // Clear behind the page, so pulling it down shows the app underneath.
                 .presentationBackground(.clear)
         }

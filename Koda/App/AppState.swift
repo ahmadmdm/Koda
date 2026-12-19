@@ -28,6 +28,7 @@ final class AppState {
     var toast: String?
     /// A search asked for from outside the view, for example by Siri; the search tab runs it.
     var searchRequest: String?
+    var videoSearchRequest: String?
 
     /// The app's state, for App Intents running in the app's process.
     private(set) static weak var current: AppState?
