@@ -1,6 +1,5 @@
 import SwiftUI
 import AVKit
-import SafariServices
 
 struct SystemVideoPlayer: UIViewControllerRepresentable {
     var player: AVPlayer
@@ -289,14 +288,6 @@ struct TrackMenus: View {
     }
 }
 
-private struct YouTubeWatchPage: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
-    }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
-}
-
 struct WatchView: View {
     @Binding var pendingVideoSearch: String?
     @StoredVideoTheme private var theme
@@ -307,7 +298,7 @@ struct WatchView: View {
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
     @State private var verificationSignIn = false
-    @State private var showOfficialPlayer = false
+    @State private var webPageID: String?
     @State private var showSource = false
     @State private var showTranscript = false
     @State private var showDescription = false
@@ -516,7 +507,39 @@ struct WatchView: View {
         }
     }
 
-    private var videoSurface: some View {
+    @ViewBuilder private var videoSurface: some View {
+        if model.requiresVerification, let video = model.current, !model.isCasting {
+            VStack(spacing: 6) {
+                if model.isPresented {
+                    YouTubeInlinePlayer(videoID: video.id, page: webPageID == video.id, privateMode: IncognitoMode.isOn)
+                        .id("\(video.id)-\(webPageID == video.id)-\(IncognitoMode.isOn)")
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .background(.black)
+                }
+                HStack {
+                    Button(webPageID == video.id ? LocalizedStringKey("YouTube player") : LocalizedStringKey("Watch page")) {
+                        webPageID = webPageID == video.id ? nil : video.id
+                    }
+                    Spacer()
+                    if !IncognitoMode.isOn {
+                        Button("Sign in") { verificationSignIn = true }
+                    }
+                    Button("Retry") { model.retry() }
+                }
+                .font(.subheadline).buttonStyle(.bordered).padding(.horizontal, 10)
+            }
+            .fullScreenCover(isPresented: $verificationSignIn) {
+                GoogleSignInView { success in
+                    verificationSignIn = false
+                    if success && model.requiresVerification { model.retry() }
+                }
+            }
+        } else {
+            nativeSurface
+        }
+    }
+
+    private var nativeSurface: some View {
         ZStack {
             Color.black
             SystemVideoPlayer(player: model.player,
@@ -527,39 +550,10 @@ struct WatchView: View {
             if model.isLoading { ProgressView().tint(.white).controlSize(.large) }
             if let e = model.errorMessage {
                 VStack(spacing: 10) {
-                    if !model.requiresVerification {
-                        Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
-                    }
+                    Image(systemName: "exclamationmark.triangle.fill").font(theme.font.largeTitle)
                     Text(e).multilineTextAlignment(.center).font(theme.font.callout)
-                    if let video = model.current {
-                        HStack {
-                            if model.requiresVerification, let url = PlaybackVerification.watchURL(video.id) {
-                                Button("YouTube player") { showOfficialPlayer = true }
-                                    .buttonStyle(.glassProminent).tint(.red)
-                                    .fullScreenCover(isPresented: $showOfficialPlayer) {
-                                        YouTubeWatchPage(url: url).ignoresSafeArea()
-                                    }
-                                Menu {
-                                    if !IncognitoMode.isOn {
-                                        Button(AccountModel.shared.active == nil ? LocalizedStringKey("Sign in") : LocalizedStringKey("Sign in again")) {
-                                            verificationSignIn = true
-                                        }
-                                    }
-                                    Link("Open in YouTube", destination: url)
-                                } label: {
-                                    Image(systemName: "ellipsis").frame(width: 24, height: 24)
-                                }.buttonStyle(.glass).accessibilityLabel("More")
-                            }
-                            Button("Retry") { model.retry() }.buttonStyle(.glass)
-                        }
-                    }
+                    if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
                 }.foregroundStyle(.white).padding()
-                .fullScreenCover(isPresented: $verificationSignIn) {
-                    GoogleSignInView { success in
-                        verificationSignIn = false
-                        if success && model.requiresVerification { model.retry() }
-                    }
-                }
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)

@@ -2,6 +2,7 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Watch page": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "صفحة الفيديو" } } } },
     "No compatible stream. Try the YouTube player.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لم يتوفر رابط تشغيل متوافق. جرّب مشغّل YouTube." } } } },
     "Could not reach the YouTube player with this account.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تعذّر الاتصال بمشغّل YouTube بهذا الحساب." } } } },
     "YouTube player": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مشغّل YouTube" } } } },

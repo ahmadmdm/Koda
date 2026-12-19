@@ -94,3 +94,19 @@ extension PlaybackVerificationTests {
         }
     }
 }
+
+extension PlaybackVerificationTests {
+    @MainActor @Test func inAppPlayerUsesOfficialOriginAndExactVideo() throws {
+        let id = "EBn0bdHNbH4"
+        let request = try #require(YouTubeInlinePlayer.request(id: id, page: false, bundleID: "app.test"))
+        #expect(request.url?.path == "/embed/" + id)
+        #expect(request.value(forHTTPHeaderField: "Referer") == "https://app.test/")
+        #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
+        #expect(YouTubeInlinePlayer.request(id: id + "/x", page: false, bundleID: "app.test") == nil)
+        #expect(YouTubeInlinePlayer.request(id: id, page: true, bundleID: "app.test")?.url == PlaybackVerification.watchURL(id))
+        for link in ["youtube://watch?v=abc", "https://youtube.com.example.org/", "itms-apps://example"] {
+            let url = try #require(URL(string: link))
+            #expect(!YouTubeInlinePlayer.Coordinator.allows(url))
+        }
+    }
+}
