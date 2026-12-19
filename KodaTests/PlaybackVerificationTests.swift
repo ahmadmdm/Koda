@@ -73,3 +73,24 @@ extension PlaybackVerificationTests {
         #expect(ChallengeStub.attempts.withLock { $0 } == 2)
     }
 }
+
+extension PlaybackVerificationTests {
+    @Test func accountResponseOverridesGuestPrompt() throws {
+        let id = "VALJStIZ_xQ"
+        let playable = J(["playabilityStatus": ["status": "OK"], "videoDetails": ["videoId": id],
+                          "streamingData": ["hlsManifestUrl": "https://manifest.googlevideo.com/master"]])
+        let result = try InnerTube.accountStream(playable, videoId: id, purpose: .video)
+        #expect(result.hlsURL?.host == "manifest.googlevideo.com")
+        let removed = J(["playabilityStatus": ["status": "ERROR", "reason": "This video has been removed by the uploader"]])
+        #expect(throws: RemovedVideo.self) {
+            _ = try InnerTube.accountStream(removed, videoId: id, purpose: .video)
+        }
+        let unsupported = J(["playabilityStatus": ["status": "OK"], "videoDetails": ["videoId": id]])
+        do {
+            _ = try InnerTube.accountStream(unsupported, videoId: id, purpose: .video)
+            Issue.record("Expected the official player option")
+        } catch let error as PlaybackVerification {
+            #expect(error.reason == String(localized: "No compatible stream. Try the YouTube player."))
+        }
+    }
+}

@@ -39,15 +39,38 @@ nonisolated extension InnerTube {
             try Task.checkCancellation()
             guard let account, !account.expired, !(await IncognitoMode.isOn),
                   streamScope == scope, AccountSession.shared.active?.id == account.id else { throw challenge }
-            let response = try? await Self.$playbackAccount.withValue(account.id) {
-                try await web("player", ["videoId": videoId])
+            let response: J
+            do {
+                response = try await Self.$playbackAccount.withValue(account.id) {
+                    try await web("player", ["videoId": videoId])
+                }
+            } catch {
+                try Task.checkCancellation()
+                if (error as? URLError)?.code == .cancelled { throw error }
+                if AccountSession.shared.active?.expired == true {
+                    throw PlaybackVerification(reason: String(localized: "Session expired. Sign in again."))
+                }
+                throw PlaybackVerification(reason: String(localized: "Could not reach the YouTube player with this account."))
             }
             try Task.checkCancellation()
-            guard let response, streamScope == scope, AccountSession.shared.active?.id == account.id,
-                  let info = Self.verifiedStream(response, videoId: videoId, purpose: purpose)
-            else { throw challenge }
-            return info
+            guard streamScope == scope, AccountSession.shared.active?.id == account.id,
+                  !(await IncognitoMode.isOn) else { throw challenge }
+            return try Self.accountStream(response, videoId: videoId, purpose: purpose)
         }
+    }
+
+    /// The latest response supersedes the guest challenge. An accepted WEB
+    /// response may only offer formats that the native player cannot use.
+    static func accountStream(_ response: J, videoId: String, purpose: StreamPurpose) throws -> StreamInfo {
+        if let info = verifiedStream(response, videoId: videoId, purpose: purpose) { return info }
+        if let challenge = PlaybackVerification.challenge(response) { throw challenge }
+        let status = response.path("playabilityStatus.status").string ?? ""
+        if !status.isEmpty, status != "OK" {
+            let reason = refusal(response, status: status)
+            if RemovedVideo.matches(reason) { throw RemovedVideo() }
+            if reason != status { throw PlaybackVerification(reason: reason) }
+        }
+        throw PlaybackVerification(reason: String(localized: "No compatible stream. Try the YouTube player."))
     }
 
     static func verifiedStream(_ response: J, videoId: String, purpose: StreamPurpose) -> StreamInfo? {

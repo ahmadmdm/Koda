@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import SafariServices
 
 struct SystemVideoPlayer: UIViewControllerRepresentable {
     var player: AVPlayer
@@ -288,6 +289,14 @@ struct TrackMenus: View {
     }
 }
 
+private struct YouTubeWatchPage: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
 struct WatchView: View {
     @Binding var pendingVideoSearch: String?
     @StoredVideoTheme private var theme
@@ -298,6 +307,7 @@ struct WatchView: View {
     @Environment(CastManager.self) private var cast
     @State private var showComments = false
     @State private var verificationSignIn = false
+    @State private var showOfficialPlayer = false
     @State private var showSource = false
     @State private var showTranscript = false
     @State private var showDescription = false
@@ -524,13 +534,23 @@ struct WatchView: View {
                     if let video = model.current {
                         HStack {
                             if model.requiresVerification, let url = PlaybackVerification.watchURL(video.id) {
-                                Link("Open in YouTube", destination: url).buttonStyle(.glassProminent).tint(.red)
+                                Button("YouTube player") { showOfficialPlayer = true }
+                                    .buttonStyle(.glassProminent).tint(.red)
+                                    .fullScreenCover(isPresented: $showOfficialPlayer) {
+                                        YouTubeWatchPage(url: url).ignoresSafeArea()
+                                    }
+                                Menu {
+                                    if !IncognitoMode.isOn {
+                                        Button(AccountModel.shared.active == nil ? LocalizedStringKey("Sign in") : LocalizedStringKey("Sign in again")) {
+                                            verificationSignIn = true
+                                        }
+                                    }
+                                    Link("Open in YouTube", destination: url)
+                                } label: {
+                                    Image(systemName: "ellipsis").frame(width: 24, height: 24)
+                                }.buttonStyle(.glass).accessibilityLabel("More")
                             }
-                            if model.requiresVerification, !IncognitoMode.isOn, AccountModel.shared.active?.expired != false {
-                                Button("Sign in") { verificationSignIn = true }.buttonStyle(.glass)
-                            } else {
-                                Button("Retry") { model.retry() }.buttonStyle(.glass)
-                            }
+                            Button("Retry") { model.retry() }.buttonStyle(.glass)
                         }
                     }
                 }.foregroundStyle(.white).padding()

@@ -2,6 +2,9 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "No compatible stream. Try the YouTube player.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لم يتوفر رابط تشغيل متوافق. جرّب مشغّل YouTube." } } } },
+    "Could not reach the YouTube player with this account.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تعذّر الاتصال بمشغّل YouTube بهذا الحساب." } } } },
+    "YouTube player": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "مشغّل YouTube" } } } },
     "Play next": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "تشغيل التالي" } } } },
     "The uploader removed this video.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "حذف صاحب القناة هذا الفيديو من YouTube." } } } },
     "Video removed": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "الفيديو محذوف" } } } },
