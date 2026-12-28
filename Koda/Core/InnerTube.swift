@@ -27,9 +27,18 @@ nonisolated final class InnerTube: Sendable {
     static let visionUA = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; GB)"
 
     private let session: URLSession
+    /// Where the install's anonymous visitor token is kept between launches, as Koda for Android
+    /// keeps one token per install for six hours. Nil for an injected test session unless given.
+    nonisolated(unsafe) private let identityStore: UserDefaults?
+    private static let visitorTokenKey = "innerTube.visitorData"
+    private static let visitorDateKey = "innerTube.visitorAt"
+    private static let visitorRegionKey = "innerTube.visitorRegion"
+    private static let visitorTTL: TimeInterval = 6 * 3600
+    /// Fresh tokens minted for refusals, bounded so a run of taps cannot mint visitors endlessly.
+    private let replacements = ReplacementBudget()
 
-    init(session: URLSession? = nil) {
-        if let session { self.session = session; return }
+    init(session: URLSession? = nil, identityStore: UserDefaults? = nil) {
+        if let session { self.session = session; self.identityStore = identityStore; return }
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -38,6 +47,7 @@ nonisolated final class InnerTube: Sendable {
         config.httpCookieAcceptPolicy = .never
         config.httpCookieStorage = nil
         self.session = URLSession(configuration: config, delegate: MediaNetwork.api, delegateQueue: nil)
+        self.identityStore = identityStore ?? .standard
     }
 
     static var defaultLanguage: String { Bundle.main.preferredLocalizations.first == "ar" ? "ar" : "en" }
@@ -66,17 +76,67 @@ nonisolated final class InnerTube: Sendable {
         StreamScope(region: region, generation: visitor.withLock { $0.generation })
     }
 
+    /// The current token is no longer trusted (a stream failure): the next resolve mints a new
+    /// one. When a token already existed this counts against `ReplacementBudget`, so a failing
+    /// loop cannot mint visitors endlessly; the bot-check hold is left for `networkDidChange`.
     func invalidateVisitor() {
+        let cleared = visitor.withLock { state -> Bool in
+            let had = state.token != nil || (identityStore?.string(forKey: Self.visitorTokenKey)?.isEmpty == false)
+            guard !had || replacements.allows() else {
+                // Budget spent: keep the token held rather than minting another visitor.
+                return false
+            }
+            state.task?.cancel()
+            if had { replacements.record() }
+            state = VisitorState(generation: state.generation &+ 1)
+            return true
+        }
+        guard cleared else { return }
+        if let identityStore { Self.clearPersistedVisitor(identityStore) }
+        verifiedVisitor.withLock { $0 = nil }
+    }
+
+    /// The network path changed: tokens, signed URLs and verdicts earned on the old address do
+    /// not apply to the new one (Koda for Android resets them on a new network the same way).
+    func networkDidChange() {
         visitor.withLock { state in
             state.task?.cancel()
             state = VisitorState(generation: state.generation &+ 1)
         }
         verifiedVisitor.withLock { $0 = nil }
+        replacements.reset()
+        BotCheckVerdict.reset()
+        if let identityStore { Self.clearPersistedVisitor(identityStore) }
     }
 
-    /// Share the pending request. No visitor data survives an app restart or a network handoff.
+    private static func persistedVisitor(in store: UserDefaults, region: String, now: Date = .now) -> (token: String, expiry: Date)? {
+        guard let token = store.string(forKey: visitorTokenKey), !token.isEmpty,
+              let at = store.object(forKey: visitorDateKey) as? Date,
+              (store.string(forKey: visitorRegionKey) ?? "") == region else { return nil }
+        let age = now.timeIntervalSince(at)
+        guard age >= 0, age < visitorTTL else { return nil }
+        return (token, at.addingTimeInterval(visitorTTL))
+    }
+
+    private static func persistVisitor(_ token: String, region: String, at: Date, in store: UserDefaults) {
+        store.set(token, forKey: visitorTokenKey)
+        store.set(at, forKey: visitorDateKey)
+        store.set(region, forKey: visitorRegionKey)
+    }
+
+    private static func clearPersistedVisitor(_ store: UserDefaults) {
+        store.removeObject(forKey: visitorTokenKey)
+        store.removeObject(forKey: visitorDateKey)
+        store.removeObject(forKey: visitorRegionKey)
+    }
+
+    /// Share the pending request. The token is kept for six hours and persisted across launches
+    /// (one per install). A forced refresh replaces it, bounded by `ReplacementBudget`: with the
+    /// budget spent the token held is returned unchanged, which tells the caller no fresh
+    /// identity was available.
     func visitorData(forceNew: Bool = false) async -> String {
         var refresh = forceNew
+        var counted = false
         while !Task.isCancelled {
             let requestedRegion = region
             let result = visitor.withLock { state -> (token: String?, pending: Task<String?, Never>?, generation: UInt64) in
@@ -86,8 +146,26 @@ nonisolated final class InnerTube: Sendable {
                 }
                 state.region = requestedRegion
                 if let task = state.task { return (nil, task, state.generation) }
-                if !refresh, state.expiry > .now, let token = state.token {
-                    return (token, nil, state.generation)
+                if !refresh {
+                    if state.expiry > .now, let token = state.token {
+                        return (token, nil, state.generation)
+                    }
+                    // Adopt a token persisted by an earlier launch instead of minting a new
+                    // identity on every cold start.
+                    if let store = identityStore, let saved = Self.persistedVisitor(in: store, region: requestedRegion) {
+                        state.token = saved.token
+                        state.expiry = saved.expiry
+                        return (saved.token, nil, state.generation)
+                    }
+                } else if !counted {
+                    counted = true
+                    // Replacing a token already held is a replacement and spends the budget; a
+                    // first mint (no token held) never does.
+                    let held = state.token ?? identityStore.flatMap { Self.persistedVisitor(in: $0, region: requestedRegion)?.token }
+                    if let held, !held.isEmpty {
+                        guard replacements.allows() else { return (held, nil, state.generation) }
+                        replacements.record()
+                    }
                 }
                 state.token = nil
                 let task = Task { await self.fetchVisitorData(region: requestedRegion) }
@@ -101,7 +179,10 @@ nonisolated final class InnerTube: Sendable {
                 if state.task == pending {
                     state.task = nil
                     state.token = token
-                    state.expiry = Date().addingTimeInterval(6 * 3600)
+                    state.expiry = Date().addingTimeInterval(Self.visitorTTL)
+                    if let token, !token.isEmpty, let store = identityStore {
+                        Self.persistVisitor(token, region: requestedRegion, at: .now, in: store)
+                    }
                 }
                 return true
             }
@@ -124,7 +205,24 @@ nonisolated final class InnerTube: Sendable {
            !token.isEmpty {
             return token
         }
-        return nil
+        // The visitor_id API can fail; the youtube.com page carries the same token in its
+        // bootstrap data (Koda for Android's second mint path).
+        var page = URLRequest(url: URL(string: "https://www.youtube.com/")!)
+        page.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        page.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        guard let (htmlData, _) = try? await session.data(for: page),
+              let html = String(data: htmlData, encoding: .utf8) else { return nil }
+        return Self.visitorData(fromBootstrap: html)
+    }
+
+    /// The `visitorData` embedded in youtube.com's bootstrap HTML (JSON-escaped there).
+    nonisolated static func visitorData(fromBootstrap html: String) -> String? {
+        guard let start = html.range(of: "\"visitorData\":\"")?.upperBound,
+              let end = html[start...].firstIndex(of: "\"") else { return nil }
+        let token = String(html[start..<end])
+            .replacingOccurrences(of: "\\u003d", with: "=")
+            .replacingOccurrences(of: "\\u0026", with: "&")
+        return token.isEmpty ? nil : token
     }
 
     // MARK: Requests
@@ -266,49 +364,62 @@ nonisolated final class InnerTube: Sendable {
     static let nativeFallbacks = [androidVR, iOSClient]
     private let verifiedVisitor = Mutex<String?>(nil)
 
+    private enum AttemptOutcome {
+        case stream(StreamInfo)
+        case identity(PlaybackVerification)
+        case failed
+    }
+
     /// Streams for a video, as the Android app resolves them (`AudioStreamResolver`, `VideoStreamResolver`):
-    /// 1. visionOS under the current visitorData, then again under a fresh one (a refused token reads as
-    ///    "This video is unavailable");
-    /// 2. NewPipe Extractor's chain (`NewPipeClients`), each client under an identity minted for it,
-    ///    bounded by `NewPipeClients.budget`;
+    /// 1. visionOS under the current visitorData; an identity refusal (a bot check, or an answer
+    ///    with no streamingData) is worth one replacement of the token, bounded by
+    ///    `ReplacementBudget`, then visionOS once more;
+    /// 2. NewPipe Extractor's chain (`NewPipeClients`), each client under an identity minted for
+    ///    it, bounded by `NewPipeClients.budget`, continuing past a client's refusal;
     /// 3. ANDROID_VR and IOS as the last resort (their URLs are often cut off after about 1 MB).
-    /// Surface a refusal from the player without deriving a country from visitor data.
-    /// `quick` asks visionOS once, for probing alternates where a refusal is the expected answer.
-    @concurrent func player(videoId: String, purpose: StreamPurpose = .audio, quick: Bool = false) async throws -> StreamInfo {
-        if quick, visitor.withLock({ $0.probesPausedUntil > Date.now }) { throw InnerTubeError.noStream }
+    /// A refusal that survives a fresh identity arms `BotCheckVerdict` (automatic probes and
+    /// retries stand down) and is thrown as `PlaybackVerification`. `quick` asks visionOS once,
+    /// for probing alternates where a refusal is the expected answer.
+    @concurrent func player(videoId: String, purpose: StreamPurpose = .audio, quick: Bool = false, stopOnVerification: Bool = false) async throws -> StreamInfo {
+        if quick, BotCheckVerdict.isActive() || visitor.withLock({ $0.probesPausedUntil > Date.now }) {
+            throw InnerTubeError.noStream
+        }
         let scope = streamScope
         var lastError: Error = InnerTubeError.noStream
-        func attempt(_ client: PlayerClient, freshToken: Bool) async throws -> StreamInfo? {
+        var challenge: PlaybackVerification?
+        var identityRefused = false
+
+        func attempt(_ client: PlayerClient, token vd: String) async throws -> AttemptOutcome {
             try Task.checkCancellation()
-            let vd = await visitorData(forceNew: freshToken)
             do {
-                let root: J
-                var playbackNonce: String?
-                if !freshToken && client.name == Self.visionOS.name && (purpose == .video || purpose == .hls) {
-                    let np = NewPipeClients.visionOS
-                    let nonce = NewPipeClients.nonce(16)
-                    playbackNonce = nonce
-                    root = try await post(NewPipeClients.playerURL(videoId: videoId, t: NewPipeClients.nonce(12)),
-                        body: NewPipeClients.playerBody(np, videoId: videoId, cpn: nonce, visitorData: vd, hl: language, gl: region),
-                        headers: NewPipeClients.headers(np))
-                } else {
-                    root = try await player(videoId: videoId, client: client, visitorData: vd)
-                }
+                let root = try await player(videoId: videoId, client: client, visitorData: vd)
                 let status = root.path("playabilityStatus.status").string ?? ""
                 guard status == "OK" || status.isEmpty else {
                     let reason = Self.refusal(root, status: status)
                     if RemovedVideo.matches(reason) { throw RemovedVideo() }
-                    lastError = InnerTubeError.unplayable(reason)
-                    if let challenge = PlaybackVerification.challenge(root) {
-                        pauseProbes(scope)
-                        throw challenge
+                    if let refusal = PlaybackVerification.challenge(root) {
+                        logRefusal(client.name, videoId: videoId, status: status, root: root)
+                        // A verdict on the identity is retryable with another token; a verdict
+                        // on the video (age check and the like) is final.
+                        if stopOnVerification { pauseProbes(scope); throw refusal }
+                        if refusal.refusesIdentity { return .identity(refusal) }
+                        throw refusal
                     }
+                    lastError = InnerTubeError.unplayable(reason)
                     logRefusal(client.name, videoId: videoId, status: status, root: root)
-                    return nil
+                    return .failed
                 }
-                var info = Self.parseStream(root)
-                if let playbackNonce { info = NewPipeClients.stampingCPN(info, cpn: playbackNonce) }
-                guard (quick && purpose == .video ? info.hlsURL != nil || info.progressiveURL != nil : purpose.accepts(info)) else { lastError = InnerTubeError.noStream; return nil }
+                // A token-less or refused visitorData can also answer status OK with no
+                // streamingData (Koda for Android reads this as the same identity refusal).
+                guard root["streamingData"].exists else {
+                    logRefusal(client.name, videoId: videoId, status: "OK without streamingData", root: root)
+                    return .identity(.identityRefused)
+                }
+                let info = Self.parseStream(root)
+                guard (quick && purpose == .video ? info.hlsURL != nil || info.progressiveURL != nil : purpose.accepts(info)) else {
+                    lastError = InnerTubeError.noStream
+                    return .failed
+                }
                 // As upstream vets a visionOS identity (StreamProbe): about one token in five is served only
                 // the opening minute, then 403, so the song stalls. A refused tail moves on to the next try.
                 if !quick, purpose.checksTail, client.name == Self.visionOS.name, let audio = info.audioURL,
@@ -318,39 +429,101 @@ nonisolated final class InnerTube: Sendable {
                     } else {
                         AppLog.event(.player, "player \(client.name) \(videoId): cut off after the opening")
                         lastError = InnerTubeError.noStream
-                        return nil
+                        return .failed
                     }
                 }
                 AppLog.event(.player, "player \(client.name) \(videoId): OK hls=\(info.hlsURL != nil) audio=\(info.audioURL != nil) mp4=\(info.progressiveURL != nil) adaptive=\(info.adaptiveFormats.count)")
-                return info
+                return .stream(info)
             } catch {
                 // A closed watch page cancels the load: don't try the remaining clients for it.
                 if error is RemovedVideo || error is PlaybackVerification || Self.isCancellation(error) { throw error }
                 AppLog.error(.player, "player \(client.name) \(videoId) failed", error)
                 lastError = error
-                return nil
+                return .failed
             }
         }
-        let first: [(PlayerClient, Bool)] = quick ? [(Self.visionOS, false)] : [(Self.visionOS, false), (Self.visionOS, true)]
-        for (client, fresh) in first {
-            if let info = try await attempt(client, freshToken: fresh) { return info }
+
+        // 1. visionOS under the current identity, in the exact request shape Koda for Android uses.
+        let firstToken = await visitorData()
+        switch try await attempt(Self.visionOS, token: firstToken) {
+        case .stream(let info):
+            BotCheckVerdict.clearOnSuccess()
+            return info
+        case .identity(let refusal):
+            challenge = refusal
+            identityRefused = true
+        case .failed:
+            break
         }
-        if !quick {
-            try Task.checkCancellation()
-            let (info, error) = await newPipe(videoId: videoId, purpose: purpose)
-            if let info { return info }
-            try Task.checkCancellation()
-            // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
-            if let removed = error as? RemovedVideo { throw removed }
-            if let challenge = error as? PlaybackVerification {
-                pauseProbes(scope)
-                throw challenge
+
+        if quick {
+            // Previews probe once: never replace the token for them, and stand down for a while
+            // when the refusal was about the identity; the next video-open is the real attempt.
+            if identityRefused { pauseProbes(scope) }
+            throw challenge ?? lastError
+        }
+        try Task.checkCancellation()
+
+        // 1b. One replacement of a refused identity, bounded by `ReplacementBudget`. If the
+        // budget is spent the token comes back unchanged and the retry is skipped.
+        if identityRefused {
+            let fresh = await visitorData(forceNew: true)
+            if !fresh.isEmpty, fresh != firstToken {
+                switch try await attempt(Self.visionOS, token: fresh) {
+                case .stream(let info):
+                    BotCheckVerdict.clearOnSuccess()
+                    return info
+                case .identity(let again):
+                    challenge = again
+                    BotCheckVerdict.note(videoId: videoId)
+                case .failed:
+                    break
+                }
             }
-            if let error, case InnerTubeError.unplayable = error { lastError = error }
+        }
+
+        // 2. NewPipe's chain: each client mints an identity of its own, so a refusal from one is
+        // not a refusal from the next.
+        let (info, error) = await newPipe(videoId: videoId, purpose: purpose, stopOnVerification: stopOnVerification)
+        if let info {
+            BotCheckVerdict.clearOnSuccess()
+            return info
+        }
+        try Task.checkCancellation()
+        // A refusal keeps its reason for the message; a timeout or a cut-off stream says nothing new.
+        if let removed = error as? RemovedVideo { throw removed }
+        if let refused = error as? PlaybackVerification {
+            if stopOnVerification { pauseProbes(scope); throw refused }
+            challenge = refused
+            // NewPipe minted fresh identities of its own and was refused too: the verdict is on
+            // the address. Note it before the native fallbacks, which then run once under the
+            // current token without another replacement.
+            BotCheckVerdict.note(videoId: videoId)
+        } else if let error, case InnerTubeError.unplayable = error {
+            lastError = error
+        }
+
+        // 3. ANDROID_VR then IOS under the current token (no second replacement).
+        let nativeToken = await visitorData()
+        if !nativeToken.isEmpty {
             for client in Self.nativeFallbacks {
-                if let info = try await attempt(client, freshToken: false) { return info }
+                switch try await attempt(client, token: nativeToken) {
+                case .stream(let info):
+                    BotCheckVerdict.clearOnSuccess()
+                    return info
+                case .identity(let refused):
+                    challenge = refused
+                    identityRefused = true
+                case .failed:
+                    break
+                }
             }
         }
+        if identityRefused, challenge?.isBotCheck == true || BotCheckVerdict.isActive() {
+            BotCheckVerdict.note(videoId: videoId)
+            pauseProbes(scope)
+        }
+        if let challenge { throw challenge }
         throw lastError
     }
 
@@ -367,10 +540,10 @@ nonisolated final class InnerTube: Sendable {
 
     /// Step 2 of `player(videoId:)`: NewPipe's clients, waited on for at most `NewPipeClients.budget`.
     /// Past it the chain is cancelled and the last-resort clients get their turn.
-    private func newPipe(videoId: String, purpose: StreamPurpose) async -> (StreamInfo?, Error?) {
+    private func newPipe(videoId: String, purpose: StreamPurpose, stopOnVerification: Bool) async -> (StreamInfo?, Error?) {
         let deadline = ContinuousClock.now + NewPipeClients.budget
         return await withTaskGroup(of: (StreamInfo?, Error?)?.self) { group in
-            group.addTask { await self.newPipeChain(videoId: videoId, purpose: purpose) }
+            group.addTask { await self.newPipeChain(videoId: videoId, purpose: purpose, stopOnVerification: stopOnVerification) }
             group.addTask {
                 try? await Task.sleep(until: deadline)
                 return nil
@@ -392,8 +565,9 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
-    private func newPipeChain(videoId: String, purpose: StreamPurpose) async -> (StreamInfo?, Error?) {
+    private func newPipeChain(videoId: String, purpose: StreamPurpose, stopOnVerification: Bool) async -> (StreamInfo?, Error?) {
         var lastError: Error?
+        var lastChallenge: PlaybackVerification?
         for client in NewPipeClients.chain {
             if Task.isCancelled { break }
             let name = "NEWPIPE-\(client.name)"
@@ -414,9 +588,24 @@ nonisolated final class InnerTube: Sendable {
                 guard status == "OK" || status.isEmpty else {
                     let reason = Self.refusal(root, status: status)
                     if RemovedVideo.matches(reason) { return (nil, RemovedVideo()) }
+                    if let challenge = PlaybackVerification.challenge(root) {
+                        logRefusal(name, videoId: videoId, status: status, root: root)
+                        if stopOnVerification { return (nil, challenge) }
+                        // Each client mints its own identity: a refusal from one is worth trying
+                        // the next, not the end of the chain. A verdict on the video is final.
+                        if challenge.refusesIdentity {
+                            lastChallenge = challenge
+                            continue
+                        }
+                        return (nil, challenge)
+                    }
                     lastError = InnerTubeError.unplayable(reason)
-                    if let challenge = PlaybackVerification.challenge(root) { return (nil, challenge) }
                     logRefusal(name, videoId: videoId, status: status, root: root)
+                    continue
+                }
+                guard root["streamingData"].exists else {
+                    logRefusal(name, videoId: videoId, status: "OK without streamingData", root: root)
+                    lastChallenge = .identityRefused
                     continue
                 }
                 let info = NewPipeClients.stampingCPN(Self.parseStream(root), cpn: cpn)
@@ -442,7 +631,7 @@ nonisolated final class InnerTube: Sendable {
                 lastError = error
             }
         }
-        return (nil, lastError)
+        return (nil, lastChallenge ?? lastError)
     }
 
     /// Whether googlevideo serves the stream's last byte: true on 206, false on 403, nil when the URL
@@ -484,12 +673,17 @@ nonisolated final class InnerTube: Sendable {
         return reason + "\n" + detail
     }
 
+    /// The `/player` request exactly as Koda for Android's `PlayerApi.buildRequest` sends it: the
+    /// full client headers and API key, `hl=en` and `gl=US` for every native client (the app's
+    /// content language and region drive browsing, not stream resolution), and the Apple clients'
+    /// `contentPlaybackNonce` + `t` in the body. That shape is the one proven to play on networks
+    /// where YouTube's bot check refuses NewPipe's lighter request.
     private func player(videoId: String, client: PlayerClient, visitorData vd: String) async throws -> J {
         var context: [String: Any] = client.fields
         context["clientName"] = client.name
         context["clientVersion"] = client.version
-        context["hl"] = language
-        context["gl"] = region
+        context["hl"] = "en"
+        context["gl"] = "US"
         context["utcOffsetMinutes"] = 0
         context["visitorData"] = vd
         var body: [String: Any] = [
@@ -502,7 +696,8 @@ nonisolated final class InnerTube: Sendable {
         }
         return try await post("https://youtubei.googleapis.com/youtubei/v1/player?key=\(Self.apiKey)&prettyPrint=false", body: body, headers: [
             "User-Agent": client.userAgent, "X-Goog-Api-Format-Version": "2", "X-YouTube-Client-Name": client.id,
-            "X-YouTube-Client-Version": client.version, "Origin": "https://www.youtube.com", "X-Goog-Visitor-Id": vd,
+            "X-YouTube-Client-Version": client.version, "Origin": "https://www.youtube.com",
+            "Accept": "application/json", "X-Goog-Visitor-Id": vd,
         ])
     }
 

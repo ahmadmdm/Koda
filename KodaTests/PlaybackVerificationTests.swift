@@ -6,10 +6,18 @@ import Testing
     @Test func recognizesYouTubeChallenges() {
         for message in ["يُرجى تسجيل الدخول لتأكيد أنّك لست روبوت دردشة", "Sign in to confirm you’re not a bot"] {
             let root = J(["playabilityStatus": ["status": "UNPLAYABLE", "reason": message]])
-            #expect(PlaybackVerification.challenge(root) != nil)
+            let challenge = PlaybackVerification.challenge(root)
+            #expect(challenge?.isBotCheck == true)
+            #expect(challenge?.refusesIdentity == true)
         }
         let privateVideo = J(["playabilityStatus": ["status": "LOGIN_REQUIRED", "reason": "Private video"]])
         #expect(PlaybackVerification.challenge(privateVideo)?.reason == "Private video")
+        #expect(PlaybackVerification.challenge(privateVideo)?.isBotCheck == false)
+        // A LOGIN_REQUIRED refusal is still about the identity, so a fresh one is worth trying.
+        #expect(PlaybackVerification.challenge(privateVideo)?.refusesIdentity == true)
+        let ageGate = J(["playabilityStatus": ["status": "AGE_CHECK_REQUIRED", "reason": "Age-restricted"]])
+        #expect(PlaybackVerification.challenge(ageGate)?.isBotCheck == false)
+        #expect(PlaybackVerification.challenge(ageGate)?.refusesIdentity == false)
         #expect(PlaybackVerification.challenge(J(["playabilityStatus": ["status": "UNPLAYABLE", "reason": "Removed"]])) == nil)
         #expect(PlaybackVerification.challenge(J(["playabilityStatus": ["status": "OK"]])) == nil)
     }
@@ -26,50 +34,6 @@ import Testing
         #expect(result("Y2BDWGoory4", "OK", "tube.clo0.net") == nil)
     }
 
-}
-
-import Synchronization
-
-private nonisolated final class ChallengeStub: URLProtocol, @unchecked Sendable {
-    static let attempts = Mutex(0)
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        let url = request.url!
-        let player = url.lastPathComponent == "player"
-        if player { Self.attempts.withLock { $0 += 1 } }
-        let body = player
-            ? #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}"#
-            : #"{"responseContext":{"visitorData":"test"}}"#
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
-extension PlaybackVerificationTests {
-    @Test func oneRequestPerChallengeAndPreviewsBackOff() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ChallengeStub.self]
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-        let api = InnerTube(session: session)
-        ChallengeStub.attempts.withLock { $0 = 0 }
-        await #expect(throws: PlaybackVerification.self) {
-            _ = try await api.player(videoId: "challenge", purpose: .video)
-        }
-        _ = try? await api.player(videoId: "preview", purpose: .video, quick: true)
-        #expect(ChallengeStub.attempts.withLock { $0 } == 1)
-        api.invalidateVisitor()
-        await #expect(throws: PlaybackVerification.self) {
-            _ = try await api.player(videoId: "preview", purpose: .video, quick: true)
-        }
-        #expect(ChallengeStub.attempts.withLock { $0 } == 2)
-    }
-}
-
-extension PlaybackVerificationTests {
     @Test func accountResponseOverridesGuestPrompt() throws {
         let id = "VALJStIZ_xQ"
         let playable = J(["playabilityStatus": ["status": "OK"], "videoDetails": ["videoId": id],

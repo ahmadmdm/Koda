@@ -3,8 +3,22 @@ import Foundation
 /// An explicit YouTube challenge ends anonymous resolution, including background probes.
 nonisolated struct PlaybackVerification: LocalizedError, Sendable {
     let reason: String
+    /// Only an explicit challenge in the current response qualifies.
+    var isBotCheck = false
+    /// Whether the refusal is about the identity presented rather than the video itself:
+    /// `LOGIN_REQUIRED` (YouTube's bot check in every language, and what a token-less or refused
+    /// `/player` answers) or a bot-check message under another status. Worth one replacement of
+    /// the visitorData before giving up.
+    var refusesIdentity = false
 
     var errorDescription: String? { reason }
+
+    /// An answer with status OK but no `streamingData`: Koda for Android's `readPlayerAnswer`
+    /// reads that as the same identity refusal a token-less `/player` gets.
+    static var identityRefused: PlaybackVerification {
+        PlaybackVerification(reason: String(localized: "YouTube requires verification to play this video."),
+                             isBotCheck: false, refusesIdentity: true)
+    }
 
     static func challenge(_ response: J) -> PlaybackVerification? {
         let status = response.path("playabilityStatus.status").string ?? ""
@@ -15,7 +29,9 @@ nonisolated struct PlaybackVerification: LocalizedError, Sendable {
         guard bot || status == "LOGIN_REQUIRED" || status == "AGE_CHECK_REQUIRED" else { return nil }
         return PlaybackVerification(reason: bot || reason == status
             ? String(localized: "YouTube requires verification to play this video.")
-            : reason)
+            : reason,
+            isBotCheck: bot,
+            refusesIdentity: bot || status == "LOGIN_REQUIRED")
     }
 
 }
@@ -29,7 +45,7 @@ nonisolated extension InnerTube {
         let scope = streamScope
         let account = AccountSession.shared.active
         do {
-            return try await player(videoId: videoId, purpose: purpose)
+            return try await player(videoId: videoId, purpose: purpose, stopOnVerification: true)
         } catch let challenge as PlaybackVerification {
             try Task.checkCancellation()
             guard let account, !account.expired, !(await IncognitoMode.isOn),
@@ -50,7 +66,9 @@ nonisolated extension InnerTube {
             try Task.checkCancellation()
             guard streamScope == scope, AccountSession.shared.active?.id == account.id,
                   !(await IncognitoMode.isOn) else { throw challenge }
-            return try Self.accountStream(response, videoId: videoId, purpose: purpose)
+            let info = try Self.accountStream(response, videoId: videoId, purpose: purpose)
+            BotCheckVerdict.clearOnSuccess()
+            return info
         }
     }
 

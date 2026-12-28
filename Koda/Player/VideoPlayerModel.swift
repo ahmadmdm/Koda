@@ -59,6 +59,7 @@ final class VideoPlayerModel {
     var isLoading = false
     var errorMessage: String?
     private(set) var requiresVerification = false
+    private(set) var botCheckBlocked = false
     private(set) var removedTitle: String?
     var isPlaying = false
     var chapters: [Chapter] = []
@@ -403,6 +404,7 @@ final class VideoPlayerModel {
         segments = []
         removedTitle = nil
         requiresVerification = false
+        botCheckBlocked = false
         errorMessage = nil
         audioTracks = []
         selectedAudio = nil
@@ -681,6 +683,7 @@ final class VideoPlayerModel {
                     return
                 }
                 requiresVerification = error is PlaybackVerification
+                botCheckBlocked = (error as? PlaybackVerification)?.isBotCheck == true
                 if !requiresVerification, attempts < 2, !isCasting {
                     failureCounts[video.id] = attempts + 1
                     errorMessage = nil

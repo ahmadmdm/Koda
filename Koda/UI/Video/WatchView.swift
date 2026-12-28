@@ -296,6 +296,7 @@ struct WatchView: View {
     @AppStorage(HideShorts.key) private var hideShorts = false
     @Environment(AppState.self) private var app
     @Environment(CastManager.self) private var cast
+    @Environment(NetworkStatus.self) private var network
     @State private var showComments = false
     @State private var verificationSignIn = false
     @State private var showSource = false
@@ -413,9 +414,12 @@ struct WatchView: View {
             PictureAdjustSheet()
         }
         .onChange(of: model.current?.id) {
-            // A new video: its chat isn't the old one's, and its comments start on Related.
             sidePanel = .related
             showChat = false
+        }
+        .onChange(of: network.generation) { _, _ in
+            guard model.botCheckBlocked, network.isOnline, model.current != nil else { return }
+            model.retry()
         }
         .onChange(of: model.details?.commentsToken) { _, token in
             // The sheet stays up across a video change; without a token it would be blank.
@@ -446,7 +450,7 @@ struct WatchView: View {
                 CastButton()
                     .frame(width: 40, height: 40)
                     .padding(6)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .adaptiveGlass(in: .circle, interactive: true)
                     .accessibilityLabel("Cast")
             }
             Menu {
@@ -471,7 +475,7 @@ struct WatchView: View {
                         .foregroundStyle(cast.isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 }
             }
-            .buttonStyle(.glass)
+            .tonalButton()
             .buttonBorderShape(sizeClass == .regular ? .capsule : .circle)
             .tint(.primary)
             .accessibilityLabel(Text("Quality"))
@@ -521,9 +525,9 @@ struct WatchView: View {
                     Text(e).multilineTextAlignment(.center).font(theme.font.callout)
                     HStack {
                         if model.requiresVerification && !IncognitoMode.isOn {
-                            Button("Sign in") { verificationSignIn = true }.buttonStyle(.glassProminent)
+                            Button("Sign in") { verificationSignIn = true }.prominentButton()
                         }
-                        if model.current != nil { Button("Retry") { model.retry() }.buttonStyle(.glass) }
+                        if model.current != nil { Button("Retry") { model.retry() }.tonalButton() }
                     }
                 }.foregroundStyle(.white).padding()
             }
@@ -532,7 +536,7 @@ struct WatchView: View {
         .overlay(alignment: .bottomLeading) {
             if let notice = model.skippedNotice {
                 Label(notice, systemImage: "forward.end.fill").font(theme.font.sans(12, .bold, .caption))
-                    .padding(.horizontal, 10).padding(.vertical, 6).glassEffect(.regular, in: .capsule).padding(10)
+                    .padding(.horizontal, 10).padding(.vertical, 6).adaptiveGlass(in: .capsule).padding(10)
                     .transition(.opacity)
             }
         }
@@ -551,7 +555,7 @@ struct WatchView: View {
             HStack {
                 Text("Up next").font(theme.font.headline)
                 Spacer()
-                Button { model.playNext() } label: { Label("Play", systemImage: "forward.fill") }.buttonStyle(.glass).tint(.primary).controlSize(.small)
+                Button { model.playNext() } label: { Label("Play", systemImage: "forward.fill") }.tonalButton().tint(.primary).controlSize(.small)
             }
             VideoCard(video: next, compact: true)
         }
@@ -702,11 +706,10 @@ struct WatchView: View {
             Divider().frame(height: 20)
             Button {
                 if hidden {
-                    library.data.hiddenVideos.removeAll { $0 == video.id }
-                } else {
-                    library.data.hiddenVideos.append(video.id)
+                    library.unhideVideo(video.id)
+                } else if library.hideVideo(video.id) {
                     if liked { library.toggleVideoLike(video) }
-                    app.showToast("Hidden")
+                    app.showUndoToast("Hidden") { library.unhideVideo(video.id) }
                 }
             } label: {
                 Image(systemName: hidden ? "hand.thumbsdown.fill" : "hand.thumbsdown")
@@ -744,7 +747,7 @@ struct WatchView: View {
                     .buttonStyle(.plain)
                     Spacer()
                     Button(library.isSubscribed(channel.id) ? "Subscribed" : "Subscribe") { library.toggleSubscription(channel) }
-                        .buttonStyle(library.isSubscribed(channel.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
+                        .prominentButton(prominent: !library.isSubscribed(channel.id))
                 }
             }
             if let video {
@@ -774,7 +777,7 @@ struct WatchView: View {
                             } label: { Label("Listen", systemImage: "headphones") }
                             ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) { Label("Share", systemImage: "square.and.arrow.up") }
                         }
-                        .buttonStyle(.glass)
+                        .tonalButton()
                         .tint(.primary)
                         .font(theme.font.subheadline)
                     }
@@ -894,6 +897,7 @@ struct CommentsView: View {
                 if let error { Text(error).foregroundStyle(.secondary) }
             }
             .listStyle(.plain)
+            .m3ListBackground()
             .overlay { if loading && comments.isEmpty { LoadingView() } }
             .navigationTitle(count.map { Text("Comments \($0)") } ?? Text("Comments"))
             .navigationBarTitleDisplayMode(.inline)
