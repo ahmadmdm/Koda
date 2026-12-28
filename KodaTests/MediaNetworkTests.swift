@@ -66,6 +66,19 @@ import Testing
         #expect(missing == ["https://tube.clo0.net/variant.m3u8"])
     }
 
+    @Test func audioSelectionRejectsForeignHostsVideoAndDubs() throws {
+        let base = try #require(URL(string: "https://manifest.googlevideo.com/master.m3u8"))
+        let master = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=YES,URI="https://example.org/foreign"
+        #EXT-X-MEDIA:TYPE=VIDEO,DEFAULT=YES,URI="video.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=NO,URI="dub.m3u8"
+        """
+        #expect(HLSVariantCheck.defaultAudio(in: master, base: base) == nil)
+        let tracks = master + "\n#EXT-X-MEDIA:TYPE=AUDIO,DEFAULT=YES,URI=\"main.m3u8\""
+        #expect(HLSVariantCheck.defaultAudio(in: tracks, base: base)?.lastPathComponent == "main.m3u8")
+    }
+
     @Test func requiredFormatControlsFallback() {
         let audio = stream(#""adaptiveFormats":[{"itag":140,"url":"https://r.googlevideo.com/a"}]"#)
         let mp4 = stream(#""formats":[{"itag":18,"mimeType":"video/mp4","url":"https://r.googlevideo.com/v"}]"#)
@@ -106,7 +119,10 @@ import Testing
             } else {
                 try await InnerTube.shared.player(videoId: id, purpose: purpose)
             }
-            let url = try #require(purpose == .audio ? info.audioURL : info.hlsURL ?? info.progressiveURL)
+            let selected = purpose == .audio
+                ? await HLSVariantCheck.audioPlaybackURL(info, low: false, preferSegments: true)
+                : info.hlsURL ?? info.progressiveURL
+            let url = try #require(selected)
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.setValue(InnerTube.userAgent(for: url), forHTTPHeaderField: "User-Agent")
             if url != info.hlsURL { request.setValue("bytes=0-31", forHTTPHeaderField: "Range") }

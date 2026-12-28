@@ -64,3 +64,31 @@ import Testing
         #expect(!InnerTube.StreamPurpose.video.accepts(info))
     }
 }
+
+extension PlaybackVerificationTests {
+    @Test func accountRecoveryOnlyForMissingStreamsOrVerification() {
+        #expect(InnerTube.shouldTryAccount(after: InnerTubeError.noStream))
+        #expect(InnerTube.shouldTryAccount(after: PlaybackVerification.identityRefused))
+        #expect(!InnerTube.shouldTryAccount(after: RemovedVideo()))
+        #expect(!InnerTube.shouldTryAccount(after: CancellationError()))
+        #expect(!InnerTube.shouldTryAccount(after: InnerTubeError.http(429)))
+    }
+
+    @Test func failedMP4CanStillUseSeparateWebTracks() throws {
+        var info = InnerTube.parseStream(try Fixture.json("player_adaptive_visionos_ar"))
+        info.hlsURL = nil
+        info.isLive = false
+        info.progressiveURL = URL(string: "https://r.googlevideo.com/failed")
+        info.adaptiveFormats = try info.adaptiveFormats.map { format in
+            var track = format
+            track.url = try #require(URL(string: track.url.absoluteString.replacingOccurrences(of: "c=VISIONOS", with: "c=WEB")))
+            return track
+        }
+        #expect(InnerTube.StreamPurpose.videoAfterMP4.accepts(info))
+        #expect(!InnerTube.StreamPurpose.hls.accepts(info))
+        info.adaptiveFormats.removeAll { $0.isVideo }
+        #expect(!InnerTube.StreamPurpose.videoAfterMP4.accepts(info))
+        #expect(InnerTube.StreamPurpose.video.accepts(info))
+        #expect(!AdaptiveHLS.isWholeFileURL(try #require(URL(string: "https://tube.clo0.net/v?c=WEB"))))
+    }
+}

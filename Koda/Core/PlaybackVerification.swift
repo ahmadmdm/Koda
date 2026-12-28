@@ -39,6 +39,12 @@ nonisolated struct PlaybackVerification: LocalizedError, Sendable {
 nonisolated extension InnerTube {
     @TaskLocal static var playbackAccount: UUID?
 
+    static func shouldTryAccount(after error: Error) -> Bool {
+        if error is PlaybackVerification { return true }
+        if case InnerTubeError.noStream = error { return true }
+        return false
+    }
+
     /// Only the watch page can ask for account playback. Never send credentials to
     /// native clients, previews, download workers, or the stream host.
     @concurrent func watchStream(videoId: String, purpose: StreamPurpose) async throws -> StreamInfo {
@@ -46,7 +52,7 @@ nonisolated extension InnerTube {
         let account = AccountSession.shared.active
         do {
             return try await player(videoId: videoId, purpose: purpose, stopOnVerification: true)
-        } catch let challenge as PlaybackVerification {
+        } catch let challenge where Self.shouldTryAccount(after: challenge) {
             try Task.checkCancellation()
             guard let account, !account.expired, !(await IncognitoMode.isOn),
                   streamScope == scope, AccountSession.shared.active?.id == account.id else { throw challenge }
@@ -58,9 +64,12 @@ nonisolated extension InnerTube {
             } catch {
                 try Task.checkCancellation()
                 if (error as? URLError)?.code == .cancelled { throw error }
+                guard streamScope == scope, AccountSession.shared.active?.id == account.id,
+                      !(await IncognitoMode.isOn) else { throw challenge }
                 if AccountSession.shared.active?.expired == true {
                     throw PlaybackVerification(reason: String(localized: "Session expired. Sign in again."))
                 }
+                guard challenge is PlaybackVerification else { throw error }
                 throw PlaybackVerification(reason: String(localized: "Could not reach the YouTube player with this account."))
             }
             try Task.checkCancellation()

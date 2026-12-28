@@ -580,8 +580,8 @@ final class VideoPlayerModel {
                         fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail, duration: info.duration)
                     }
                 } else {
-                    // Once MP4 has failed for this item, keep trying clients until one provides HLS.
-                    let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .hls : .video
+                    // An MP4 failure still leaves direct HLS and separate audio/video tracks.
+                    let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .videoAfterMP4 : .video
                     let info = try await InnerTube.shared.watchStream(videoId: video.id, purpose: purpose)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     if recordHistory, !IncognitoMode.isOn {
@@ -589,6 +589,7 @@ final class VideoPlayerModel {
                         library.recordWatch(video)
                     }
                     guard let url = info.hlsURL else {
+                        adaptiveFormats = info.adaptiveFormats.isEmpty ? nil : (video.id, info.adaptiveFormats)
                         originalAudioLanguage = info.originalAudioLanguage
                         if info.duration > 0 { knownDuration = Double(info.duration) }
                         fillIn(title: info.title, channel: info.author, thumbnail: info.thumbnail,
@@ -598,7 +599,8 @@ final class VideoPlayerModel {
                         if let mp4 = info.progressiveURL, !failedProgressiveIds.contains(video.id) {
                             playProgressive(video, at: start, url: mp4)
                         } else {
-                            adaptiveFormats = (video.id, info.adaptiveFormats)
+                            // A reload has resolved fresh URLs. Allow one index fetch for this response.
+                            adaptiveTriedIds.remove(video.id)
                             let local = await adaptivePlaybackURL(for: video.id, prepareFallback: false)
                             guard !Task.isCancelled, current?.id == video.id else { return }
                             guard let local else { throw InnerTubeError.noStream }

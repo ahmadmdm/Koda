@@ -2,6 +2,7 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "No compatible stream is available right now.": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "لم يتوفر رابط تشغيل متوافق حاليًا. حاول مجددًا بعد قليل." } } } },
     "Pure black": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "أسود كامل" } } } },
     "Expressive preview": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "معاينة الأسلوب" } } } },
     "Tonal colour, shapes and motion": { "localizations": { "ar": { "stringUnit": { "state": "translated", "value": "ألوان طونية وأشكال وحركة" } } } },

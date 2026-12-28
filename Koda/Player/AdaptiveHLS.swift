@@ -37,9 +37,11 @@ nonisolated enum AdaptiveHLS {
 
     // MARK: Choosing formats
 
-    /// The visionOS URLs are the ones googlevideo serves past the first ~2 MB.
+    /// Only use direct Google media URLs. WEB tracks also need a successful range probe.
     static func isWholeFileURL(_ url: URL) -> Bool {
-        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "c" }?.value == "VISIONOS"
+        guard MediaNetwork.isYouTube(url),
+              let client = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "c" })?.value else { return false }
+        return client == "VISIONOS" || client == "WEB"
     }
 
     /// The H.264 MP4 video ladder (144p to 1080p, one per height and frame rate, lowest first) and one
@@ -211,6 +213,19 @@ nonisolated enum AdaptiveHLS {
     /// The first bytes of a format up to the end of its `sidx`, fetched with the User-Agent its URL is bound to.
     static func fetchIndex(_ format: AdaptiveFormat, session: URLSession = MediaNetwork.session) async throws -> SegmentIndex {
         guard let index = format.indexRange else { throw Failure.noSidx }
+        if InnerTube.userAgent(for: format.url) == InnerTube.browserUA {
+            guard let length = format.contentLength, length > index.end else { throw Failure.noSidx }
+            let last = length - 1
+            var probe = URLRequest(url: format.url, timeoutInterval: 6)
+            probe.setValue(InnerTube.browserUA, forHTTPHeaderField: "User-Agent")
+            probe.setValue("bytes=\(last)-\(last)", forHTTPHeaderField: "Range")
+            let (bytes, response) = try await session.bytes(for: probe)
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse, http.statusCode == 206,
+                  http.value(forHTTPHeaderField: "Content-Range") == "bytes \(last)-\(last)/\(length)" else {
+                throw Failure.noSidx
+            }
+        }
         var request = URLRequest(url: format.url, timeoutInterval: 10)
         request.setValue(InnerTube.userAgent(for: format.url), forHTTPHeaderField: "User-Agent")
         request.setValue("bytes=0-\(index.end)", forHTTPHeaderField: "Range")

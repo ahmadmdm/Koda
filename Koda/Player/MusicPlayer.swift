@@ -729,7 +729,9 @@ final class MusicPlayer {
             info = alternate
         }
         let low = UserDefaults.standard.string(forKey: "musicQuality") == "low"
-        guard let url = (low ? info.lowAudioURL : info.audioURL) ?? info.audioURL ?? info.hlsURL else { throw InnerTubeError.noStream }
+        let preferSegments = !isCasting && failureCounts[song.id, default: 0] == 0
+        guard let url = await HLSVariantCheck.audioPlaybackURL(info, low: low, preferSegments: preferSegments) else { throw InnerTubeError.noStream }
+        try Task.checkCancellation()
         // Expired URLs are never used again: drop them, so a long radio session doesn't keep them all.
         if resolved.count > 50 { resolved = resolved.filter { $0.value.expires > .now } }
         resolved[song.id] = (url, info.loudnessDb, Date().addingTimeInterval(5 * 3600), scope)

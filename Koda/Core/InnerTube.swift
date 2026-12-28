@@ -8,7 +8,7 @@ nonisolated enum InnerTubeError: LocalizedError {
         switch self {
         case .http(let code): "YouTube answered HTTP \(code)."
         case .unplayable(let reason): reason
-        case .noStream: "No playable stream was found."
+        case .noStream: String(localized: "No compatible stream is available right now.")
         case .empty: "Nothing was returned."
         }
     }
@@ -338,13 +338,14 @@ nonisolated final class InnerTube: Sendable {
     }
 
     nonisolated enum StreamPurpose: Sendable {
-        case audio, video, hls, audioDownload, videoDownload
+        case audio, video, videoAfterMP4, hls, audioDownload, videoDownload
 
         func accepts(_ info: StreamInfo) -> Bool {
             switch self {
             case .audio, .videoDownload: info.audioURL != nil || info.hlsURL != nil
             case .video:
                 info.hlsURL != nil || info.progressiveURL != nil || Self.hasNativePair(info)
+            case .videoAfterMP4: info.hlsURL != nil || Self.hasNativePair(info)
             case .hls: info.hlsURL != nil
             case .audioDownload: info.audioURL != nil
             }

@@ -138,3 +138,32 @@ nonisolated enum HLSVariantCheck {
         return variantsKept > 0 ? out.joined(separator: "\n") : master
     }
 }
+
+nonisolated extension HLSVariantCheck {
+    /// Long fragmented MP4 files can stall in AVPlayer even after a successful HTTP range request.
+    /// Use the master's default audio playlist, never a video variant or an arbitrary dub.
+    static func defaultAudio(in text: String, base: URL) -> URL? {
+        for line in lines(of: text) where line.hasPrefix("#EXT-X-MEDIA:") {
+            let attributes = HLSPlaylistRewriter.attributes(of: line)
+            guard attributes["TYPE"] == "AUDIO", attributes["DEFAULT"] == "YES",
+                  let uri = attributes["URI"], !uri.isEmpty,
+                  let url = URL(string: uri, relativeTo: base)?.absoluteURL,
+                  url != base, MediaNetwork.isYouTube(url) else { continue }
+            return url
+        }
+        return nil
+    }
+
+    static func audioPlaybackURL(_ info: StreamInfo, low: Bool, preferSegments: Bool) async -> URL? {
+        let fallback = (low ? info.lowAudioURL : nil) ?? info.audioURL ?? info.hlsURL
+        guard preferSegments, !low, !info.isLive, info.duration >= 1800,
+              let master = info.hlsURL, MediaNetwork.isYouTube(master) else { return fallback }
+        var request = URLRequest(url: master, timeoutInterval: 4)
+        request.setValue(InnerTube.userAgent(for: master), forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await MediaNetwork.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let base = response.url, MediaNetwork.isYouTube(base),
+              let text = String(data: data, encoding: .utf8) else { return fallback }
+        return defaultAudio(in: text, base: base) ?? fallback
+    }
+}
