@@ -20,8 +20,7 @@ struct UpdateBanner: View {
                         .minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     Button("Update") { checker.install() }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
+                        .prominentButton(compact: true)
                     Button {
                         withAnimation(.snappy) { checker.dismiss() }
                     } label: {
@@ -36,7 +35,7 @@ struct UpdateBanner: View {
                     .accessibilityLabel(Text("Dismiss update"))
                 }
                 .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-                .glassEffect(.regular, in: .capsule)
+                .capsuleSurface()
                 .padding(.horizontal)
                 .accessibilityElement(children: .contain)
                 .transition(.move(edge: .top).combined(with: .opacity))

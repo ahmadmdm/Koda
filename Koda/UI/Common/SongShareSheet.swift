@@ -38,6 +38,7 @@ struct SongShareSheet: View {
                 }
             }
             .navigationTitle("Share Song")
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }

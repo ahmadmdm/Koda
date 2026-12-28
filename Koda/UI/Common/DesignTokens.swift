@@ -45,16 +45,12 @@ extension View {
     /// A round Liquid Glass button for the controls layer over media: the glyph stays monochrome
     /// (primary), as system bar buttons are, so it reads on any artwork; colour is kept for state.
     func glassIconButton() -> some View {
-        buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .tint(.primary)
+        modifier(AdaptiveGlassIconButton())
     }
 
     /// A chip in a row of filters: prominent glass when selected, plain glass with a primary label otherwise.
     func filterChip(selected: Bool) -> some View {
-        buttonStyle(selected ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.glass))
-            .tint(selected ? nil : Color.primary)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+        modifier(AdaptiveFilterChip(selected: selected))
     }
 }
 

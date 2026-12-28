@@ -137,29 +137,17 @@ struct ClassicPillLabel: LabelStyle {
 extension View {
     /// A video screen's page background: Classic's flat white / #0F0F0F, nothing for the default theme.
     @ViewBuilder func videoPageBackground(_ theme: VideoTheme) -> some View {
-        if theme.isClassic {
-            background(ClassicPalette.background.ignoresSafeArea())
-        } else {
-            self
-        }
+        modifier(VideoPageBackground(theme: theme))
     }
 
     /// A plain list's background on a video screen: Classic's flat page colour behind the rows.
     @ViewBuilder func videoListBackground(_ theme: VideoTheme) -> some View {
-        if theme.isClassic {
-            scrollContentBackground(.hidden).background(ClassicPalette.background.ignoresSafeArea())
-        } else {
-            self
-        }
+        modifier(VideoListBackground(theme: theme))
     }
 
-    /// A row of chips: Classic's flat pills, else the app's glass chips.
+    /// A row of chips: Classic's flat pills, Material's choice chips in Expressive, else glass.
     @ViewBuilder func videoChip(selected: Bool, theme: VideoTheme) -> some View {
-        if theme.isClassic {
-            buttonStyle(ClassicPillStyle(selected: selected, compact: true))
-        } else {
-            filterChip(selected: selected)
-        }
+        modifier(VideoChipStyle(selected: selected, theme: theme))
     }
 }
 

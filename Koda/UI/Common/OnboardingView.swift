@@ -47,7 +47,7 @@ struct OnboardingView: View {
                 .overlay(alignment: .bottom) { introControls }
                 .overlay(alignment: .topTrailing) {
                     Button("Skip") { withAnimation(.smooth) { page = tastePage } }
-                        .buttonStyle(.glass)
+                        .tonalButton()
                         .padding(.horizontal, 20).padding(.top, 16)
                 }
                 .transition(.opacity)
@@ -76,7 +76,7 @@ struct OnboardingView: View {
             } label: {
                 Text(page == Self.intros.count - 1 ? "Get Started" : "Next").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent).controlSize(.extraLarge)
+            .prominentButton().controlSize(.extraLarge)
         }
         .padding(.horizontal, 28).padding(.bottom, 20)
     }
@@ -95,7 +95,7 @@ struct OnboardingView: View {
                         Button { if picked.contains(a) { picked.remove(a) } else { picked.insert(a) } } label: {
                             Text(a).font(KodaFont.sans(15, .medium, .subheadline)).padding(.horizontal, 6)
                         }
-                        .buttonStyle(picked.contains(a) ? AnyPrimitiveButtonStyle(.glassProminent) : AnyPrimitiveButtonStyle(.glass))
+                        .prominentButton(prominent: picked.contains(a))
                     }
                 }
             }
@@ -103,7 +103,7 @@ struct OnboardingView: View {
                 library.data.tasteArtists = Array(picked)
                 dismiss()
             } label: { Text(picked.isEmpty ? "Skip" : "Continue with \(picked.count)").frame(maxWidth: .infinity) }
-            .buttonStyle(.glassProminent).controlSize(.extraLarge)
+            .prominentButton().controlSize(.extraLarge)
         }
         .padding(28)
     }
@@ -131,7 +131,7 @@ private struct IntroPage: View {
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(.tint)
                         .frame(width: 64, height: 64)
-                        .glassEffect(.regular, in: .circle)
+                        .adaptiveGlass(in: .circle)
                         .offset(y: -32)
                         .padding(.bottom, -32)
                         .accessibilityHidden(true)

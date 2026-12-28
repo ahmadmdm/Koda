@@ -6,6 +6,7 @@ enum Route: Hashable {
     case channel(String), videoPlaylist(String, String)
     case liked, history, stats, downloads, recap, savedCollections, followedArtists, playbackCache, offline
     case videoHistory, watchLater, likedVideos, subscriptionsManage, hidden, accountHistory, videoDownloads
+    case musicShelf(MusicShelf), videoShelf(VideoShelf)
 }
 
 extension View {
@@ -33,6 +34,8 @@ extension View {
             case .hidden: HiddenItemsView()
             case .accountHistory: AccountHistoryView()
             case .videoDownloads: VideoDownloadsView()
+            case .musicShelf(let shelf): MusicShelfPageView(shelf: shelf)
+            case .videoShelf(let shelf): VideoShelfPageView(shelf: shelf)
             }
         }
     }
@@ -144,40 +147,58 @@ struct SongRow: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @Environment(\.m3) private var m3
 
     var body: some View {
-        Button(action: action) {
+        let corner = m3 != nil ? M3Shapes.small : Radius.small
+        let active = player.currentId == song.id
+        return Button(action: action) {
             HStack(spacing: 12) {
                 if let index, !showArtwork {
-                    Text("\(index)").font(KodaFont.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 26)
+                    Text("\(index)")
+                        .font(m3 != nil ? M3Type.labelLarge.font.monospacedDigit() : KodaFont.callout.monospacedDigit())
+                        .foregroundStyle(m3SecondaryStyle(m3)).frame(width: 26)
                 }
                 if showArtwork {
-                    Artwork(url: song.artwork, cornerRadius: Radius.small)
+                    Artwork(url: song.artwork, cornerRadius: corner)
                         .frame(width: 50, height: 50)
                         .overlay {
-                            if player.currentId == song.id {
-                                RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(.black.opacity(0.45))
+                            if active {
+                                RoundedRectangle(cornerRadius: corner, style: m3 != nil ? .circular : .continuous)
+                                    .fill(.black.opacity(0.45))
                                 Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
                                     .foregroundStyle(.white)
                             }
                         }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title).font(KodaFont.body).lineLimit(1)
-                        .foregroundStyle(player.currentId == song.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    Text(song.title)
+                        .font(m3 != nil ? (active ? M3Type.titleMedium.font : M3Type.bodyLarge.font) : KodaFont.body)
+                        .lineLimit(1)
+                        .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(m3?.onSurface ?? Color.primary))
                     HStack(spacing: 4) {
                         if downloads.isDownloaded(song.id) {
-                            Image(systemName: "arrow.down.circle.fill").font(KodaFont.caption2).foregroundStyle(.tint)
+                            Image(systemName: "arrow.down.circle.fill").font(m3 != nil ? M3Type.labelSmall.font : KodaFont.caption2).foregroundStyle(.tint)
                         }
-                        if song.isVideo { Image(systemName: "play.rectangle").font(KodaFont.caption2).foregroundStyle(.secondary) }
+                        if song.isVideo {
+                            Image(systemName: "play.rectangle").font(m3 != nil ? M3Type.labelSmall.font : KodaFont.caption2)
+                                .foregroundStyle(m3SecondaryStyle(m3))
+                        }
                         Text(subtitle ?? [song.artist, song.duration?.formattedDuration].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • "))
-                            .font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            .font(m3 != nil ? M3Type.bodySmall.font : KodaFont.subheadline)
+                            .foregroundStyle(m3SecondaryStyle(m3)).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                if library.isLiked(song) { Image(systemName: "heart.fill").font(KodaFont.caption).foregroundStyle(.pink) }
+                if library.isLiked(song) {
+                    Image(systemName: "heart.fill")
+                        .font(m3 != nil ? M3Type.labelMedium.font : KodaFont.caption)
+                        .foregroundStyle(m3?.error ?? .pink)
+                }
                 SongMenu(song: song) {
-                    Image(systemName: "ellipsis").font(KodaFont.body).foregroundStyle(.secondary)
+                    Image(systemName: "ellipsis")
+                        .font(m3 != nil ? M3Type.titleMedium.font : KodaFont.body)
+                        .foregroundStyle(m3SecondaryStyle(m3))
                         .frame(width: 32, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("More")
@@ -248,15 +269,21 @@ struct SongMenuItems: View {
 struct MusicCardView: View {
     var card: MusicCard
     var width: CGFloat = 150
+    @Environment(\.m3) private var m3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Artwork(url: card.artwork, cornerRadius: card.kind == .artist ? width / 2 : Radius.medium,
+        let corner = card.kind == .artist ? width / 2 : (m3 != nil ? M3Shapes.medium : Radius.medium)
+        return VStack(alignment: .leading, spacing: m3 != nil ? 8 : 6) {
+            Artwork(url: card.artwork, cornerRadius: corner,
                     placeholderIcon: card.kind == .artist ? "person.fill" : "music.note")
                 .frame(width: width, height: card.kind == .video ? width * 9 / 16 : width)
-            Text(card.title).font(KodaFont.sans(15, .medium, .subheadline)).lineLimit(1)
+            Text(card.title)
+                .font(m3 != nil ? M3Type.titleSmall.font : KodaFont.sans(15, .medium, .subheadline))
+                .lineLimit(1)
                 .frame(maxWidth: width, alignment: card.kind == .artist ? .center : .leading)
-            Text(card.subtitle).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(card.subtitle)
+                .font(m3 != nil ? M3Type.bodySmall.font : KodaFont.caption)
+                .foregroundStyle(m3SecondaryStyle(m3)).lineLimit(1)
                 .frame(maxWidth: width, alignment: card.kind == .artist ? .center : .leading)
         }
         .frame(width: width)
@@ -286,9 +313,32 @@ struct CardLink: View {
 
 struct ShelfView: View {
     var shelf: MusicShelf
+    @Environment(\.m3) private var m3
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(shelf.title).font(KodaFont.title3Bold).padding(.horizontal)
+            // The header opens the whole shelf as its own page; the row keeps the peek at its items.
+            NavigationLink(value: Route.musicShelf(shelf)) {
+                HStack(spacing: 8) {
+                    Text(shelf.title)
+                        .font(m3 != nil ? M3Type.titleLarge.font : KodaFont.title3Bold)
+                        .foregroundStyle(m3?.onSurface ?? Color.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let m3 {
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(m3.onSecondaryContainer)
+                            .frame(width: 28, height: 28)
+                            .background(m3.secondaryContainer, in: Circle())
+                    } else {
+                        Image(systemName: "chevron.forward").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.horizontal)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             if shelf.items.allSatisfy({ $0.kind == .song }) && shelf.items.count > 6 {
                 QuickPicksGrid(songs: shelf.items.compactMap(\.song))
             } else {
@@ -336,7 +386,15 @@ extension Float {
 }
 
 struct LoadingView: View {
-    var body: some View { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240) }
+    @Environment(\.m3) private var m3
+
+    var body: some View {
+        if let m3 {
+            M3LoadingIndicator(m3: m3, size: 42).frame(maxWidth: .infinity, minHeight: 240)
+        } else {
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240)
+        }
+    }
 }
 
 struct ErrorView: View {
@@ -344,8 +402,9 @@ struct ErrorView: View {
     var retry: () -> Void
     var body: some View {
         EmptyState(title: Text("Couldn't load"), systemImage: "wifi.exclamationmark", description: Text(verbatim: message)) {
-            Button(action: retry) { Text("Try Again").font(KodaFont.headline) }
-                .buttonStyle(.glassProminent)
+            Button(action: retry) { Text("Try Again") }
+                .font(KodaFont.headline)
+                .prominentButton()
         }
     }
 }
@@ -421,7 +480,7 @@ struct AddToPlaylistSheet: View {
                             library.createPlaylist(newName.isEmpty ? String(localized: "My Playlist") : newName, songs: songs)
                             dismiss()
                         }
-                        .buttonStyle(.glassProminent)
+                        .prominentButton(compact: true)
                     }
                 }
                 Section("Your playlists") {
@@ -440,10 +499,12 @@ struct AddToPlaylistSheet: View {
                     }
                 }
             }
+            .m3ListBackground()
             .navigationTitle(songs.count == 1 ? Text("Add to Playlist") : Text("Add \(songs.count) Songs"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } } }
         }
+        .m3SheetBackground()
         .presentationDetents([.medium, .large])
     }
 }
@@ -476,7 +537,7 @@ struct OfflineBanner: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .glassEffect(.regular, in: .capsule)
+            .capsuleSurface()
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
             .onAppear { latched = true }

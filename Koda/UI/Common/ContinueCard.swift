@@ -7,6 +7,7 @@ struct ContinueCard: View {
     @Environment(MusicPlayer.self) private var player
     @Environment(VideoPlayerModel.self) private var video
     @Environment(LibraryStore.self) private var library
+    @Environment(\.m3) private var m3
 
     /// The video to offer, chosen by the caller (video Home passes the one from its own snapshot, so the
     /// card neither appears nor disappears while a video opens and minimizes, which moved the whole
@@ -41,30 +42,51 @@ struct ContinueCard: View {
 
     private func card(artwork: URL?, title: String, subtitle: String, progress: Double,
                       label: LocalizedStringKey, icon: String) -> some View {
-        HStack(spacing: 14) {
-            Artwork(url: artwork, cornerRadius: 16)
+        let shape = RoundedRectangle(cornerRadius: m3 != nil ? M3Shapes.large : Radius.large,
+                                     style: m3 != nil ? .circular : .continuous)
+        return HStack(spacing: 14) {
+            Artwork(url: artwork, cornerRadius: m3 != nil ? M3Shapes.medium : 16)
                 .frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 5) {
                 Label(label, systemImage: icon)
-                    .font(KodaFont.sans(12, .medium, .caption))
+                    .font(m3 != nil ? M3Type.labelMedium.font : KodaFont.sans(12, .medium, .caption))
                     .foregroundStyle(.tint)
-                Text(title).font(KodaFont.sans(16, .bold, .body)).lineLimit(2)
-                Text(subtitle).font(KodaFont.caption).foregroundStyle(.secondary).lineLimit(1)
-                GeometryReader { geometry in
-                    Capsule().fill(.primary.opacity(0.14))
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(.tint).frame(width: max(0, geometry.size.width * progress))
-                        }
+                Text(title)
+                    .font(m3 != nil ? M3Type.titleMedium.font : KodaFont.sans(16, .bold, .body))
+                    .lineLimit(2)
+                Text(subtitle)
+                    .font(m3 != nil ? M3Type.bodySmall.font : KodaFont.caption)
+                    .foregroundStyle(m3.map { AnyShapeStyle($0.onSurfaceVariant) } ?? AnyShapeStyle(.secondary))
+                    .lineLimit(1)
+                if let m3 {
+                    M3WavyProgress(fraction: progress, m3: m3, lineWidth: 4, amplitude: 1.5)
+                        .frame(height: 8)
+                        .padding(.top, 1)
+                } else {
+                    GeometryReader { geometry in
+                        Capsule().fill(.primary.opacity(0.14))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.tint).frame(width: max(0, geometry.size.width * progress))
+                            }
+                    }
+                    .frame(height: 3)
+                    .padding(.top, 3)
                 }
-                .frame(height: 3)
-                .padding(.top, 3)
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.large, style: .continuous).strokeBorder(.primary.opacity(0.08)))
-        .contentShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .padding(m3 != nil ? 14 : 12)
+        .background {
+            if let m3 {
+                shape.fill(m3.surfaceContainer)
+            } else {
+                shape.fill(.regularMaterial)
+            }
+        }
+        .overlay {
+            shape.strokeBorder(m3?.outlineVariant.opacity(0.7) ?? Color.primary.opacity(0.08))
+        }
+        .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
 }
