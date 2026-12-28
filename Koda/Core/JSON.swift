@@ -57,6 +57,15 @@ nonisolated struct J: @unchecked Sendable {
         return out
     }
 
+    /// Every value stored under one of `keys` anywhere beneath this node. Array order is kept, so
+    /// a list mixing renderer shapes (`videoRenderer` next to `lockupViewModel`) stays in the
+    /// order it arrived in, instead of one shape being gathered from the whole tree first.
+    func findAll(anyOf keys: Set<String>) -> [(key: String, node: J)] {
+        var out: [(key: String, node: J)] = []
+        J.collect(raw, keys: keys, into: &out)
+        return out
+    }
+
     func first(_ key: String) -> J {
         J.firstMatch(raw, key: key).map(J.init) ?? J(nil)
     }
@@ -69,6 +78,17 @@ nonisolated struct J: @unchecked Sendable {
             }
         } else if let array = node as? [Any] {
             for v in array { collect(v, key: key, into: &out) }
+        }
+    }
+
+    private static func collect(_ node: Any?, keys: Set<String>, into out: inout [(key: String, node: J)]) {
+        if let dict = node as? [String: Any] {
+            for (k, v) in dict {
+                if keys.contains(k) { out.append((k, J(v))) }
+                collect(v, keys: keys, into: &out)
+            }
+        } else if let array = node as? [Any] {
+            for v in array { collect(v, keys: keys, into: &out) }
         }
     }
 

@@ -544,10 +544,42 @@ nonisolated enum VideoAPI {
     }
 
     /// Public RSS feed of a channel: the subscriptions feed for local follows, without an account.
+    /// The local URL cache is bypassed on purpose: a cached copy is how a fresh upload goes
+    /// missing right after a refresh.
     @concurrent static func rssFeed(channelId: String) async -> [Video] {
-        guard let url = URL(string: "https://www.youtube.com/feeds/videos.xml?channel_id=\(channelId)"),
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return [] }
+        guard let url = URL(string: "https://www.youtube.com/feeds/videos.xml?channel_id=\(channelId)") else { return [] }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/atom+xml, application/xml;q=0.9, */*;q=0.8", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return [] }
         return ChannelFeedParser.parse(data)
+    }
+
+    /// RSS feeds for several channels, at most `limit` requests in flight and the result in the
+    /// order of `channelIds`. Firing one request per follow at once opens as many connections as
+    /// the viewer has subscriptions, and the slowest channels are then the first to time out.
+    @concurrent static func rssFeeds(channelIds: [String], limit: Int = 12) async -> [Video] {
+        guard !channelIds.isEmpty else { return [] }
+        let width = max(1, min(limit, channelIds.count))
+        let pages: [[Video]] = await withTaskGroup(of: (Int, [Video]).self) { group in
+            var pages = [[Video]](repeating: [], count: channelIds.count)
+            var next = 0
+            while next < width {
+                let index = next, id = channelIds[index]
+                group.addTask { (index, await rssFeed(channelId: id)) }
+                next += 1
+            }
+            while let (index, videos) = await group.next() {
+                pages[index] = videos
+                if next < channelIds.count {
+                    let i = next, id = channelIds[i]
+                    group.addTask { (i, await rssFeed(channelId: id)) }
+                    next += 1
+                }
+            }
+            return pages
+        }
+        return pages.flatMap { $0 }
     }
 
     @concurrent static func playlist(_ playlistId: String) async throws -> (String, [Video], String?) {
@@ -722,6 +754,13 @@ nonisolated final class ChannelFeedParser: NSObject, XMLParserDelegate {
     private var text = ""
     private var inEntry = false
     private var channelName = ""
+    /// One formatter per feed instead of one per entry (`ISO8601DateFormatter` is not cheap).
+    private let iso = ISO8601DateFormatter()
+    private lazy var isoFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 
     static func parse(_ data: Data) -> [Video] {
         let delegate = ChannelFeedParser()
@@ -755,7 +794,8 @@ nonisolated final class ChannelFeedParser: NSObject, XMLParserDelegate {
             case "entry":
                 inEntry = false
                 if let id = current["id"] {
-                    let date = ISO8601DateFormatter().date(from: current["published"] ?? "")
+                    let stamp = current["published"] ?? ""
+                    let date = iso.date(from: stamp) ?? isoFractional.date(from: stamp)
                     var v = Video(id: id, title: current["title"] ?? "", channel: current["author"] ?? channelName,
                                   channelId: current["channelId"], thumbnail: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg",
                                   views: current["views"].flatMap { Int($0) }.map { "\($0.formatted(.number.notation(.compactName))) views" },

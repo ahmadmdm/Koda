@@ -94,10 +94,28 @@ nonisolated enum AccountAPI {
         return videos(in: root)
     }
 
-    /// Uploads from the account's subscriptions, newest first.
-    @concurrent static func subscriptionsFeed() async throws -> [Video] {
-        let root = try await api.web("browse", ["browseId": "FEsubscriptions"])
-        return videos(in: root)
+    /// Uploads from the account's subscriptions, newest first, one page at a time. Returns the
+    /// page's videos and the token of the next (older) page when YouTube offered one.
+    @concurrent static func subscriptionsFeed(continuation: String? = nil) async throws -> (videos: [Video], next: String?) {
+        let params: [String: Any] = continuation.map { ["continuation": $0] } ?? ["browseId": "FEsubscriptions"]
+        let root = try await api.web("browse", params)
+        return (videos(in: root), feedContinuation(root))
+    }
+
+    /// The token of a feed list's next page. YouTube has used both a newer
+    /// `continuationItemViewModel` and the classic `continuationItemRenderer`, and a continuation
+    /// page carries the following token in its append action.
+    static func feedContinuation(_ root: J) -> String? {
+        func token(_ node: J) -> String? {
+            node.path("continuationCommand.innertubeCommand.continuationCommand.token").string
+                ?? node.findAll("continuationCommand").first?["token"].string
+        }
+        if let token = root.findAll("continuationItemViewModel").lazy.compactMap(token).first { return token }
+        if let token = root.findAll("continuationItemRenderer").lazy.compactMap(token).first { return token }
+        return root.findAll("appendContinuationItemsAction").lazy.compactMap { action in
+            action.findAll("continuationItemViewModel").lazy.compactMap(token).first
+                ?? action.findAll("continuationCommand").lazy.compactMap { $0["token"].string }.first
+        }.first
     }
 
     @concurrent static func watchHistory() async throws -> [Video] {
@@ -126,10 +144,17 @@ nonisolated enum AccountAPI {
             .compactMap { $0.findAll("continuationCommand").first?["token"].string }.first
     }
 
-    private static func videos(in root: J) -> [Video] {
+    /// Videos under `root` in the order YouTube returned them. Newer answers mix `videoRenderer`
+    /// rows with `lockupViewModel` rows in one list; two separate searches would place every
+    /// classic row before every lockup regardless of where it belongs, scrambling "newest first".
+    static func videos(in root: J) -> [Video] {
         var seen = Set<String>()
-        let all = root.findAll("videoRenderer").compactMap(VideoAPI.parseVideoRenderer)
-            + root.findAll("lockupViewModel").compactMap(VideoAPI.parseLockup)
-        return all.filter { seen.insert($0.id).inserted }
+        return root.findAll(anyOf: ["videoRenderer", "lockupViewModel"]).compactMap { match -> Video? in
+            switch match.key {
+            case "videoRenderer": return VideoAPI.parseVideoRenderer(match.node)
+            case "lockupViewModel": return VideoAPI.parseLockup(match.node)
+            default: return nil
+            }
+        }.filter { seen.insert($0.id).inserted }
     }
 }

@@ -121,7 +121,11 @@ nonisolated enum MusicAPI {
             ?? root.path("microformat.microformatDataRenderer.thumbnail").bestThumbnail
         let isAlbum = id.hasPrefix("MPRE")
         let artistRun = header["straplineTextOne"].runs.first
-        var songs = root.findAll("musicResponsiveListItemRenderer").compactMap { item -> Song? in
+        // Read the collection's own shelf: a playlist may hold the same song twice, while the
+        // page can also carry other lists (related shelves) whose rows are not its songs.
+        let shelf = root.findAll("musicPlaylistShelfRenderer").first ?? root.findAll("musicShelfRenderer").first
+        let rows = shelf.map { $0.findAll("musicResponsiveListItemRenderer") } ?? root.findAll("musicResponsiveListItemRenderer")
+        var songs = rows.compactMap { item -> Song? in
             guard let card = parseListItem(item), var song = card.song else { return nil }
             if isAlbum {
                 song.thumbnail = song.thumbnail ?? thumb
@@ -132,8 +136,11 @@ nonisolated enum MusicAPI {
             }
             return song
         }
-        var seen = Set<String>()
-        songs = songs.filter { seen.insert($0.id).inserted }
+        if shelf == nil {
+            // No shelf to scope to: drop repeats so overlapping lists do not duplicate rows.
+            var seen = Set<String>()
+            songs = songs.filter { seen.insert($0.id).inserted }
+        }
         let description = header.path("description.musicDescriptionShelfRenderer.description").text
             ?? root.first("musicDescriptionShelfRenderer")["description"].text
         return CollectionPage(id: id, title: title, subtitle: subtitle, secondSubtitle: header["secondSubtitle"].text ?? "",

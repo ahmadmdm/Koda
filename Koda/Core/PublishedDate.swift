@@ -43,6 +43,69 @@ nonisolated enum PublishedDate {
                 return calendar.date(byAdding: unit, value: -count * factor, to: now)
             }
         }
+        return otherLanguage(t, number: number, now: now, calendar: calendar)
+    }
+
+    /// The rest of the content languages (French, German, Spanish, Turkish, Japanese). The
+    /// account's subscriptions feed takes its ages from the content language, not the interface
+    /// language, so ordering it by date needs all seven: "il y a 3 heures", "vor 2 Tagen",
+    /// "hace 5 minutos", "3 saat önce", "2 日前".
+    private static func otherLanguage(_ t: String, number: Int?, now: Date, calendar: Calendar) -> Date? {
+        func shifted(_ unit: Calendar.Component, _ factor: Int = 1) -> Date? {
+            calendar.date(byAdding: unit, value: -(number ?? 1) * factor, to: now)
+        }
+        let words = t.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        func mentions(_ stems: [String]) -> Bool { words.contains { w in stems.contains { w.hasPrefix($0) } } }
+
+        if t.contains("l'instant") || t.contains("l’instant") || t.contains("hace un momento")
+            || t.contains("gerade eben") || t.contains("az önce") || t.contains("şimdi") || t.contains("たった今") {
+            return now
+        }
+        if t.contains("il y a") {
+            if mentions(["seconde"]) { return shifted(.second) }
+            if mentions(["minute"]) { return shifted(.minute) }
+            if mentions(["heure"]) { return shifted(.hour) }
+            if mentions(["jour"]) { return shifted(.day) }
+            if mentions(["semaine"]) { return shifted(.day, 7) }
+            if mentions(["mois"]) { return shifted(.month) }
+            if mentions(["an"]) { return shifted(.year) }
+        }
+        if words.contains("vor") {
+            if mentions(["sekund"]) { return shifted(.second) }
+            if mentions(["minut"]) { return shifted(.minute) }
+            if mentions(["stund"]) { return shifted(.hour) }
+            if mentions(["tag"]) { return shifted(.day) }
+            if mentions(["woche"]) { return shifted(.day, 7) }
+            if mentions(["monat"]) { return shifted(.month) }
+            if mentions(["jahr"]) { return shifted(.year) }
+        }
+        if words.contains("hace") {
+            if mentions(["segund"]) { return shifted(.second) }
+            if mentions(["minut"]) { return shifted(.minute) }
+            if mentions(["hora"]) { return shifted(.hour) }
+            if mentions(["día", "dia"]) { return shifted(.day) }
+            if mentions(["semana"]) { return shifted(.day, 7) }
+            if mentions(["mes"]) { return shifted(.month) }
+            if mentions(["año", "ano"]) { return shifted(.year) }
+        }
+        if words.contains("önce") {
+            if mentions(["saniye"]) { return shifted(.second) }
+            if mentions(["dakika"]) { return shifted(.minute) }
+            if mentions(["saat"]) { return shifted(.hour) }
+            if mentions(["gün"]) { return shifted(.day) }
+            if mentions(["hafta"]) { return shifted(.day, 7) }
+            if mentions(["ay"]) { return shifted(.month) }
+            if mentions(["yıl"]) { return shifted(.year) }
+        }
+        if t.hasSuffix("前") {
+            if t.contains("秒") { return shifted(.second) }
+            if t.contains("分") { return shifted(.minute) }
+            if t.contains("時間") { return shifted(.hour) }
+            if t.contains("週間") { return shifted(.day, 7) }
+            if t.contains("日") { return shifted(.day) }
+            if t.contains("か月") || t.contains("ヶ月") || t.contains("カ月") { return shifted(.month) }
+            if t.contains("年") { return shifted(.year) }
+        }
         return nil
     }
 
