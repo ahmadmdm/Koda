@@ -19,6 +19,7 @@ nonisolated enum InnerTubeError: LocalizedError {
 /// Android uses (`docs/youtube-data.md`).
 nonisolated final class InnerTube: Sendable {
     static let shared = InnerTube()
+    let playbackResolution = PlaybackResolution()
 
     static let browserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     static let apiKey = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
@@ -57,7 +58,7 @@ nonisolated final class InnerTube: Sendable {
     // MARK: Visitor identity
 
     /// Tokens and resolved URLs are valid only for this network, account and content region.
-    nonisolated struct StreamScope: Sendable, Equatable {
+    nonisolated struct StreamScope: Sendable, Hashable {
         let region: String
         let generation: UInt64
     }
@@ -337,7 +338,7 @@ nonisolated final class InnerTube: Sendable {
         }
     }
 
-    nonisolated enum StreamPurpose: Sendable {
+    nonisolated enum StreamPurpose: Sendable, Hashable {
         case audio, video, videoAfterMP4, hls, audioDownload, videoDownload
 
         func accepts(_ info: StreamInfo) -> Bool {

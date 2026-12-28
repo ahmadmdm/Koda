@@ -264,7 +264,7 @@ private struct ClassicCover: View {
     private func playPreview() async {
         do {
             try await Task.sleep(for: .milliseconds(1100))
-            let info = try await InnerTube.shared.player(videoId: video.id, purpose: .video, quick: true)
+            let info = try await InnerTube.shared.playbackStream(videoId: video.id, purpose: .video, quick: true)
             guard active, !Task.isCancelled, let url = info.hlsURL ?? info.progressiveURL, MediaNetwork.isYouTube(url) else { return }
             let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTube.userAgent(for: url)]])
             let item = AVPlayerItem(asset: asset)

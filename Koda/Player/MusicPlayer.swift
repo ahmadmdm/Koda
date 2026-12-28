@@ -718,10 +718,10 @@ final class MusicPlayer {
             return (cached, PlaybackCache.shared.loudness(for: song.id) ?? resolved[song.id]?.loudness)
         }
         let scope = InnerTube.shared.streamScope
-        if let cached = resolved[song.id], cached.scope == scope, cached.expires > .now { return (cached.url, cached.loudness) }
+        if !IncognitoMode.isOn, let cached = resolved[song.id], cached.scope == scope, cached.expires > .now { return (cached.url, cached.loudness) }
         let info: StreamInfo
         do {
-            info = try await InnerTube.shared.player(videoId: song.id)
+            info = try await InnerTube.shared.playbackStream(videoId: song.id, purpose: .audio, fresh: failureCounts[song.id, default: 0] > 0)
         } catch InnerTubeError.unplayable(let reason) {
             // A label can block one upload on some networks while another upload of the same
             // song plays: YouTube Music falls back to the song's other versions the same way.
@@ -733,8 +733,17 @@ final class MusicPlayer {
         guard let url = await HLSVariantCheck.audioPlaybackURL(info, low: low, preferSegments: preferSegments) else { throw InnerTubeError.noStream }
         try Task.checkCancellation()
         // Expired URLs are never used again: drop them, so a long radio session doesn't keep them all.
-        if resolved.count > 50 { resolved = resolved.filter { $0.value.expires > .now } }
-        resolved[song.id] = (url, info.loudnessDb, Date().addingTimeInterval(5 * 3600), scope)
+        let now = Date.now
+        let expiry = PlaybackExpiry.deadline(url, now: now, lifetime: 4 * 3600)
+        if expiry > now, scope == InnerTube.shared.streamScope, !IncognitoMode.isOn {
+            resolved[song.id] = (url, info.loudnessDb, expiry, scope)
+            if resolved.count > 50 {
+                resolved = resolved.filter { $0.value.expires > now && $0.value.scope == scope }
+                if resolved.count > 50, let oldest = resolved.min(by: { $0.value.expires < $1.value.expires }) {
+                    resolved[oldest.key] = nil
+                }
+            }
+        }
         // The length of the upload that plays (another one's, when an alternate stands in), kept
         // whether the audio then plays from the cache or the stream.
         if info.duration > 0 {
@@ -788,10 +797,10 @@ final class MusicPlayer {
     }
 
     private func prefetchNext() {
-        guard UserDefaults.standard.object(forKey: "preload") as? Bool ?? true else { return }
+        guard !IncognitoMode.isOn, UserDefaults.standard.object(forKey: "preload") as? Bool ?? true else { return }
         let upcoming = upNext.prefix(2)
         Task {
-            for song in upcoming where resolved[song.id]?.scope != InnerTube.shared.streamScope
+            for song in upcoming where (resolved[song.id]?.scope != InnerTube.shared.streamScope || (resolved[song.id]?.expires ?? .distantPast) <= .now)
                 && DownloadManager.shared.localURL(for: song.id) == nil
                 && PlaybackCache.shared.localURL(for: song.id) == nil {
                 // Resolve now and cache ahead without delaying the current song.
@@ -1685,7 +1694,7 @@ extension MusicPlayer {
     private func knownStreamURL(for song: Song) -> URL? {
         if song.isLocal { return LocalMusicLibrary.fileURL(for: song.id) }
         if let local = DownloadManager.shared.localURL(for: song.id) { return local }
-        if let cached = resolved[song.id], cached.scope == InnerTube.shared.streamScope, cached.expires > .now { return cached.url }
+        if !IncognitoMode.isOn, let cached = resolved[song.id], cached.scope == InnerTube.shared.streamScope, cached.expires > .now { return cached.url }
         return nil
     }
 

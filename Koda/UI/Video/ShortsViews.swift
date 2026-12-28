@@ -123,16 +123,16 @@ final class ShortPlayer {
     func retry() {
         guard active, error != nil else { return }
         error = nil
-        load()
+        load(fresh: true)
     }
 
-    private func load() {
+    private func load(fresh: Bool = false) {
         task = Task {
             do {
-                let info = try await InnerTube.shared.player(videoId: id, purpose: .hls)
+                let info = try await InnerTube.shared.playbackStream(videoId: id, purpose: .hls, fresh: fresh)
                 guard !Task.isCancelled else { return }
                 guard let url = info.hlsURL else { throw InnerTubeError.noStream }
-                let item = AVPlayerItem(asset: AVURLAsset(url: url))
+                let item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTube.userAgent(for: url)]]))
                 item.preferredForwardBufferDuration = 4
                 observe(item)
                 player.replaceCurrentItem(with: item)

@@ -425,7 +425,7 @@ final class VideoPlayerModel {
         isPresented = true
         resumeAt = library.data.videoHistory.first { $0.video.id == video.id }?.position ?? 0
 
-        load(video)
+        load(video, isReload: isReload)
         updateNowPlaying()
     }
 
@@ -518,7 +518,7 @@ final class VideoPlayerModel {
         updateNowPlaying()
     }
 
-    private func load(_ video: Video) {
+    private func load(_ video: Video, isReload: Bool) {
         startupTask?.cancel()
         loadTask?.cancel()
         cancelVariantCheck()
@@ -582,7 +582,7 @@ final class VideoPlayerModel {
                 } else {
                     // An MP4 failure still leaves direct HLS and separate audio/video tracks.
                     let purpose: InnerTube.StreamPurpose = failedProgressiveIds.contains(video.id) ? .videoAfterMP4 : .video
-                    let info = try await InnerTube.shared.watchStream(videoId: video.id, purpose: purpose)
+                    let info = try await InnerTube.shared.watchStream(videoId: video.id, purpose: purpose, fresh: isReload)
                     guard !Task.isCancelled, current?.id == video.id else { return }
                     if recordHistory, !IncognitoMode.isOn {
                         RemovedVideoStore.shared.restore(video.id)

@@ -47,11 +47,11 @@ nonisolated extension InnerTube {
 
     /// Only the watch page can ask for account playback. Never send credentials to
     /// native clients, previews, download workers, or the stream host.
-    @concurrent func watchStream(videoId: String, purpose: StreamPurpose) async throws -> StreamInfo {
+    @concurrent func watchStream(videoId: String, purpose: StreamPurpose, fresh: Bool = false) async throws -> StreamInfo {
         let scope = streamScope
         let account = AccountSession.shared.active
         do {
-            return try await player(videoId: videoId, purpose: purpose, stopOnVerification: true)
+            return try await playbackStream(videoId: videoId, purpose: purpose, fresh: fresh)
         } catch let challenge where Self.shouldTryAccount(after: challenge) {
             try Task.checkCancellation()
             guard let account, !account.expired, !(await IncognitoMode.isOn),
