@@ -97,6 +97,7 @@ struct ClipRegroupSheet: View {
                 }
             }
             .navigationTitle("Change Groups")
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

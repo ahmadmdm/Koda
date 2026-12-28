@@ -60,6 +60,7 @@ struct TranscriptView: View {
                 }
             }
             .listStyle(.plain)
+            .m3ListBackground()
             .navigationTitle("Search transcript")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Search what was said")

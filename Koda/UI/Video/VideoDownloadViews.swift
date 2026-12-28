@@ -175,10 +175,10 @@ struct VideoDownloadsView: View {
                                 }
                             }
                             if case .failed = downloads.states[p.video.id] {
-                                Button { downloads.retry(p.video) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.glass)
+                                Button { downloads.retry(p.video) } label: { Image(systemName: "arrow.clockwise") }.tonalButton()
                                     .accessibilityLabel("Retry Download")
                             }
-                            Button { downloads.cancel(p.video.id) } label: { Image(systemName: "xmark") }.buttonStyle(.glass)
+                            Button { downloads.cancel(p.video.id) } label: { Image(systemName: "xmark") }.tonalButton()
                                 .accessibilityLabel("Cancel Download")
                         }
                     }
@@ -206,6 +206,7 @@ struct VideoDownloadsView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .overlay {
             if downloads.items.isEmpty && downloads.inProgress.isEmpty {

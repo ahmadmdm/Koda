@@ -328,6 +328,7 @@ struct ClipsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .m3ListBackground()
         .readableContentWidth()
         .overlay {
             if store.folders.isEmpty && !splitter.isRunning {
@@ -612,7 +613,7 @@ private struct ClipPlayerScreen: View {
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).padding(6) }
-                    .buttonStyle(.glass)
+                    .tonalButton()
                     .accessibilityLabel("Close")
                     .padding(.leading, 16).padding(.top, 60)
             }

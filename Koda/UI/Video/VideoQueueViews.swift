@@ -14,9 +14,9 @@ struct VideoQueueSection: View {
                 Text(queue.count, format: .number).font(theme.font.subheadline).foregroundStyle(.secondary)
                 Spacer()
                 Button { showEditor = true } label: { Label("Edit", systemImage: "arrow.up.arrow.down") }
-                    .buttonStyle(.glass).controlSize(.small)
+                    .tonalButton().controlSize(.small)
                 Button(role: .destructive) { model.clearQueue() } label: { Label("Clear", systemImage: "trash") }
-                    .buttonStyle(.glass).controlSize(.small)
+                    .tonalButton().controlSize(.small)
             }
             ForEach(Array(queue.enumerated()), id: \.element.id) { index, video in
                 row(video, index: index, count: queue.count)
@@ -82,6 +82,7 @@ struct VideoQueueEditor: View {
                     .onDelete { model.removeFromQueue(at: $0) }
             }
             .listStyle(.plain)
+            .m3ListBackground()
             .environment(\.editMode, .constant(.active))
             .overlay {
                 if model.userQueue.isEmpty {

@@ -159,7 +159,7 @@ struct LiveChatPanel: View {
                     Button { pinned = true; withAnimation { position.scrollTo(edge: .bottom) } } label: {
                         Label("Latest", systemImage: "arrow.down").font(theme.font.sans(12, .bold, .caption))
                     }
-                    .buttonStyle(.glass).padding(8)
+                    .tonalButton().padding(8)
                 }
             }
         }

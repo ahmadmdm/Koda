@@ -7,6 +7,10 @@ import Observation
 nonisolated enum FeedFreshness {
     /// Older than this, a feed is reloaded when the viewer comes back to the app or picks its chip again.
     static let staleAfter: TimeInterval = 30 * 60
+    /// Subscriptions are checked sooner than Home: an upload can arrive at any moment, while a
+    /// Home feed is recommendations that barely change in half an hour. The cached uploads stay on
+    /// screen while the refresh runs.
+    static let subscriptionsStaleAfter: TimeInterval = 10 * 60
 
     enum Trigger: Equatable {
         /// The page appeared again (a video closed or minimized, a tab or navigation pop).
@@ -15,17 +19,18 @@ nonisolated enum FeedFreshness {
         case revisit
     }
 
-    static func isStale(loadedAt: Date?, now: Date = .now) -> Bool {
+    static func isStale(loadedAt: Date?, after: TimeInterval = staleAfter, now: Date = .now) -> Bool {
         guard let loadedAt else { return true }
-        return now.timeIntervalSince(loadedAt) >= staleAfter
+        return now.timeIntervalSince(loadedAt) >= after
     }
 
     /// Whether `trigger` should load the feed for a key that has `hasContent` loaded at `loadedAt`.
-    static func needsLoad(hasContent: Bool, loadedAt: Date?, trigger: Trigger, now: Date = .now) -> Bool {
+    static func needsLoad(hasContent: Bool, loadedAt: Date?, trigger: Trigger,
+                          after: TimeInterval = staleAfter, now: Date = .now) -> Bool {
         guard hasContent else { return true }
         switch trigger {
         case .reappear: return false
-        case .revisit: return isStale(loadedAt: loadedAt, now: now)
+        case .revisit: return isStale(loadedAt: loadedAt, after: after, now: now)
         }
     }
 }
@@ -81,6 +86,14 @@ final class VideoFeedStore {
     var subscriptionKey: String?
     var subscriptionLoadedAt: Date?
     var subscriptionLoaded = false
+    /// Token and feed key of the load in flight, if any. Automatic clues (foreground, network back)
+    /// skip when a token is set, the tab's own task skips only when the running load is for its
+    /// same key, and an older load's cleanup cannot clear a newer load's token.
+    @ObservationIgnored var subscriptionLoadToken: UUID?
+    @ObservationIgnored var subscriptionLoadKey: String?
+    /// Next (older) page of the signed-in account feed, when it offered one. Shown as a footer
+    /// under the list; nil when signed out, on RSS, or when YouTube has no further page.
+    var subscriptionMoreToken: String?
 
     /// The follows (by id) and the account a Subscriptions feed belongs to.
     nonisolated static func subscriptionKey(follows: [String], account: String?) -> String {

@@ -142,7 +142,13 @@ struct ClassicHeader: View {
     @Environment(\.colorScheme) private var scheme
     var profile = false
     private var store: VideoFeedStore { .shared }
-    private var extras: [VideoTopic] { VideoTopic.all.filter { !["For You", "Music", "Live"].contains($0.key) } }
+    /// The viewer's saved topic order from Settings › Home sections (hidden topics left out).
+    private var topics: [VideoTopic] { HomeCustomization.shared.visibleTopics }
+    /// The first topic shown is Classic's "Home" tab; the rest live in the chips or the More menu.
+    private var homeTopic: VideoTopic { topics.first ?? VideoTopic.all[0] }
+    private var extras: [VideoTopic] {
+        topics.filter { $0.key != homeTopic.key && !["Music", "Live"].contains($0.key) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -200,15 +206,15 @@ struct ClassicHeader: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         Menu {
-                            ForEach(VideoTopic.all + [.podcasts]) { topic in
+                            ForEach(topics + [.podcasts]) { topic in
                                 Button(topic.title, systemImage: topic.icon) { select(topic) }
                             }
                             Divider()
                             Button("Music", systemImage: "headphones") { app.mode = .music }
                         } label: { Image(systemName: "plus").frame(width: 34, height: 44) }.accessibilityLabel("Topics")
-                        chip(String(localized: "Home"), VideoTopic.all[0])
+                        chip(String(localized: "Home"), homeTopic)
                         chip(String(localized: "Subs"), nil)
-                        ForEach(VideoTopic.all.filter { ["Music", "Live"].contains($0.key) } + [.podcasts]) { chip($0.title, $0) }
+                        ForEach(topics.filter { $0.key != homeTopic.key && ["Music", "Live"].contains($0.key) } + [.podcasts]) { chip($0.title, $0) }
                         Menu {
                             ForEach(extras) { t in Button(t.title, systemImage: t.icon) { select(t) } }
                         } label: {

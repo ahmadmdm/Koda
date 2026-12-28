@@ -14,6 +14,7 @@ struct VideoCard: View {
     @Environment(VideoPlayerModel.self) private var player
     @Environment(LibraryStore.self) private var library
     @Environment(AppState.self) private var app
+    @Environment(\.m3) private var m3
     @State private var choosingDownload = false
 
     private var downloads: VideoDownloadManager { .shared }
@@ -31,6 +32,8 @@ struct VideoCard: View {
     }
 
     @ViewBuilder private var cardLabel: some View {
+        let expressive = !theme.isClassic && m3 != nil
+        let secondary = expressive ? m3SecondaryStyle(m3) : AnyShapeStyle(.secondary)
         if let spotlight {
             TrendingCover(video: video, placement: spotlight, downloaded: downloads.isDownloaded(video.id),
                           progress: library.data.videoHistory.first { $0.video.id == video.id }.flatMap(WatchProgress.fraction))
@@ -40,14 +43,20 @@ struct VideoCard: View {
             HStack(alignment: .top, spacing: 12) {
                 thumbnail.frame(width: 168, height: 94)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(video.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2)
-                    Text(video.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
-                    VideoMetadataLine(video: video, caption: caption).font(theme.font.caption).foregroundStyle(.secondary)
+                    Text(video.title)
+                        .font(expressive ? M3Type.titleSmall.font : theme.font.sans(15, .medium, .subheadline))
+                        .foregroundStyle(m3?.onSurface ?? Color.primary)
+                        .lineLimit(2)
+                    Text(video.channel)
+                        .font(expressive ? M3Type.bodySmall.font : theme.font.caption)
+                        .foregroundStyle(secondary).lineLimit(1)
+                    VideoMetadataLine(video: video, caption: caption)
+                        .font(expressive ? M3Type.bodySmall.font : theme.font.caption).foregroundStyle(secondary)
                 }
                 Spacer(minLength: 0)
             }
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: expressive ? 12 : 10) {
                 thumbnail.aspectRatio(16 / 9, contentMode: .fit)
                 HStack(alignment: .top, spacing: 10) {
                     if let avatar = video.channelAvatar {
@@ -56,9 +65,13 @@ struct VideoCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         // Two lines kept even for a short title: every card in a feed is the same height,
                         // so the lazy grids measure ahead exactly and scrolling never jumps.
-                        Text(video.title).font(theme.font.sans(17, .medium, .body)).lineLimit(2, reservesSpace: true)
+                        Text(video.title)
+                            .font(expressive ? M3Type.titleMedium.font : theme.font.sans(17, .medium, .body))
+                            .foregroundStyle(m3?.onSurface ?? Color.primary)
+                            .lineLimit(2, reservesSpace: true)
                         VideoMetadataLine(video: video, includeChannel: true)
-                            .font(theme.font.caption).foregroundStyle(.secondary)
+                            .font(expressive ? M3Type.labelMedium.font : theme.font.caption)
+                            .foregroundStyle(secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -105,6 +118,8 @@ struct VideoCard: View {
 
     private var thumbnailRadius: CGFloat {
         if theme.isClassic { return edgeToEdge && !compact ? 0 : compact ? 8 : Radius.medium }
+        // Material 3 Expressive's larger, rounder media corners (20 compact, 28 cards).
+        if m3 != nil { return compact ? M3Shapes.medium : M3Shapes.large }
         return compact ? Radius.medium : Radius.thumbnail
     }
 
@@ -173,13 +188,11 @@ struct VideoCard: View {
         ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) { Label("Share", systemImage: "square.and.arrow.up") }
         Divider()
         Button("Not Interested", systemImage: "eye.slash") {
-            if !library.data.hiddenVideos.contains(video.id) { library.data.hiddenVideos.append(video.id) }
-            app.showToast("Hidden")
+            NotInterestedActions.hide(video, library: library, app: app)
         }
-        if let channelId = video.channelId {
+        if let channelId = video.channelId, !channelId.isEmpty {
             Button("Block Channel", systemImage: "hand.raised", role: .destructive) {
-                library.hideChannel(ChannelSummary(id: channelId, name: video.channel, avatar: video.channelAvatar))
-                app.showToast("Blocked \(video.channel)")
+                NotInterestedActions.block(video, library: library, app: app)
             }
         }
     }
@@ -187,6 +200,7 @@ struct VideoCard: View {
 
 struct VideoHomeView: View {
     @StoredVideoTheme private var theme
+    @Environment(\.m3) private var m3
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
     @Environment(OfflineStore.self) private var offline
@@ -201,6 +215,7 @@ struct VideoHomeView: View {
     private var store: VideoFeedStore { .shared }
 
     private var topic: VideoTopic { store.topic }
+    private var custom: HomeCustomization { .shared }
     private var classicPhone: Bool { theme.isClassic && UIDevice.current.userInterfaceIdiom == .phone }
     private var cinematic: Bool { topic == .hype && !theme.isClassic }
     @State private var originalLeaderboard = false
@@ -230,6 +245,8 @@ struct VideoHomeView: View {
 
     var body: some View {
         let key = key
+        // The video topics in the viewer's saved order, hidden ones left out (Settings › Home sections).
+        let topics = custom.visibleTopics
         ScrollView {
             // A plain VStack: the feed is one lazy grid inside it. A LazyVStack around the grid kept
             // re-estimating the grid's height (thousands of points either way) as it scrolled, so the
@@ -240,7 +257,7 @@ struct VideoHomeView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         GlassEffectContainer(spacing: 8) {
                             HStack(spacing: 8) {
-                                ForEach(VideoTopic.all) { t in
+                                ForEach(topics) { t in
                                     if cinematic && topic == t {
                                         Button { store.topic = t } label: {
                                             Label(t.title, systemImage: t.icon)
@@ -252,7 +269,12 @@ struct VideoHomeView: View {
                                         .buttonStyle(.plain).accessibilityAddTraits(.isSelected)
                                     } else {
                                         Button { store.topic = t } label: {
-                                            if theme.isClassic { Text(t.title) } else { Label(t.title, systemImage: t.icon).font(theme.font.sans(15, .medium, .subheadline)) }
+                                            if theme.isClassic {
+                                                Text(t.title)
+                                            } else {
+                                                Label(t.title, systemImage: t.icon)
+                                                    .font(m3 != nil ? M3Type.labelLarge.font : theme.font.sans(15, .medium, .subheadline))
+                                            }
                                         }
                                         .videoChip(selected: topic == t, theme: theme)
                                     }
@@ -270,10 +292,21 @@ struct VideoHomeView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
                 }
+                if store.feeds[key] != nil || store.loadedAt[key] != nil || store.cachedAt[key] != nil {
+                    RefreshStatusBar(updated: store.loadedAt[key] ?? store.cachedAt[key],
+                                     loading: store.loadingKey == key,
+                                     font: theme.font.caption,
+                                     tint: theme.isClassic ? ClassicPalette.red : .accentColor) {
+                        Task { await load(key: key) }
+                    }
+                    .padding(.horizontal)
+                }
                 let continueWatching = continueWatching
                 if !classicPhone, topic.source == .forYou, continueWatching.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Continue watching").font(theme.font.title3Bold).padding(.horizontal)
+                        Text("Continue watching")
+                            .font(m3 != nil && !theme.isClassic ? M3Type.titleLarge.font : theme.font.title3Bold)
+                            .padding(.horizontal)
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 14) {
                                 ForEach(continueWatching) { e in VideoCard(video: e.video).frame(width: 260) }
@@ -283,10 +316,13 @@ struct VideoHomeView: View {
                 }
                 OfflineBanner(date: store.cachedAt[key])
                 // The same snapshot as the row: it doesn't come and go as a video opens and minimizes.
+                if classicPhone, !continueWatching.isEmpty {
+                    ClassicContinueRow(entries: continueWatching)
+                }
                 if !classicPhone, let first = continueWatching.first, topic.source != .forYou || continueWatching.count == 1 {
                     if cinematic { TrendingResume(entry: first) } else { ContinueCard(videoEntry: first) }
                 }
-                if !classicPhone && !cinematic && !hideShorts && topic.source != .forYou {
+                if !cinematic && !hideShorts && (topic.source != .forYou || classicPhone) {
                     ShortsShelf(source: .search(shortsQuery))
                 }
                 feed(key: key)
@@ -322,6 +358,12 @@ struct VideoHomeView: View {
                 await load(key: key)
             }
         }
+        .onChange(of: topics.map(\.key), initial: true) { _, keys in
+            // Hiding the topic on screen in Settings moves Home to the first topic still shown.
+            guard !keys.contains(store.topic.key) else { return }
+            let visible = HomeCustomization.shared.visibleTopics
+            if let first = visible.first { store.topic = first }
+        }
         .onChange(of: regionSetting) { _, _ in originalLeaderboard = false }
         .onChange(of: library.activeProfile?.id) { _, _ in snapshotContinueWatching() }
         .onChange(of: network.isOnline) { _, online in
@@ -353,7 +395,9 @@ struct VideoHomeView: View {
         // Wait for the topic's own feed: loading a search page before it arrives would duplicate videos.
         if !videos.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("More videos").font(theme.font.title3Bold).padding(.horizontal)
+                Text("More videos")
+                    .font(m3 != nil && !theme.isClassic ? M3Type.titleLarge.font : theme.font.title3Bold)
+                    .padding(.horizontal)
                 VideoGrid(videos: videos)
             }
         }
@@ -372,7 +416,7 @@ struct VideoHomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)
             }
-            .buttonStyle(.glass)
+            .prominentButton(compact: true)
             .padding(.horizontal)
             .onScrollVisibilityChange(threshold: 0.05) { visible in
                 if visible {
@@ -478,7 +522,8 @@ struct VideoHomeView: View {
             }
         } else if shelves.count == 1, shelves[0].playlists.isEmpty {
             if shelves[0].id == VideoAPI.HomePage.weeklyID {
-                Text("Popular videos this week").font(theme.font.title3Bold)
+                Text("Popular videos this week")
+                    .font(m3 != nil && !theme.isClassic ? M3Type.titleLarge.font : theme.font.title3Bold)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
             }
             VideoGrid(videos: shelves[0].videos)
@@ -531,12 +576,36 @@ struct VideoHomeView: View {
 /// A titled, horizontally scrolling row of videos and playlists.
 struct VideoShelfRow: View {
     @Environment(\.videoTheme) private var theme
+    @Environment(\.m3) private var m3
     var shelf: VideoShelf
 
     var body: some View {
+        let expressive = m3 != nil && !theme.isClassic
         VStack(alignment: .leading, spacing: 10) {
-            if let title = shelf.title, !title.isEmpty {
-                Text(title).font(theme.font.title3Bold).lineLimit(1).padding(.horizontal)
+            if let title = shelf.title, !title.isEmpty, !shelf.isEmpty {
+                // The header opens the whole shelf as its own page.
+                NavigationLink(value: Route.videoShelf(shelf)) {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(expressive ? M3Type.titleLarge.font : theme.font.title3Bold)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if expressive, let m3 {
+                            Image(systemName: "chevron.forward")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(m3.onSecondaryContainer)
+                                .frame(width: 28, height: 28)
+                                .background(m3.secondaryContainer, in: Circle())
+                        } else {
+                            Image(systemName: "chevron.forward")
+                                .font(theme.font.sans(12, .bold, .footnote))
+                                .foregroundStyle(theme.isClassic ? AnyShapeStyle(ClassicPalette.red) : AnyShapeStyle(.tertiary))
+                        }
+                    }
+                    .padding(.horizontal)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
@@ -552,25 +621,33 @@ struct VideoShelfRow: View {
 /// A playlist (or podcast, or YouTube Music station) that opens the playlist page.
 struct VideoPlaylistCard: View {
     @Environment(\.videoTheme) private var theme
+    @Environment(\.m3) private var m3
     var playlist: VideoPlaylistSummary
     var showsChannel = true
 
     var body: some View {
+        let expressive = m3 != nil && !theme.isClassic
+        let radius = expressive ? M3Shapes.medium : 14
         NavigationLink(value: Route.videoPlaylist(playlist.id, playlist.title)) {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { Artwork(url: playlist.thumbnail.flatMap(URL.init(string:)), cornerRadius: 0, placeholderIcon: "list.bullet.rectangle") }
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: expressive ? .circular : .continuous))
                     .overlay(alignment: .bottomTrailing) {
                         if let c = playlist.count {
                             Label(c, systemImage: "list.bullet").font(theme.font.sans(11, .bold, .caption2)).padding(.horizontal, 6).padding(.vertical, 3)
-                                .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 5)).foregroundStyle(.white).padding(6)
+                                .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: expressive ? 8 : 5)).foregroundStyle(.white).padding(6)
                         }
                     }
-                Text(playlist.title).font(theme.font.sans(15, .medium, .subheadline)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(playlist.title)
+                    .font(expressive ? M3Type.titleSmall.font : theme.font.sans(15, .medium, .subheadline))
+                    .lineLimit(2).multilineTextAlignment(.leading)
                 if showsChannel, !playlist.channel.isEmpty {
-                    Text(playlist.channel).font(theme.font.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(playlist.channel)
+                        .font(expressive ? M3Type.bodySmall.font : theme.font.caption)
+                        .foregroundStyle(expressive ? m3SecondaryStyle(m3) : AnyShapeStyle(.secondary))
+                        .lineLimit(1)
                 }
             }
             .contentShape(Rectangle())
@@ -676,6 +753,7 @@ struct VideoSearchView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .videoListBackground(theme)
         .videoThemeRoot(theme)
@@ -884,7 +962,7 @@ struct ChannelView: View {
                         Label(library.isSubscribed(page.id) ? "Subscribed" : "Subscribe", systemImage: library.isSubscribed(page.id) ? "bell.fill" : "bell")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(library.isSubscribed(page.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
+                    .prominentButton(prominent: !library.isSubscribed(page.id))
                     .controlSize(.large).padding(.horizontal)
                 }
                 if page.hasShorts, !hideShorts { ShortsShelf(source: .channel(page.id)) }
@@ -936,7 +1014,7 @@ struct ChannelView: View {
             let videos = uploads.filter { filter.isEmpty || $0.title.localizedCaseInsensitiveContains(filter) }
             HStack {
                 TextField("Search uploads", text: $filter).textFieldStyle(.roundedBorder)
-                Button { sortNewest.toggle() } label: { Label(sortNewest ? "Newest" : "Oldest", systemImage: "arrow.up.arrow.down") }.buttonStyle(.glass)
+                Button { sortNewest.toggle() } label: { Label(sortNewest ? "Newest" : "Oldest", systemImage: "arrow.up.arrow.down") }.tonalButton()
             }
             .padding(.horizontal)
             if uploads.isEmpty {
@@ -1033,7 +1111,7 @@ struct VideoPlaylistView: View {
         List {
             if !visible.isEmpty {
                 Button { player.playAll(library.filtered(visible)) } label: { Label("Play all", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent).controlSize(.large).listRowBackground(Color.clear)
+                    .prominentButton().controlSize(.large).listRowBackground(Color.clear)
             }
             ForEach(visible) { VideoCard(video: $0, compact: true, queue: visible) }
             if let token = nextPage {
@@ -1045,6 +1123,7 @@ struct VideoPlaylistView: View {
             if let error { ErrorView(message: error) { Task { await load() } } }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .overlay {
             if visible.isEmpty && nextPage == nil && error == nil {
@@ -1095,16 +1174,21 @@ struct SubscriptionsView: View {
     @StoredVideoTheme private var theme
     @Environment(LibraryStore.self) private var library
     @Environment(AccountModel.self) private var account
+    @Environment(AppState.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(NetworkStatus.self) private var network
     private var classicPhone: Bool { theme.isClassic && UIDevice.current.userInterfaceIdiom == .phone }
     @AppStorage("classicSubscriptionsOpened") private var lastOpened = 0.0
     @State private var loading = false
+    @State private var loadingMore = false
+    @State private var onlyNew = false
     @State private var channelFilter: String?
     @State private var maxAgeDays = 0
     @AppStorage(HideShorts.key) private var hideShorts = false
     /// The feed lives in a store, not in this view, so coming back from a video (or any rebuild of the
-    /// tab) shows it as it was; only a pull to refresh, a change of follows or account, or a feed older
-    /// than half an hour when the app comes back loads it again.
+    /// tab) shows it as it was. The cached list stays on screen while a refresh runs: a pull to
+    /// refresh, a change of follows or account, or cached uploads older than
+    /// `FeedFreshness.subscriptionsStaleAfter` on the tab's appearance or the app's return.
     private var store: VideoFeedStore { .shared }
     private var feed: [Video] { store.subscriptionFeed }
     /// When each feed video went up: RSS's exact date, else worked out from the account feed's
@@ -1118,6 +1202,12 @@ struct SubscriptionsView: View {
 
     var body: some View {
         let follows = follows
+        let visible = Self.filter(feed.withoutShorts(hideShorts), channel: channelFilter, maxAgeDays: maxAgeDays, dates: dates)
+        // Uploads newer than the last time the viewer left this tab. `lastOpened` is 0 on first
+        // launch, so there is nothing to mark as new yet.
+        let fresh = lastOpened > 0 ? visible.filter { (dates[$0.id]?.timeIntervalSince1970 ?? 0) > lastOpened } : []
+        // With no fresh upload the chip is hidden, so the filter falls back to the whole list.
+        let shown = onlyNew && !fresh.isEmpty ? fresh : visible
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 if classicPhone && !follows.isEmpty {
@@ -1154,17 +1244,18 @@ struct SubscriptionsView: View {
                         .padding(.horizontal)
                     }
                 }
-                let visible = Self.filter(feed.withoutShorts(hideShorts), channel: channelFilter, maxAgeDays: maxAgeDays, dates: dates)
-                VideoGrid(videos: visible, spacing: 20)
+                statusBar(fresh: fresh.count)
+                VideoGrid(videos: shown, spacing: 20)
                 if loading && feed.isEmpty { LoadingView() }
                 if !loading && loaded && hasFollows {
                     // Every channel's feed normally has uploads, so an empty feed means they all failed.
                     if feed.isEmpty {
                         ErrorView(message: String(localized: "Couldn't load your subscriptions. Check your connection and try again.")) { Task { await load() } }
-                    } else if visible.isEmpty {
+                    } else if shown.isEmpty {
                         EmptyState("No videos", systemImage: "line.3.horizontal.decrease.circle", description: Text("Nothing matches these filters."))
                     }
                 }
+                moreSection
             }
             .padding(.vertical)
         }
@@ -1177,6 +1268,13 @@ struct SubscriptionsView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) { if classicPhone { ClassicHeader() } }
         .onDisappear { if classicPhone && loaded { lastOpened = Date().timeIntervalSince1970 } }
+        .onChange(of: app.tab) { old, new in
+            // Leaving the tab is what marks its uploads as seen, even for themes where the view is
+            // kept alive between tabs. Pushing a video keeps the tab selected, so "New" stays.
+            guard old == .subscriptions, new != .subscriptions, loaded else { return }
+            lastOpened = Date.now.timeIntervalSince1970
+            onlyNew = false
+        }
         .toolbar(classicPhone ? .hidden : .automatic, for: .navigationBar)
         .navigationTitle("Subscriptions")
         .toolbar {
@@ -1195,24 +1293,97 @@ struct SubscriptionsView: View {
         .task(id: key) {
             let key = key
             // Another account's channels, or other follows: don't show the old uploads while this loads.
-            if let loadedKey = store.subscriptionKey, loadedKey != key {
+            let changed = store.subscriptionKey != nil && store.subscriptionKey != key
+            if changed {
                 store.subscriptionFeed = []
                 store.subscriptionDates = [:]
                 store.subscriptionLoaded = false
                 store.subscriptionLoadedAt = nil
+                store.subscriptionMoreToken = nil
             }
-            // One RSS request per followed channel: coming back to this tab (or from a video) keeps the feed.
-            guard FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt, trigger: .reappear) else { return }
+            // A refresh of this same feed is already running (the tab came back while it ran).
+            guard store.subscriptionLoadToken == nil || store.subscriptionLoadKey != key else { return }
+            // One RSS request per followed channel: coming back to this tab (or from a video) keeps
+            // the feed, but revalidates it once it is older than the subscriptions window. A
+            // snapshot restored at launch is therefore refreshed on the first visit, never left
+            // on screen until a manual pull.
+            guard FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt,
+                                          trigger: .revisit, after: FeedFreshness.subscriptionsStaleAfter) else { return }
             await load()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active, !loading, hasFollows,
-                  FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt, trigger: .revisit) else { return }
-            Task { await load() }
+            guard phase == .active else { return }
+            Task { await loadIfStale() }
+        }
+        .onChange(of: network.isOnline) { _, online in
+            guard online else { return }
+            Task { await loadIfStale() }
         }
     }
 
     private var hasFollows: Bool { !follows.isEmpty || account.isSignedIn }
+
+    /// Last refresh, a manual refresh button, and (when there are uploads from after the last
+    /// visit) a "New" chip that narrows the grid to just those.
+    @ViewBuilder
+    private func statusBar(fresh: Int) -> some View {
+        if loaded, !feed.isEmpty {
+            RefreshStatusBar(updated: store.subscriptionLoadedAt, loading: loading,
+                             font: theme.font.caption,
+                             tint: theme.isClassic ? ClassicPalette.red : .accentColor,
+                             onRefresh: { Task { await load() } }) {
+                if fresh > 0 {
+                    Button { onlyNew.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: onlyNew ? "checkmark.circle.fill" : "sparkles")
+                            Text("New")
+                            Text(verbatim: LocaleDigits.localize(String(fresh)))
+                        }
+                        .font(theme.font.caption.bold())
+                        .foregroundStyle(theme.isClassic ? AnyShapeStyle(ClassicPalette.red) : AnyShapeStyle(.tint))
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                        .background((theme.isClassic ? ClassicPalette.red : Color.accentColor).opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(onlyNew ? .isSelected : [])
+                    .accessibilityLabel(Text("New"))
+                    .accessibilityValue(Text(verbatim: LocaleDigits.localize(String(fresh))))
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    /// Older uploads from the signed-in account feed, one page at a time.
+    @ViewBuilder
+    private var moreSection: some View {
+        if !feed.isEmpty, !onlyNew, hasFollows, let token = store.subscriptionMoreToken, AccountAPI.isSignedIn {
+            Button {
+                Task { await loadMore(token) }
+            } label: {
+                HStack(spacing: 8) {
+                    if loadingMore { ProgressView() } else { Image(systemName: "arrow.down.circle") }
+                    Text(loadingMore ? "Loading more…" : "Load more videos")
+                }
+                .font(theme.font.subheadline)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(loadingMore)
+            .foregroundStyle(theme.isClassic ? AnyShapeStyle(ClassicPalette.red) : AnyShapeStyle(.primary))
+            .padding(.horizontal)
+        }
+    }
+
+    /// Automatic revalidation for the subscriptions window: the existing uploads stay on screen
+    /// while a single refresh runs (no duplicate loads when foreground and network return together).
+    private func loadIfStale() async {
+        guard hasFollows, network.isOnline, store.subscriptionLoadToken == nil,
+              FeedFreshness.needsLoad(hasContent: !feed.isEmpty, loadedAt: store.subscriptionLoadedAt,
+                                      trigger: .revisit, after: FeedFreshness.subscriptionsStaleAfter) else { return }
+        await load()
+    }
 
     /// The feed narrowed to one channel and to uploads newer than `maxAgeDays` (0: any time).
     /// A video whose date is unknown is left out once an age is chosen.
@@ -1228,38 +1399,65 @@ struct SubscriptionsView: View {
 
     private func load() async {
         let key = key
+        let token = UUID()
+        store.subscriptionLoadToken = token
+        store.subscriptionLoadKey = key
+        defer {
+            if store.subscriptionLoadToken == token {
+                store.subscriptionLoadToken = nil
+                store.subscriptionLoadKey = nil
+            }
+        }
         loading = true; defer { loading = false }
         let follows = follows
-        let ids = follows.map(\.id)
-        let avatars = Dictionary(follows.map { ($0.id, $0.avatar) }, uniquingKeysWith: { a, _ in a })
-        var all: [Video] = []
-        await withTaskGroup(of: [Video].self) { group in
-            for id in ids { group.addTask { await VideoAPI.rssFeed(channelId: id) } }
-            if AccountAPI.isSignedIn { group.addTask { (try? await AccountAPI.subscriptionsFeed()) ?? [] } }
-            for await vids in group { all += vids }
-        }
+        let avatars = Dictionary(follows.compactMap { c in c.avatar.map { (c.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let split = SubscriptionsFeed.split(follows)
+        let sources = await SubscriptionsFeed.fetchSources(deviceChannelIDs: split.device, accountChannelIDs: split.account,
+                                                           signedIn: AccountAPI.isSignedIn)
         // Cancelled (the account or the follows changed, or the tab left): the requests came back
         // empty, and an empty feed here would replace the good one and show the error.
         // The account or the follows changed while this ran (a pull to refresh or a return to the app
         // isn't cancelled by that): this feed is the old one's, and the newer load fills the store.
         guard !Task.isCancelled, key == self.key else { return }
+        let now = Date.now
+        let built = SubscriptionsFeed.merge(channelVideos: sources.channels, accountVideos: sources.account,
+                                            avatars: avatars, now: now)
+        let feed = library.filtered(built.videos)
+        let kept = Set(feed.map(\.id))
         store.subscriptionLoaded = true
-        var seen = Set<String>()
-        all = all.filter { seen.insert($0.id).inserted }
-        var feed = library.filtered(all.map { var v = $0; v.channelAvatar = v.channelAvatar ?? v.channelId.flatMap { avatars[$0] ?? nil }; return v })
-
-        // The account feed arrives newest-first without dates and keeps YouTube's order; device-only
-        // follows from RSS carry dates and follow it, newest first.
-        feed = feed.filter { $0.publishedDate == nil }
-            + feed.filter { $0.publishedDate != nil }.sorted { $0.publishedDate! > $1.publishedDate! }
         // Every request failing (offline, say) must not wipe a feed that is on screen.
         if feed.isEmpty, !store.subscriptionFeed.isEmpty, store.subscriptionKey == key { return }
-        let now = Date.now
-        store.subscriptionDates = Dictionary(feed.compactMap { v in (v.publishedDate ?? PublishedDate.parse(v.published, now: now)).map { (v.id, $0) } },
-                                             uniquingKeysWith: { a, _ in a })
+        store.subscriptionDates = built.dates.filter { kept.contains($0.key) }
         store.subscriptionFeed = feed
         store.subscriptionKey = key
+        store.subscriptionMoreToken = feed.isEmpty ? nil : sources.accountNext
         if !feed.isEmpty { store.subscriptionLoadedAt = now }
+    }
+
+    /// Brings in the next (older) page of the signed-in account feed and re-merges it into the
+    /// list using the dates already resolved for the uploads on screen, so time passing while the
+    /// tab is open does not reshuffle them.
+    private func loadMore(_ token: String) async {
+        guard !loadingMore, store.subscriptionMoreToken == token, store.subscriptionLoadToken == nil else { return }
+        loadingMore = true; defer { loadingMore = false }
+        let key = key
+        let avatars = Dictionary(follows.compactMap { c in c.avatar.map { (c.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        do {
+            let page = try await AccountAPI.subscriptionsFeed(continuation: token)
+            guard !Task.isCancelled, key == self.key, store.subscriptionMoreToken == token else { return }
+            let known = Set(store.subscriptionFeed.map(\.id))
+            let addedNew = page.videos.contains { !known.contains($0.id) }
+            let built = SubscriptionsFeed.merge(channelVideos: store.subscriptionFeed, accountVideos: page.videos,
+                                                avatars: avatars, knownDates: store.subscriptionDates, now: .now)
+            let feed = library.filtered(built.videos)
+            let kept = Set(feed.map(\.id))
+            store.subscriptionDates = built.dates.filter { kept.contains($0.key) }
+            store.subscriptionFeed = feed
+            // A page that adds nothing new, or echoes the token it was asked with, has no more to give.
+            store.subscriptionMoreToken = addedNew && page.next != token ? page.next : nil
+        } catch {
+            // Keep the token: the footer's button retries the same page.
+        }
     }
 }
 
@@ -1329,6 +1527,7 @@ struct VideoListView: View {
                 }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .videoListBackground(theme)
         .videoThemeRoot(theme)
@@ -1396,6 +1595,7 @@ struct AccountHistoryView: View {
     var body: some View {
         List { ForEach(videos) { VideoCard(video: $0, compact: true, queue: videos) } }
             .listStyle(.plain)
+            .m3ListBackground()
             .readableContentWidth()
             .overlay {
                 if loading { LoadingView() }

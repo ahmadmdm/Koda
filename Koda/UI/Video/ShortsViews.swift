@@ -369,7 +369,7 @@ struct ShortPageView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").font(KodaFont.largeTitle)
                     Text(verbatim: error).font(KodaFont.callout).multilineTextAlignment(.center)
-                    Button("Retry") { player?.retry() }.buttonStyle(.glass)
+                    Button("Retry") { player?.retry() }.tonalButton()
                 }
                 .foregroundStyle(.white).padding(32)
             } else if player?.isReady != true {
@@ -425,7 +425,7 @@ struct ShortPageView: View {
                     } else {
                         Button(library.isSubscribed(channel.id) ? "Subscribed" : "Subscribe") { library.toggleSubscription(channel) }
                             .font(KodaFont.sans(12, .bold, .caption))
-                            .buttonStyle(library.isSubscribed(channel.id) ? AnyPrimitiveButtonStyle(.glass) : AnyPrimitiveButtonStyle(.glassProminent))
+                            .prominentButton(prominent: !library.isSubscribed(channel.id))
                             .controlSize(.small)
                     }
                 }
@@ -506,7 +506,8 @@ struct ShortPageView: View {
                 Image(systemName: icon).font(.system(size: 23, weight: .semibold)).frame(width: 44, height: label == nil ? 44 : 27)
                 if let label { Text(verbatim: label).font(.system(.footnote, weight: .semibold)).lineLimit(1) }
             } else {
-                Image(systemName: icon).font(KodaFont.title3).frame(width: 48, height: 48).glassEffect(.regular.interactive(), in: .circle)
+                Image(systemName: icon).font(KodaFont.title3).frame(width: 48, height: 48)
+                    .adaptiveGlass(in: .circle, interactive: true, mediaOverlay: true)
                 if let label { Text(verbatim: label).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1).shadow(radius: 3) }
             }
         }

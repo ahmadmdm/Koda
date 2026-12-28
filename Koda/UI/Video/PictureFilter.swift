@@ -174,6 +174,7 @@ struct PictureAdjustSheet: View {
                 }
             }
             .navigationTitle("Picture")
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

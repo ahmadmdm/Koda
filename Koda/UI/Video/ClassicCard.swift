@@ -102,6 +102,50 @@ private struct ClassicComments: View {
     }
 }
 
+/// Classic's "Continue watching" shelf: the same flat, system-font, red-progress language as the
+/// Classic cards, in a horizontal row so the video grid below starts on the same page.
+struct ClassicContinueRow: View {
+    let entries: [VideoEntry]
+    @Environment(VideoPlayerModel.self) private var player
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Continue watching").font(.system(.title3, weight: .bold)).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(entries) { entry in
+                        Button { player.open(entry.video) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Artwork(url: entry.video.thumbnailURL, cornerRadius: 8, placeholderIcon: "play.rectangle")
+                                    .frame(width: 220, height: 124)
+                                    .overlay(alignment: .bottom) {
+                                        if let fraction = WatchProgress.fraction(of: entry) {
+                                            GeometryReader { geo in
+                                                ZStack(alignment: .leading) {
+                                                    Rectangle().fill(.white.opacity(0.35))
+                                                    Rectangle().fill(ClassicPalette.red).frame(width: geo.size.width * fraction)
+                                                }
+                                            }
+                                            .frame(height: 3)
+                                        }
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                Text(entry.video.title).font(.system(.subheadline, weight: .semibold))
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                Text(entry.video.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .frame(width: 220, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+}
+
 /// Only the fully visible lead card previews. Stop immediately on handoff to either player.
 private struct ClassicCover: View {
     let video: Video
