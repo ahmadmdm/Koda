@@ -29,6 +29,11 @@ final class ArtworkLoader {
         cache.totalCostLimit = 64 << 20
         return cache
     }()
+    private struct ThumbnailKey: Hashable {
+        let url: URL
+        let pixels: CGSize
+    }
+    private var thumbnails: [ThumbnailKey: Task<UIImage?, Never>] = [:]
     private var fullTasks: [URL: Task<UIImage?, Never>] = [:]
 
     /// The pixel size a view of `size` points needs, rounded up so small layout changes reuse the image.
@@ -50,10 +55,23 @@ final class ArtworkLoader {
     /// The image decoded to fill `pixels` (scaled to fill, so the shorter side matches).
     func image(_ url: URL, filling pixels: CGSize) async -> UIImage? {
         if let hit = cached(url, filling: pixels) { return hit }
-        guard let data = await Self.data(url), !Task.isCancelled,
-              let image = await Self.decode(data, filling: pixels) else { return nil }
-        store(image, for: url, isFull: false)
-        return image
+        guard !Task.isCancelled else { return nil }
+        let key = ThumbnailKey(url: url, pixels: pixels)
+        if let running = thumbnails[key] {
+            let image = await running.value
+            return Task.isCancelled ? nil : image
+        }
+        // A disappearing row must not cancel a cover still needed on another display.
+        let task = Task { () -> UIImage? in
+            guard let data = await Self.data(url),
+                  let image = await Self.decode(data, filling: pixels) else { return nil }
+            self.store(image, for: url, isFull: false)
+            return image
+        }
+        thumbnails[key] = task
+        let image = await task.value
+        thumbnails[key] = nil
+        return Task.isCancelled ? nil : image
     }
 
     /// The full-size image, one download and decode for everyone asking at once (Now Playing and

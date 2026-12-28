@@ -70,6 +70,23 @@ import UIKit
         #expect(light.pngData() != dark.pngData())
     }
 
+    @Test func sharedThumbnailAndCarCover() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let tile = CarPlayArtwork.tile(symbol: "car.fill", colors: [.systemIndigo, .systemTeal])
+        try #require(tile.pngData()).write(to: url)
+        let loader = ArtworkLoader.shared
+        let size = CGSize(width: 128, height: 128)
+        async let first = loader.image(url, filling: size)
+        async let second = loader.image(url, filling: size)
+        let (a, b) = await (first, second)
+        #expect(a != nil && a === b)
+        let cover = await CarPlayArtwork.image(url)
+        let car = try #require(cover)
+        #expect(car.size.width * car.scale <= 300)
+        #expect(CarPlayArtwork.cached(url) === car)
+    }
+
     /// Writes every card of a few regions as PNGs, to look at: run with
     /// `TEST_RUNNER_CARPLAY_ART_DIR=/some/dir xcodebuild test …`.
     @Test func exportsCardsWhenAsked() throws {
@@ -87,6 +104,20 @@ import UIKit
                 }
             }
         }
+        let strip = UIGraphicsImageRenderer(size: CGSize(width: 654, height: 174)).image { context in
+            UIColor(white: 0.055, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 654, height: 174))
+            let samples: [(String, UIColor)] = [("heart.fill", .systemPink), ("moon.stars.fill", .systemIndigo),
+                                                  ("arrow.down.circle.fill", .systemTeal), ("car.fill", .systemOrange)]
+            for (index, sample) in samples.enumerated() {
+                let rect = CGRect(x: 12 + index * 160, y: 12, width: 150, height: 150)
+                context.cgContext.saveGState()
+                UIBezierPath(roundedRect: rect, cornerRadius: 20).addClip()
+                CarPlayArtwork.tile(symbol: sample.0, colors: CarPlayArtwork.shades(sample.1)).draw(in: rect)
+                context.cgContext.restoreGState()
+            }
+        }
+        try strip.pngData()?.write(to: folder.appendingPathComponent("drive.png"))
         let mix = CarPlayArtwork.tile(symbol: "car.fill", colors: CarPlayArtwork.shades(.systemTeal))
         try mix.pngData()?.write(to: folder.appendingPathComponent("mix-tile.png"))
     }

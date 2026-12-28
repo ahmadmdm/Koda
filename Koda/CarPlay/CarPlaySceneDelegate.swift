@@ -31,6 +31,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     enum Remote: Equatable { case loading, loaded, failed }
 
     // Home: what comes from the network, kept so local changes rebuild Home without refetching.
+    private var homeTask: Task<Void, Never>?
+    private var exploreTask: Task<Void, Never>?
     var homeRemote = Remote.loading
     var quickPicks: [Song] = []
     var homeFallback: [MusicShelf] = []
@@ -110,6 +112,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        homeTask?.cancel()
+        exploreTask?.cancel()
+        exploreLoad += 1
         CPNowPlayingTemplate.shared.remove(self)
         if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
         defaultsObserver = nil
@@ -153,12 +158,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let account = AccountModel.shared.active?.id
         defer { lastOnline = online; lastAccount = account; watchedEnvironment = true }
         guard watchedEnvironment else { return }
-        if account != lastAccount { accountPlaylists.refresh(force: true) }
+        if account != lastAccount {
+            accountPlaylists.refresh(force: true)
+            loadHomeRemote()
+            loadExplore()
+            return
+        }
         if online != lastOnline {
             accountPlaylists.refresh()
             if online {
                 if homeRemote == .failed { loadHomeRemote() }
                 if exploreRemote == .failed { loadExplore() }
+            } else {
+                loadHomeRemote()
+                loadExplore()
             }
         }
     }
@@ -169,7 +182,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let now = CarPlayCategoryLayout.signature(region: categoryRegion, language: categoryLanguage)
         guard tabBar != nil, now != categorySignature else { return }
         categorySignature = now
-        refreshCategoryRows()
+        loadHomeRemote()
         loadExplore()
         warmCategories()
     }
@@ -184,24 +197,28 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     // MARK: Home
 
     private func loadHomeRemote() {
-        homeRemote = .loading
+        homeTask?.cancel()
+        quickPicks = []
+        homeFallback = []
+        homeRemote = NetworkStatus.shared.isOnline ? .loading : .failed
         refreshHome(force: true)
-        Task {
-            let seed = library.recentSongs.first(where: { !$0.isLocal }) ?? library.data.likedSongs.first?.song
-            var failed = false
-            if let seed {
-                if let picks = try? await MusicAPI.radio(for: seed.id) {
-                    quickPicks = Array(picks.filter { $0.id != seed.id }.prefix(12))
-                } else {
-                    failed = true
-                }
+        guard homeRemote == .loading else { return }
+        let seed = library.recentSongs.first(where: { !$0.isLocal }) ?? library.data.likedSongs.first(where: { !$0.song.isLocal })?.song
+        homeTask = Task { [weak self] in
+            var picks: [Song] = []
+            if let seed, let results = try? await MusicAPI.radio(for: seed.id) {
+                var seen: Set<String> = [seed.id]
+                picks = Array(results.lazy.filter { seen.insert($0.id).inserted }.prefix(12))
             }
-            // A new listener has no seed: show YouTube Music's own Home instead.
-            if seed == nil || quickPicks.isEmpty {
-                if let shelves = try? await MusicAPI.home().shelves { homeFallback = Array(shelves.prefix(3)); failed = false }
-                else { failed = true }
+            guard !Task.isCancelled else { return }
+            var fallback: [MusicShelf] = []
+            if picks.isEmpty, let shelves = try? await MusicAPI.home().shelves {
+                fallback = Array(shelves.filter { !$0.items.isEmpty }.prefix(3))
             }
-            homeRemote = failed && quickPicks.isEmpty && homeFallback.isEmpty ? .failed : .loaded
+            guard let self, !Task.isCancelled else { return }
+            quickPicks = picks
+            homeFallback = fallback
+            homeRemote = picks.isEmpty && fallback.isEmpty ? .failed : .loaded
             refreshHome(force: true)
         }
     }
@@ -230,7 +247,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         // The song playing and what follows: the list to pick the next song, with the mini player.
         if let song = player.current { sections.append(Section(items: [upNextHomeItem(song)])) }
+        if homeRemote == .failed {
+            sections.append(Section(items: offlineItems { [weak self] in self?.loadHomeRemote() }))
+        }
         let inputs = MixBuilder.inputs()
+        let top = Array(inputs.top.prefix(Int(CPMaximumNumberOfGridImages)))
+        if top.count >= 2 { sections.append(Section(items: [speedDialRow(top)])) }
         let mixes = MixPlanner.mixes(for: inputs, hour: Calendar.current.component(.hour, from: .now), limit: 12)
         if !mixes.isEmpty { sections.append(Section(items: [mixRow(mixes)])) }
         // The region's categories (Khaleeji, Arabic, …): one row here, all of them on Explore.
@@ -239,14 +261,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if playlists.count >= 2 { sections.append(Section(items: [playlistShelfRow(playlists)])) }
         let artists = topArtists(limit: Int(CPMaximumNumberOfGridImages))
         if artists.count >= 3 { sections.append(Section(items: [artistRow(artists)])) }
-        let top = inputs.top.prefix(Int(CPMaximumNumberOfGridImages)).map { $0 }
-        if top.count >= 4 { sections.append(Section(items: [speedDialRow(top)])) }
 
         switch homeRemote {
         case .loading:
             sections.append(Section(header: String(localized: "Quick picks"), items: [loadingItem()]))
         case .failed:
-            sections.append(Section(items: offlineItems { [weak self] in self?.loadHomeRemote() }))
+            break // Recovery controls precede the online shelves.
         case .loaded:
             if !quickPicks.isEmpty {
                 sections.append(Section(header: String(localized: "Quick picks"), items: songItems(quickPicks)))
@@ -267,7 +287,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             let left = Int(max(0, duration - position)).formattedDuration
             detail = String(localized: "\(song.artist) · \(left) left")
         }
-        let item = CPListItem(text: song.title, detailText: detail, image: CarPlayArtwork.cached(song.artwork) ?? CarPlayArtwork.placeholder,
+        let item = CPListItem(text: song.title, detailText: detail, image: CarPlayArtwork.cached(song.artwork) ?? songTile(song),
                               accessoryImage: UIImage(systemName: "play.circle.fill"), accessoryType: .none)
         if duration > 0 { item.playbackProgress = min(1, max(0, position / duration)) }
         item.handler = { [weak self] _, completion in
@@ -284,7 +304,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func mixRow(_ mixes: [DriveMix]) -> CPListImageRowItem {
         let shown = Array(mixes.prefix(Int(CPMaximumNumberOfGridImages)))
         let elements = shown.map { mix in
-            CPListImageRowItemCardElement(image: mixTile(mix), showsImageFullHeight: false, title: mix.title,
+            CPListImageRowItemCardElement(image: mixTile(mix), showsImageFullHeight: true, title: mix.title,
                                           subtitle: mix.subtitle, tintColor: mixColor(mix))
         }
         let row = CPListImageRowItem(text: String(localized: "For the Drive"), cardElements: elements, allowsMultipleLines: false)
@@ -381,7 +401,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func speedDialRow(_ songs: [Song]) -> CPListImageRowItem {
         let elements = songs.map {
-            CPListImageRowItemImageGridElement(image: CarPlayArtwork.cached($0.artwork) ?? CarPlayArtwork.placeholder,
+            CPListImageRowItemImageGridElement(image: CarPlayArtwork.cached($0.artwork) ?? songTile($0),
                                                imageShape: .roundedRectangle, title: $0.title, accessorySymbolName: nil)
         }
         let row = CPListImageRowItem(text: String(localized: "Speed dial"), imageGridElements: elements, allowsMultipleLines: false)
@@ -399,6 +419,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         // The library changes every few seconds while a play is recorded: rebuild only for what the tab shows.
         let data = library.data
         let state = [
+            "\(data.likedSongs.count)|\(data.downloads.count)|\(data.likedSongs.first?.song.id ?? "")|\(data.downloads.first?.song.id ?? "")",
             "\(data.plays.isEmpty)|\(LocalMusicLibrary.shared.songs.count)",
             (data.savedCollections + data.followedArtists).map(\.id).joined(separator: ","),
         ].joined(separator: "|")
@@ -409,8 +430,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func librarySections() -> [Section] {
         var rows: [CPListItem] = []
+        if !library.data.downloads.isEmpty {
+            rows.append(playlistItem(CarPlayPlaylistCatalog.downloadsEntry(library.data.downloads.map(\.song))))
+        }
+        if !library.data.likedSongs.isEmpty {
+            rows.append(playlistItem(CarPlayPlaylistCatalog.likedEntry(library.data.likedSongs.map(\.song))))
+        }
         if !library.data.plays.isEmpty {
-            let item = CPListItem(text: String(localized: "Recently played"), detailText: nil, image: CarPlayArtwork.symbol("clock.fill"))
+            let item = CPListItem(text: String(localized: "Recently played"), detailText: nil, image: CarPlayArtwork.symbol("clock.fill", tint: .systemIndigo))
             item.accessoryType = .disclosureIndicator
             item.handler = { [weak self] _, completion in self?.openHistory(); completion() }
             rows.append(item)
@@ -418,7 +445,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let local = LocalMusicLibrary.shared.songs
         if !local.isEmpty {
             let item = CPListItem(text: String(localized: "On this iPhone"), detailText: CarPlayPlaylistCatalog.songCount(local.count),
-                                  image: CarPlayArtwork.symbol("iphone"))
+                                  image: CarPlayArtwork.symbol("iphone", tint: .systemTeal))
             item.accessoryType = .disclosureIndicator
             item.handler = { [weak self] _, completion in
                 self?.openSongs(String(localized: "On this iPhone"), source: "onThisiPhone") { LocalMusicLibrary.shared.songs }
@@ -464,17 +491,25 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     // MARK: Explore
 
     private func loadExplore() {
-        exploreRemote = .loading
+        exploreTask?.cancel()
         exploreLoad += 1
+        moods = []
+        exploreShelves = []
+        guard NetworkStatus.shared.isOnline else {
+            exploreRemote = .failed
+            apply(exploreSections(), to: explore)
+            return
+        }
+        exploreRemote = .loading
         let generation = exploreLoad
         // The categories come from the phone and the cache: they show while the rest loads.
         apply(categorySections() + [Section(items: [loadingItem()])], to: explore)
-        Task {
+        exploreTask = Task { [weak self] in
             async let moodsResult = try? MusicAPI.moodsAndGenres()
             async let homeResult = try? MusicAPI.home()
             let (groups, page) = await (moodsResult, homeResult)
             // A region change started another load meanwhile: this answer is the old region's.
-            guard generation == exploreLoad else { return }
+            guard let self, !Task.isCancelled, generation == exploreLoad else { return }
             moods = groups ?? []
             exploreShelves = page?.shelves ?? []
             exploreRemote = moods.isEmpty && exploreShelves.isEmpty ? .failed : .loaded
@@ -729,7 +764,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let currentId = player.current?.id
         return shown.enumerated().map { i, song in
             let item = CPListItem(text: song.title, detailText: song.artist,
-                                  image: CarPlayArtwork.cached(song.artwork) ?? CarPlayArtwork.placeholder)
+                                  image: CarPlayArtwork.cached(song.artwork) ?? songTile(song))
             item.isPlaying = currentId == song.id
             item.playingIndicatorLocation = .trailing
             item.handler = { [weak self] _, completion in self?.play(songs, at: i, source: source); completion() }
@@ -771,14 +806,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             let play = CPListItem(text: String(localized: "Play your downloads"), detailText: String(localized: "\(offline.count) songs, no signal needed"),
                                   image: CarPlayArtwork.symbol("arrow.down.circle.fill", tint: .systemGreen))
             play.handler = { [weak self] _, completion in self?.shuffle(offline); completion() }
-            items.append(play)
+            items.insert(play, at: 0)
         }
         return items
     }
 
     func loadImage(_ url: URL?, into item: CPListItem) {
         guard let url, CarPlayArtwork.cached(url) == nil else { return }
-        Task { [weak item] in if let image = await CarPlayArtwork.image(url) { item?.setImage(image) } }
+        Task { [weak item] in
+            guard item != nil, let image = await CarPlayArtwork.image(url) else { return }
+            item?.setImage(image)
+        }
     }
 
     func loadImages(_ urls: [URL?], into row: CPListImageRowItem) {

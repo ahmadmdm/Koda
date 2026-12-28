@@ -5,40 +5,24 @@ import UIKit
 /// mixes and moods so they show instantly, even without a signal.
 @MainActor
 enum CarPlayArtwork {
-    private static let cache: NSCache<NSURL, UIImage> = {
-        let c = NSCache<NSURL, UIImage>()
-        c.countLimit = 300
-        return c
-    }()
-
-    private static let session: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.requestCachePolicy = .returnCacheDataElseLoad
-        config.timeoutIntervalForRequest = 15
-        return URLSession(configuration: config)
+    private static let coverSize = CGSize(width: 300, height: 300)
+    private static let covers: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 16 << 20
+        return cache
     }()
 
     static func cached(_ url: URL?) -> UIImage? {
-        url.flatMap { cache.object(forKey: $0 as NSURL) }
+        url.flatMap { covers.object(forKey: $0 as NSURL) }
     }
 
     static func image(_ url: URL?) async -> UIImage? {
         guard let url else { return nil }
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        var data: Data?
-        if !url.isFileURL {
-            data = try? await session.data(from: url).0
-            if data == nil { return nil }
-        }
-        // Reading the file and decoding (`preparingThumbnail` decodes the whole cover) happen off the main
-        // actor: a page of a hundred songs used to decode a hundred covers on it, stalling both screens.
-        let small = await Task.detached(priority: .utility) { [data] () -> UIImage? in
-            guard let image = data.flatMap(UIImage.init(data:)) ?? (url.isFileURL ? UIImage(contentsOfFile: url.path) : nil) else { return nil }
-            // Covers come at 544 px; the largest CarPlay slot is far smaller.
-            return image.preparingThumbnail(of: CGSize(width: 300, height: 300)) ?? image
-        }.value
-        guard let small else { return nil }
-        cache.setObject(small, forKey: url as NSURL)
+        if let hit = cached(url) { return hit }
+        guard let image = await ArtworkLoader.shared.image(url, filling: coverSize) else { return nil }
+        // The phone can have a much larger original cached. Keep car payloads bounded.
+        let small = await image.byPreparingThumbnail(ofSize: coverSize) ?? image
+        covers.setObject(small, forKey: url as NSURL, cost: CarPlayTileCache.cost(of: small))
         return small
     }
 
@@ -51,7 +35,7 @@ enum CarPlayArtwork {
     }
 
     /// A square gradient tile with a white symbol, for mixes and moods: the same style as the
-    /// category cards (`CarPlayCategoryArt`), with a shine, rings and a faded copy of the symbol.
+    /// category cards (`CarPlayCategoryArt`), with a luminous edge and layered sound waves.
     static func tile(symbol: String, colors: [UIColor], size: CGFloat = 240) -> UIImage {
         let rect = CGRect(x: 0, y: 0, width: size, height: size)
         let format = UIGraphicsImageRendererFormat()
@@ -69,17 +53,28 @@ enum CarPlayArtwork {
                                                                   UIColor.white.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
                 cg.drawRadialGradient(glow, startCenter: shine, startRadius: 0, endCenter: shine, endRadius: size * 0.9, options: [])
             }
-            let ring = CGPoint(x: size * 0.92, y: size * 0.9)
-            cg.setLineWidth(size * 0.018)
-            for (i, radius) in [0.28, 0.44, 0.6].enumerated() {
-                cg.setStrokeColor(UIColor.white.withAlphaComponent(0.11 - CGFloat(i) * 0.025).cgColor)
-                cg.strokeEllipse(in: CGRect(x: ring.x - size * radius, y: ring.y - size * radius, width: size * radius * 2, height: size * radius * 2))
+            // Sweep along the lower edge, leaving a dark, quiet field behind the glyph.
+            for layer in 0..<3 {
+                let lift = CGFloat(layer) * size * 0.07
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: 0, y: size * 0.70 + lift))
+                path.addCurve(to: CGPoint(x: size, y: size * 0.56 + lift),
+                              controlPoint1: CGPoint(x: size * 0.42, y: size * 1.02 + lift),
+                              controlPoint2: CGPoint(x: size * 0.64, y: size * 0.54 + lift))
+                path.addLine(to: CGPoint(x: size, y: size))
+                path.addLine(to: CGPoint(x: 0, y: size))
+                path.close()
+                UIColor.white.withAlphaComponent(layer == 0 ? 0.15 : 0.09).setFill()
+                path.fill()
             }
-            let config = UIImage.SymbolConfiguration(pointSize: size * 0.36, weight: .semibold)
-            if let glyph = UIImage(systemName: symbol, withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+            let config = UIImage.SymbolConfiguration(pointSize: size * 0.40, weight: .semibold)
+            if let glyph = (UIImage(systemName: symbol, withConfiguration: config)
+                            ?? UIImage(systemName: "music.note", withConfiguration: config))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
                 let s = glyph.size
                 cg.setShadow(offset: CGSize(width: 0, height: size * 0.012), blur: size * 0.05, color: UIColor.black.withAlphaComponent(0.25).cgColor)
-                glyph.draw(in: CGRect(x: (size - s.width) / 2, y: (size - s.height) / 2, width: s.width, height: s.height))
+                let scale = min(1, size * 0.68 / s.width, size * 0.50 / s.height)
+                glyph.draw(in: CGRect(x: (size - s.width * scale) / 2, y: size * 0.43 - s.height * scale / 2,
+                                      width: s.width * scale, height: s.height * scale))
             }
         }
     }
