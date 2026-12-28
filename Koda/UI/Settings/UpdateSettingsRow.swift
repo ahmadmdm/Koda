@@ -39,11 +39,11 @@ struct UpdateSettingsRow: View {
                             Text("Check now")
                         }
                     }
-                    .buttonStyle(.glass)
+                    .tonalButton()
                     .disabled(checker.checking)
                     if checker.available != nil {
                         Button("Update") { checker.install() }
-                            .buttonStyle(.glassProminent)
+                            .prominentButton()
                     }
                 }
                 .controlSize(.small)

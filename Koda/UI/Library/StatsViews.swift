@@ -70,6 +70,7 @@ struct StatsView: View {
         }
         .readableContentWidth()
         .navigationTitle("Statistics")
+        .m3ListBackground()
         .overlay { if library.data.plays.isEmpty { EmptyState("No plays yet", systemImage: "chart.bar", description: Text("Statistics come only from plays on this device.")) } }
     }
 
@@ -114,7 +115,7 @@ struct RecapView: View {
                             Text(first.song.title).font(KodaFont.title).multilineTextAlignment(.center)
                             Text("\(first.plays) plays").font(KodaFont.headline).opacity(0.8)
                             Button { player.play(top.map(\.song)) } label: { Label("Play your top 5", systemImage: "play.fill") }
-                                .buttonStyle(.glass)
+                                .tonalButton()
                         }
                     }
                     storyCard(colors: [.teal, .blue]) {
@@ -137,7 +138,7 @@ struct RecapView: View {
                             ShareLink(item: share, preview: SharePreview("My Koda Recap", image: share)) {
                                 Label("Share", systemImage: "square.and.arrow.up")
                             }
-                            .buttonStyle(.glass)
+                            .tonalButton()
                         }
                     }
                 }

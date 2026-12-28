@@ -131,6 +131,7 @@ struct LosslessSettingsView: View {
             }
         }
         .navigationTitle("Lossless audio")
+        .m3ListBackground()
         .toolbar { if config.servers.count > 1 { EditButton() } }
         .sheet(isPresented: $adding) { LosslessServerEditor(server: nil, existing: config.servers) { save($0) } }
         .sheet(item: $editing) { server in
@@ -396,6 +397,7 @@ struct LosslessServerEditor: View {
                 }
             }
             .navigationTitle(server == nil ? "Add server" : "Edit server")
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -456,5 +458,6 @@ struct LosslessExplainerView: View {
             }
         }
         .navigationTitle("What's a lossless server?")
+        .m3ListBackground()
     }
 }

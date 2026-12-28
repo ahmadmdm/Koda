@@ -181,6 +181,7 @@ struct PasteCookiesView: View {
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Session cookies")
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onDone(false) } }

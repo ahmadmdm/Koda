@@ -9,6 +9,9 @@ struct SettingsView: View {
     @Environment(AppState.self) private var app
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
+    @AppStorage(VisualStyle.storageKey) private var visualStyle = VisualStyle.standard.rawValue
+    @AppStorage(M3Scheme.amoledKey) private var m3Amoled = false
+    @Environment(\.m3) private var m3
     @AppStorage("playerStyle") private var playerStyle = PlayerStyle.classic.rawValue
     @AppStorage("ambientBackground") private var ambient = true
     @AppStorage(LivingBackgroundSetting.key) private var living = true
@@ -54,10 +57,23 @@ struct SettingsView: View {
             }
             if matches(.appearance) {
                 Section("Appearance") {
-                    Picker("Theme", selection: $appearance) {
-                        Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                    if let m3 {
+                        M3SegmentedButtons(options: [("system", "System"), ("light", "Light"), ("dark", "Dark")],
+                                           selection: $appearance)
+                        M3SegmentedButtons(options: VisualStyle.allCases.map { ($0.rawValue, $0.title) },
+                                           selection: $visualStyle)
+                        M3ThemePreview(m3: m3)
+                        Toggle("Pure black", isOn: $m3Amoled)
+                            .disabled(appearance == "light")
+                    } else {
+                        Picker("Theme", selection: $appearance) {
+                            Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                        }
+                        .pickerStyle(.segmented)
+                        Picker("Visual style", selection: $visualStyle) {
+                            ForEach(VisualStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
                     }
-                    .pickerStyle(.segmented)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Colour palette")
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -81,6 +97,7 @@ struct SettingsView: View {
                     }
                     AppIconPicker()
                     Picker("Home layout", selection: $homeLayout) { Text("Your Mix").tag("mix"); Text("Spotlight").tag("spotlight") }
+                    NavigationLink { HomeSectionsView() } label: { Text("Home sections") }
                     VideoThemePickerRow()
                     Picker("Haptics", selection: $haptics) {
                         Text("Off").tag("off"); Text("Subtle").tag("subtle"); Text("Balanced").tag("balanced"); Text("Rich").tag("rich")
@@ -193,6 +210,7 @@ struct SettingsView: View {
             }
         }
         .readableContentWidth()
+        .m3ListBackground()
         .navigationTitle("Settings")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
         .confirmationDialog("Clear all history?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -206,8 +224,9 @@ struct SettingsView: View {
         }
         .sheet(item: Binding(get: { backupURL.map(IdentifiedURL.init) }, set: { backupURL = $0?.url })) { item in
             ShareLink(item: item.url) { Label("Share backup file", systemImage: "square.and.arrow.up").font(KodaFont.headline) }
-                .buttonStyle(.glassProminent).controlSize(.large)
+                .prominentButton()
                 .presentationDetents([.height(160)])
+                .m3SheetBackground()
         }
         .alert("Restore failed", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} } message: { Text(message ?? "") }
     }
@@ -229,7 +248,7 @@ private enum SettingsGroup: CaseIterable {
         switch self {
         case .account: "account sign in google youtube login حساب تسجيل"
         case .language: "language arabic english اللغة العربية"
-        case .appearance: "appearance theme dark light color palette accent app icon gold"
+        case .appearance: "appearance theme dark light color palette accent app icon gold home sections hide reorder visual style material 3 expressive liquid glass m3 pure black amoled preview تصميم أسلوب الواجهة الرئيسية أقسام ترتيب إخفاء أسود كامل معاينة"
         case .player: "player style ambient living animated background live activity dynamic island lock screen"
         case .playback: "playback equalizer eq bass treble معادل الصوت ترددات crossfade bluetooth car resume quality normalise normalize volume preload stream download radio recent skip heard"
         case .video: "video autoplay sponsorblock sponsor quality subtitles captions picture in picture pip"
@@ -245,7 +264,7 @@ private enum SettingsGroup: CaseIterable {
         switch self {
         case .account: ["Account", "Sign in with Google", "Sign out", "Add another account"]
         case .language: ["Language", "App language", "Change in iOS Settings"]
-        case .appearance: ["Appearance", "Theme", "Colour palette", "App icon", "Home layout", "Video theme", "Haptics"]
+        case .appearance: ["Appearance", "Theme", "Visual style", "Pure black", "Colour palette", "App icon", "Home layout", "Home sections", "Video theme", "Haptics"]
         case .player: ["Player", "Player style", "Ambient artwork background", "Living background", "Live Activity"]
         case .playback: ["Music playback", "Equalizer", "Resume when Bluetooth connects", "Crossfade / AutoMix", "Streaming quality", "Download quality", "Normalise volume", "Preload upcoming songs", "Skip songs you just heard"]
         case .video: ["Video", "Autoplay next video", "SponsorBlock", "Turn on subtitles automatically", "Picture in Picture", "Default video quality"]

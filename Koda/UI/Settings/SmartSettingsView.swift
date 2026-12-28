@@ -79,6 +79,7 @@ struct DontPlayListView: View {
             }
         }
         .navigationTitle("Don't Play List")
+        .m3ListBackground()
     }
 }
 
@@ -95,7 +96,9 @@ struct DontPlayAgainButton: View {
             } else {
                 Button("Don't Play This Song Again", systemImage: "hand.thumbsdown") {
                     player.neverPlayAgain(song)
-                    app.showToast("Radio and mixes will leave this song out")
+                    app.showUndoToast("Radio and mixes will leave this song out") {
+                        AffinityStore.shared.unblock(song.id)
+                    }
                 }
             }
         }

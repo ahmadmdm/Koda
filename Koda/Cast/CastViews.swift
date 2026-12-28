@@ -26,7 +26,7 @@ struct CastGlassButton: View {
         CastButton()
             .frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
             .padding(6)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .adaptiveGlass(in: .circle, interactive: true)
             .accessibilityLabel("Cast")
     }
 }
@@ -41,13 +41,13 @@ struct CastingLabel: View {
                 .font(KodaFont.sans(13, .bold, .footnote))
                 .lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+                .adaptiveGlass(in: .capsule)
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
         } else if cast.isConnecting {
             Label("Connecting…", systemImage: "tv")
                 .font(KodaFont.sans(13, .bold, .footnote))
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+                .adaptiveGlass(in: .capsule)
                 .transition(.opacity)
         }
     }
@@ -109,7 +109,7 @@ struct CastingVideoOverlay: View {
                 .environment(\.layoutDirection, .leftToRight)
                 Button("Stop Casting") { cast.endSession() }
                     .font(KodaFont.sans(13, .bold, .footnote))
-                    .buttonStyle(.glass)
+                    .tonalButton()
             }
             .foregroundStyle(.white)
             .padding()
@@ -125,13 +125,24 @@ struct ToastOverlay: ViewModifier {
         content
             .overlay(alignment: .top) {
                 if let toast = app.toast {
-                    Text(toast).font(KodaFont.sans(15, .medium, .subheadline))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .glassEffect(.regular, in: .capsule)
-                        .padding(.horizontal, 16)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .padding(.top, 8)
+                    HStack(spacing: 12) {
+                        Text(toast).font(KodaFont.sans(15, .medium, .subheadline))
+                            .multilineTextAlignment(.center)
+                        if let undo = app.toastUndo {
+                            Button(undo.label) {
+                                undo.run()
+                                app.dismissToast()
+                            }
+                            .font(KodaFont.sans(15, .bold, .subheadline))
+                            .foregroundStyle(.tint)
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .adaptiveGlass(in: .capsule)
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.top, 8)
                 }
             }
             .animation(.spring(duration: 0.35), value: app.toast)

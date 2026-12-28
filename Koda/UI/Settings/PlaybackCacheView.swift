@@ -108,6 +108,7 @@ struct PlaybackCacheView: View {
             }
         }
         .navigationTitle("Playback cache")
+        .m3ListBackground()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

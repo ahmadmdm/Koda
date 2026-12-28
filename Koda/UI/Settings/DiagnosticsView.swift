@@ -49,6 +49,7 @@ struct DiagnosticsView: View {
             }
         }
         .navigationTitle("Diagnostics")
+        .m3ListBackground()
         .searchable(text: $query)
         .confirmationDialog("Clear log?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear log", role: .destructive) {
@@ -120,6 +121,7 @@ struct CrashReportsView: View {
             }
         }
         .navigationTitle("Crash reports")
+        .m3ListBackground()
         .task { reports = await Self.load() }
         .refreshable { reports = await Self.load() }
     }

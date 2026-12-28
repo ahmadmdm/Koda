@@ -59,6 +59,7 @@ struct OfflineLibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .m3ListBackground()
         .navigationTitle("Available offline")
         .navigationBarTitleDisplayMode(.inline)
     }

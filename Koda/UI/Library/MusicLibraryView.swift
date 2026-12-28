@@ -176,6 +176,7 @@ struct LocalPlaylistView: View {
                 }
             }
             .listStyle(.plain)
+            .m3ListBackground()
             .readableContentWidth()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -216,6 +217,7 @@ struct LikedSongsView: View {
                 .onDelete { idx in idx.map { songs[$0] }.forEach(library.toggleLike) }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .overlay { if songs.isEmpty { EmptyState("No liked songs", systemImage: "heart", description: Text("Tap the heart on any song.")) } }
         .readableContentWidth()
         .navigationTitle("Liked songs")
@@ -262,10 +264,10 @@ struct DownloadsView: View {
                                 }
                             }
                             if case .failed = downloads.active[song.id] {
-                                Button { downloads.retry(song) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.glass)
+                                Button { downloads.retry(song) } label: { Image(systemName: "arrow.clockwise") }.tonalButton()
                                     .accessibilityLabel("Retry Download")
                             }
-                            Button { downloads.cancel(song.id) } label: { Image(systemName: "xmark") }.buttonStyle(.glass)
+                            Button { downloads.cancel(song.id) } label: { Image(systemName: "xmark") }.tonalButton()
                                 .accessibilityLabel("Cancel Download")
                         }
                     }
@@ -286,6 +288,7 @@ struct DownloadsView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .overlay { if songs.isEmpty && downloads.pending.isEmpty && videos.items.isEmpty && videos.pending.isEmpty { IllustratedEmptyState(image: AppArt.emptyDownloads, title: "No downloads", message: "Downloaded songs play without a connection.") } }
         .readableContentWidth()
         .navigationTitle("Downloads")

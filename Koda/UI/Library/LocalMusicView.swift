@@ -49,11 +49,12 @@ struct LocalMusicView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .overlay {
             if local.songs.isEmpty {
                 EmptyState(title: Text("No music files"), systemImage: "music.note.house",
                            description: Text("Import MP3, M4A, AAC, WAV, FLAC or AIFF files, or copy them into the Koda › Music folder with the Files app or Finder.")) {
-                    Button("Import audio files…") { showImporter = true }.buttonStyle(.glassProminent)
+                    Button("Import audio files…") { showImporter = true }.prominentButton()
                 }
             } else if songs.isEmpty {
                 ContentUnavailableView.search(text: query)

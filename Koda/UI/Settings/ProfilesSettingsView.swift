@@ -200,6 +200,7 @@ struct ProfileEditor: View {
                 }
             }
             .navigationTitle(existing == nil ? Text("New profile") : Text("Edit profile"))
+            .m3ListBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
