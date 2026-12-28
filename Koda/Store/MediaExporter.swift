@@ -297,7 +297,7 @@ struct ExportProgressView: View {
                     Text(exporter.job?.title ?? "").font(KodaFont.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button("Cancel", role: .cancel) { exporter.cancel() }.buttonStyle(.glass)
+                Button("Cancel", role: .cancel) { exporter.cancel() }.tonalButton()
             }
             if let p = exporter.job?.progress {
                 ProgressView(value: p) {

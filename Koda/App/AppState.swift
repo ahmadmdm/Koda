@@ -26,6 +26,13 @@ final class AppState {
     var focusSearch = 0
     var shorts: ShortsLaunch?
     var toast: String?
+    /// An action shown beside the toast (Undo after hiding or blocking), run and cleared on tap.
+    struct UndoAction {
+        var label: String
+        var run: @MainActor () -> Void
+    }
+    var toastUndo: UndoAction?
+    @ObservationIgnored private var toastGeneration = 0
     /// A search asked for from outside the view, for example by Siri; the search tab runs it.
     var searchRequest: String?
     var videoSearchRequest: String?
@@ -61,9 +68,33 @@ final class AppState {
 
     func showToast(_ key: String.LocalizationValue) {
         let text = String(localized: key)
-        toast = text
         // Longer messages (errors) stay long enough to read.
-        Task { try? await Task.sleep(for: .seconds(text.count > 40 ? 4 : 2)); if toast == text { toast = nil } }
+        presentToast(text, undo: nil, seconds: text.count > 40 ? 4 : 2)
+    }
+
+    /// A toast with an Undo button that takes the action back when tapped, and stays long enough
+    /// to reach it. The local change has already happened; Undo reverses it.
+    func showUndoToast(_ key: String.LocalizationValue, undo: @escaping @MainActor () -> Void) {
+        presentToast(String(localized: key), undo: UndoAction(label: String(localized: "Undo"), run: undo), seconds: 5)
+    }
+
+    func dismissToast() {
+        toastGeneration += 1
+        toast = nil
+        toastUndo = nil
+    }
+
+    private func presentToast(_ text: String, undo: UndoAction?, seconds: Double) {
+        toastGeneration += 1
+        let generation = toastGeneration
+        toast = text
+        toastUndo = undo
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard toastGeneration == generation else { return }
+            toast = nil
+            toastUndo = nil
+        }
     }
 
     /// Closes the Shorts pager and the watch page; true when either was showing.
@@ -189,6 +220,21 @@ enum Palette: String, CaseIterable, Identifiable {
         case .blossom: Self.dynamic(light: (0.80, 0.27, 0.52), dark: (0.89, 0.38, 0.62))
         case .solar: Self.dynamic(light: (0.66, 0.47, 0.0), dark: (0.86, 0.65, 0.10))
         case .midnight: Self.dynamic(light: (0.25, 0.27, 0.55), dark: (0.48, 0.52, 0.92))
+        }
+    }
+
+    /// The accent as concrete RGB for the light or dark scheme, for deriving the Material 3
+    /// Expressive tonal palette (the same pairs as `color`, which stays dynamic).
+    nonisolated func seed(dark: Bool) -> (r: Double, g: Double, b: Double) {
+        switch self {
+        case .violet, .artwork: dark ? (0.58, 0.48, 0.90) : (0.40, 0.31, 0.64)
+        case .emerald: (0.11, 0.55, 0.36)
+        case .sunset: dark ? (0.93, 0.45, 0.24) : (0.82, 0.36, 0.15)
+        case .ocean: dark ? (0.24, 0.56, 0.92) : (0.12, 0.47, 0.80)
+        case .crimson: dark ? (0.90, 0.26, 0.32) : (0.78, 0.16, 0.23)
+        case .blossom: dark ? (0.89, 0.38, 0.62) : (0.80, 0.27, 0.52)
+        case .solar: dark ? (0.86, 0.65, 0.10) : (0.66, 0.47, 0.0)
+        case .midnight: dark ? (0.48, 0.52, 0.92) : (0.25, 0.27, 0.55)
         }
     }
 

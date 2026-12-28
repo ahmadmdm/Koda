@@ -639,9 +639,28 @@ final class LibraryStore {
         if c != data.subscriptions[i] { data.subscriptions[i] = c }
     }
 
-    func hideChannel(_ channel: ChannelSummary) {
-        guard !data.hiddenChannels.contains(where: { $0.id == channel.id }) else { return }
+    /// Blocks a channel from the feeds; false when it was already blocked (nothing to undo).
+    @discardableResult
+    func hideChannel(_ channel: ChannelSummary) -> Bool {
+        guard !data.hiddenChannels.contains(where: { $0.id == channel.id }) else { return false }
         data.hiddenChannels.append(channel)
+        return true
+    }
+
+    func unhideChannel(_ id: String) {
+        data.hiddenChannels.removeAll { $0.id == id }
+    }
+
+    /// Hides one video from the feeds; false when it was already hidden.
+    @discardableResult
+    func hideVideo(_ id: String) -> Bool {
+        guard !data.hiddenVideos.contains(id) else { return false }
+        data.hiddenVideos.append(id)
+        return true
+    }
+
+    func unhideVideo(_ id: String) {
+        data.hiddenVideos.removeAll { $0 == id }
     }
 
     func isRemoved(_ video: Video) -> Bool {

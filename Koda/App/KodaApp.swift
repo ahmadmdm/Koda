@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct KodaApp: App {
@@ -75,10 +76,18 @@ struct AppScene: View {
     let app: AppState
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("palette") private var palette = Palette.violet.rawValue
+    @AppStorage(VisualStyle.storageKey) private var visualStyle = VisualStyle.standard.rawValue
+    @AppStorage(M3Scheme.amoledKey) private var m3Amoled = false
     @AppStorage("onboarded") private var onboarded = false
     @StoredVideoTheme private var videoTheme
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The artwork's colour, settled after a short quiet period. Kept separate from
+    /// `ArtworkTint` so skipping through songs doesn't re-render and re-theme the app per step.
+    @State private var artworkSeed: PaletteColor?
 
     var body: some View {
+        let m3 = m3Scheme
         RootView()
             .environment(app)
             .environment(MusicPlayer.shared)
@@ -93,12 +102,30 @@ struct AppScene: View {
             .environment(AccountModel.shared)
             .environment(CastManager.shared)
             .tint(tint)
+            .expressiveRoot(m3)
             .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
             .onOpenURL { app.open(url: $0) }
             .modifier(KodaApp.ArtworkCache())
+            .task(id: palette) { await observeArtworkTint(active: palette == Palette.artwork.rawValue) }
             .sheet(isPresented: Binding(get: { !onboarded }, set: { if !$0 { onboarded = true } })) {
-                OnboardingView().environment(LibraryStore.shared).tint(tint)
+                OnboardingView().environment(LibraryStore.shared).tint(m3?.primary ?? tint).expressiveRoot(m3)
             }
+    }
+
+    /// The Material 3 Expressive scheme for the chosen palette and effective light/dark mode, or
+    /// nil while the app's own visual style is active. Schemes come from the cache, so an
+    /// unrelated scene update doesn't rebuild every tonal role.
+    private var m3Scheme: M3Scheme? {
+        guard VisualStyle(rawValue: visualStyle) == .expressive else { return nil }
+        let dark = appearance == "dark" || (appearance == "system" && systemScheme == .dark)
+        let p = Palette(rawValue: palette) ?? .violet
+        let seed: (r: Double, g: Double, b: Double)
+        if p == .artwork, let s = artworkSeed {
+            seed = (s.r, s.g, s.b)
+        } else {
+            seed = p.seed(dark: dark)
+        }
+        return M3SchemeCache.shared.scheme(seed: seed, dark: dark, amoled: m3Amoled)
     }
 
     private var tint: Color {
@@ -107,7 +134,40 @@ struct AppScene: View {
             return TrendingStyle.accent
         }
         let p = Palette(rawValue: palette) ?? .violet
-        if p == .artwork, let c = ArtworkTint.shared.color { return c }
+        if p == .artwork, let s = artworkSeed { return Color(red: s.r, green: s.g, blue: s.b) }
         return p.color
+    }
+
+    /// Tracks the cover colour only while the artwork palette is selected. Changes are coalesced
+    /// over 150 ms and applied with a short cross-fade, so a late cover or rapid skipping settles
+    /// into one theme update instead of many.
+    private func observeArtworkTint(active: Bool) async {
+        guard active else { return }
+        artworkSeed = Self.currentArtworkSeed()
+        while !Task.isCancelled {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = ArtworkTint.shared.color
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let seed = Self.currentArtworkSeed()
+            guard seed != artworkSeed else { continue }
+            if reduceMotion {
+                artworkSeed = seed
+            } else {
+                withAnimation(.easeInOut(duration: 0.45)) { artworkSeed = seed }
+            }
+        }
+    }
+
+    private static func currentArtworkSeed() -> PaletteColor? {
+        guard let color = ArtworkTint.shared.color else { return nil }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return PaletteColor(r: Double(r), g: Double(g), b: Double(b))
     }
 }

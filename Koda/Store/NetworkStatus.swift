@@ -13,6 +13,9 @@ final class NetworkStatus {
     private(set) var isExpensive = false
     private(set) var isConstrained = false
     private(set) var isWiFi = false
+    /// Bumped on every path change (Wi-Fi ↔ mobile, a rejoin, airplane mode off): a screen
+    /// waiting to retry after a refusal watches this, since the verdict was on the old address.
+    private(set) var generation = 0
 
     @ObservationIgnored private var lastPath: NWPath?
     @ObservationIgnored private let monitor = NWPathMonitor()
@@ -26,7 +29,8 @@ final class NetworkStatus {
             AppLog.event(.network, "path \(path.status) wifi=\(wifi) cellular=\(path.usesInterfaceType(.cellular)) expensive=\(expensive) constrained=\(path.isConstrained)")
             Task { @MainActor in
                 if let previous = self?.lastPath, previous != path {
-                    InnerTube.shared.invalidateVisitor()
+                    InnerTube.shared.networkDidChange()
+                    self?.generation &+= 1
                 }
                 self?.lastPath = path
                 self?.isOnline = online

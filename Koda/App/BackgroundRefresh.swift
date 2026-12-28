@@ -195,7 +195,9 @@ enum BackgroundRefresh {
         let context = currentContext()
         func stillCurrent() -> Bool { !Task.isCancelled && currentContext() == context }
 
-        // Music Home, saved where Home reads it at launch.
+        // A background refresh is short and iOS decides when it runs: the two feeds A! opens on
+        // go first. The regional category pages are only a prefetch and run last, so they cannot
+        // use up the task's time before the Subscriptions feed is refreshed.
         let offline = OfflineStore.shared, library = LibraryStore.shared
         let homeKey = MusicHomeView.cacheKey(accountId: context.account, language: context.language, region: context.region)
         var ok = true
@@ -209,14 +211,14 @@ enum BackgroundRefresh {
         }
         guard stillCurrent() else { return false }
 
+        ok = await SubscriptionsFeedSnapshot.refresh(context: context, stillCurrent: stillCurrent) && ok
+        guard stillCurrent() else { return false }
+
         // The region's first category pages (only those past their time to live are fetched).
         for category in BackgroundRefreshPolicy.categoriesToPrefetch(RegionalCatalog.categories(for: context.region)) {
             guard stillCurrent() else { return false }
             _ = try? await RegionalCache.shared.load(category, region: context.region, language: context.language)
         }
-        guard stillCurrent() else { return false }
-
-        ok = await SubscriptionsFeedSnapshot.refresh(context: context, stillCurrent: stillCurrent) && ok
         return ok && !Task.isCancelled
     }
 
@@ -260,6 +262,8 @@ enum SubscriptionsFeedSnapshot {
         var feed: [Video]
         var dates: [String: Date]
         var date: Date
+        /// Next (older) page of the account feed, when it had one.
+        var next: String? = nil
     }
 
     private static func storageKey(_ feedKey: String) -> String { "subscriptions-feed|\(feedKey)" }
@@ -275,35 +279,27 @@ enum SubscriptionsFeedSnapshot {
         let (key, follows) = currentKey()
         let signedIn = AccountAPI.isSignedIn
         guard !follows.isEmpty || signedIn else { return true }
-        let avatars = Dictionary(follows.map { ($0.id, $0.avatar) }, uniquingKeysWith: { a, _ in a })
-        var all: [Video] = []
-        await withTaskGroup(of: [Video].self) { group in
-            for id in follows.map(\.id) { group.addTask { await VideoAPI.rssFeed(channelId: id) } }
-            if signedIn { group.addTask { (try? await AccountAPI.subscriptionsFeed()) ?? [] } }
-            for await videos in group { all += videos }
-        }
+        let avatars = Dictionary(follows.compactMap { c in c.avatar.map { (c.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let split = SubscriptionsFeed.split(follows)
+        let sources = await SubscriptionsFeed.fetchSources(deviceChannelIDs: split.device, accountChannelIDs: split.account,
+                                                           signedIn: signedIn)
         // Cancelled requests come back empty: nothing of this may replace a good feed.
         guard stillCurrent(), currentKey().key == key else { return false }
-        var seen = Set<String>()
-        all = all.filter { seen.insert($0.id).inserted }
-        var feed = LibraryStore.shared.filtered(all.map {
-            var v = $0
-            v.channelAvatar = v.channelAvatar ?? v.channelId.flatMap { avatars[$0] ?? nil }
-            return v
-        })
-        feed = feed.filter { $0.publishedDate == nil }
-            + feed.filter { $0.publishedDate != nil }.sorted { $0.publishedDate! > $1.publishedDate! }
-        guard !feed.isEmpty else { return false }
         let now = Date.now
-        let dates = Dictionary(feed.compactMap { v in (v.publishedDate ?? PublishedDate.parse(v.published, now: now)).map { (v.id, $0) } },
-                               uniquingKeysWith: { a, _ in a })
-        OfflineStore.shared.save(Saved(key: key, feed: feed, dates: dates, date: now), key: storageKey(key))
-        apply(feed: feed, dates: dates, key: key, date: now)
+        let built = SubscriptionsFeed.merge(channelVideos: sources.channels, accountVideos: sources.account,
+                                            avatars: avatars, now: now)
+        let feed = LibraryStore.shared.filtered(built.videos)
+        guard !feed.isEmpty else { return false }
+        let kept = Set(feed.map(\.id))
+        let dates = built.dates.filter { kept.contains($0.key) }
+        OfflineStore.shared.save(Saved(key: key, feed: feed, dates: dates, date: now, next: sources.accountNext),
+                                 key: storageKey(key))
+        apply(feed: feed, dates: dates, key: key, date: now, next: sources.accountNext)
         return true
     }
 
     /// At launch: the saved feed into the empty store, for the follows and account active now. The
-    /// tab still loads a fresh one when this is older than its half hour (`FeedFreshness`).
+    /// tab still loads a fresh one when this is older than its window (`FeedFreshness`).
     static func restore() async {
         let store = VideoFeedStore.shared
         guard UIApplication.shared.isProtectedDataAvailable, store.subscriptionFeed.isEmpty else { return }
@@ -313,15 +309,16 @@ enum SubscriptionsFeedSnapshot {
         // Hundreds of videos: decoded off the main thread, which is busy with the first screens.
         guard let saved = await offline.loadInBackground(Saved.self, key: name), saved.key == key,
               store.subscriptionFeed.isEmpty, currentKey().key == key else { return }
-        apply(feed: saved.feed, dates: saved.dates, key: key, date: saved.date)
+        apply(feed: saved.feed, dates: saved.dates, key: key, date: saved.date, next: saved.next)
     }
 
-    private static func apply(feed: [Video], dates: [String: Date], key: String, date: Date) {
+    private static func apply(feed: [Video], dates: [String: Date], key: String, date: Date, next: String?) {
         let store = VideoFeedStore.shared
         store.subscriptionDates = dates
         store.subscriptionFeed = feed
         store.subscriptionKey = key
         store.subscriptionLoaded = true
         store.subscriptionLoadedAt = date
+        store.subscriptionMoreToken = next
     }
 }

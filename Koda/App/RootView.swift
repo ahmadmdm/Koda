@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var pendingVideoSearch: String?
     @Namespace private var playerNamespace
     @StoredVideoTheme private var videoTheme
+    @Environment(\.m3) private var m3
 
     var body: some View {
         @Bindable var app = app
@@ -59,8 +60,8 @@ struct RootView: View {
         }
         .modifier(AccountPresenter())
         // Every text without an explicit font uses Thmanyah Sans; explicit KodaFont styles keep
-        // their own size and face.
-        .font(KodaFont.body)
+        // their own size and face. Expressive starts from Material's Body Large.
+        .font(m3 != nil ? M3Type.bodyLarge.font : KodaFont.body)
     }
 
     @ViewBuilder private var standardTabs: some View {
