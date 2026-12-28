@@ -29,12 +29,13 @@ struct QueueView: View {
                         Text("Up Next")
                         Spacer()
                         Toggle(isOn: $player.radioEnabled) { Label("Autoplay radio", systemImage: "infinity") }
-                            .toggleStyle(.button).buttonStyle(.glass).controlSize(.small)
+                            .toggleStyle(.button).tonalButton().controlSize(.small)
                             .textCase(nil)
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .m3ListBackground()
             .scrollContentBackground(.hidden)
             .environment(\.editMode, .constant(.active))
             .addToPlaylistPresenter(isActive: presentsAddToPlaylist)

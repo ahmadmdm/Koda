@@ -86,6 +86,7 @@ struct CollectionView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -110,11 +111,11 @@ struct CollectionActions: View {
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
                 Button { player.play(songs) } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent)
+                    .prominentButton()
                 Button { player.play(songs, startAt: Int.random(in: 0..<max(songs.count, 1)), shuffled: true) } label: {
                     Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .tonalButton()
                 Menu {
                     Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(songs) }
                     Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { player.addToQueue(songs) }
@@ -125,7 +126,7 @@ struct CollectionActions: View {
                                systemImage: library.isSaved(card) ? "minus.circle" : "plus.circle") { library.toggleSaved(card) }
                     }
                 } label: { Image(systemName: "ellipsis").frame(width: 30, height: 22) }
-                .buttonStyle(.glass)
+                .tonalButton()
                 .accessibilityLabel("More")
             }
         }
@@ -195,13 +196,13 @@ struct ArtistView: View {
                         Text(page.name).font(KodaFont.display(34, .black, .largeTitle)).lineLimit(2).minimumScaleFactor(0.6)
                         if let subs = page.subscribers { Text("\(LocaleDigits.localize(subs)) subscribers").foregroundStyle(.secondary) }
                         GlassEffectContainer(spacing: Spacing.xs) { HStack(spacing: Spacing.xs) {
-                            Button { player.play(page.topSongs) } label: { Label("Play", systemImage: "play.fill") }.buttonStyle(.glassProminent)
+                            Button { player.play(page.topSongs) } label: { Label("Play", systemImage: "play.fill") }.prominentButton()
                             Button { if let s = page.topSongs.first { player.startRadio(from: s) } } label: {
                                 Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                            }.buttonStyle(.glass).tint(.primary)
+                            }.tonalButton().tint(.primary)
                             Button { library.toggleSaved(card) } label: {
                                 Label(library.isSaved(card) ? "Following" : "Follow", systemImage: library.isSaved(card) ? "checkmark" : "plus")
-                            }.buttonStyle(.glass).tint(.primary)
+                            }.tonalButton().tint(.primary)
                         } }
                     }
                     .padding()

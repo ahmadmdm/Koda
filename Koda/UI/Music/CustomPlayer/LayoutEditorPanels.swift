@@ -110,7 +110,7 @@ struct BlockSettingsPanel: View {
                 .font(KodaFont.footnote).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button("Use A!'s look") { set { $0.skin = .koda } }
-                .buttonStyle(.glass)
+                .tonalButton()
                 .font(KodaFont.sans(13, .bold, .footnote))
         }
     }
@@ -200,7 +200,7 @@ struct BlockSettingsPanel: View {
             Button("Bring to Front", systemImage: "square.3.layers.3d.top.filled") { model.commit(model.layout.toFront(block.id)) }
             Button("Send to Back", systemImage: "square.3.layers.3d.bottom.filled") { model.commit(model.layout.toBack(block.id)) }
         }
-        .buttonStyle(.glass)
+        .tonalButton()
         .font(KodaFont.sans(13, .bold, .footnote))
     }
 }

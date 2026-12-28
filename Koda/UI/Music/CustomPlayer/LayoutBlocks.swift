@@ -608,7 +608,7 @@ struct SoloTransport: View {
                 }
                 .frame(width: main, height: main)
             }
-            .buttonStyle(.glassProminent).buttonBorderShape(.circle)
+            .filledIconButton()
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer(minLength: 0)
             Button { player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title2).frame(width: 44, height: 44) }

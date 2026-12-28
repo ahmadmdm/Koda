@@ -44,7 +44,7 @@ struct SmartMixCard: View {
                     .font(KodaFont.sans(12, .bold, .caption))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .glassEffect(.regular.tint(.black.opacity(0.15)), in: .capsule)
+                    .adaptiveGlass(in: .capsule, mediaOverlay: true, tint: .black.opacity(0.15))
                 Spacer(minLength: Spacing.s)
                 Text(headline.title)
                     .font(KodaFont.display(26, .black, .title2))
@@ -84,7 +84,7 @@ struct SmartMixCard: View {
                         else { Image(systemName: "play.fill").font(.system(size: 20, weight: .bold)).foregroundStyle(.white) }
                     }
                     .frame(width: 50, height: 50)
-                    .glassEffect(.regular.tint(.black.opacity(0.1)).interactive(), in: .circle)
+                    .adaptiveGlass(in: .circle, interactive: true, mediaOverlay: true, tint: .black.opacity(0.1))
                 }
                 .padding(Spacing.m)
                 .accessibilityHidden(true)

@@ -68,6 +68,7 @@ struct LosslessQualityView: View {
             }
         }
         .navigationTitle("Audio quality")
+        .m3ListBackground()
         .task { await load() }
     }
 

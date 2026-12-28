@@ -157,7 +157,7 @@ struct LayoutGalleryView: View {
         if let layout = focusedLayout {
             HStack(spacing: Spacing.s) {
                 Button("Customize", systemImage: "slider.horizontal.3") { editing = LayoutEditorRequest(layout: layout, isNew: false) }
-                    .buttonStyle(.glassProminent)
+                    .prominentButton()
                 Menu {
                     Button("Rename", systemImage: "pencil") { newName = layout.name; renaming = layout }
                     Button("Duplicate", systemImage: "plus.square.on.square") {

@@ -412,7 +412,7 @@ struct PlayerControls: View {
                     }
                     .frame(width: compact ? 52 : 64, height: compact ? 52 : 64)
                 }
-                .buttonStyle(.glassProminent).buttonBorderShape(.circle)
+                .filledIconButton()
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Spacer()
                 Button { skipTaps += 1; player.next() } label: { Image(systemName: "forward.fill").font(KodaFont.title2).frame(width: 42, height: 42) }
@@ -453,7 +453,7 @@ struct AirPlayGlassButton: View {
         AirPlayButton()
             .frame(width: GlassControl.glassIcon, height: GlassControl.glassIcon)
             .padding(6)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .adaptiveGlass(in: .circle, interactive: true)
             .accessibilityLabel("AirPlay")
     }
 }
@@ -638,9 +638,9 @@ struct StylePicker: View {
             }
             HStack(spacing: Spacing.s) {
                 Button("Customize…", systemImage: "square.on.square.dashed") { dismiss(); onCustomize() }
-                    .buttonStyle(.glassProminent)
+                    .prominentButton()
                 Button("Layouts", systemImage: "rectangle.stack") { dismiss(); onLayouts() }
-                    .buttonStyle(.glass)
+                    .tonalButton()
             }
             .font(KodaFont.headline)
         }
@@ -746,7 +746,7 @@ struct CanvasStyle: View {
                 PlayerControls()
             }
             .padding(22)
-            .glassEffect(.regular, in: .rect(cornerRadius: 34))
+            .adaptiveGlass(in: RoundedRectangle(cornerRadius: 34, style: .circular))
             .padding(.horizontal, 14).padding(.bottom, 12)
         }
     }
@@ -795,7 +795,7 @@ struct BentoStyle: View {
 
     private func tile<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content().padding(14).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .adaptiveGlass(in: RoundedRectangle(cornerRadius: 26, style: .circular))
     }
 }
 

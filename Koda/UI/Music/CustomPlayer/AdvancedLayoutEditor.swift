@@ -265,11 +265,11 @@ struct AdvancedLayoutEditor: View {
             Image(systemName: "exclamationmark.circle")
             Text("Nothing on this screen plays or pauses.").font(KodaFont.footnote)
             Button("Add Play") { withAnimation(.smooth) { _ = model.add(.button, action: .playPause, center: CGPoint(x: 0.5, y: 0.85)) } }
-                .buttonStyle(.glassProminent)
+                .prominentButton()
                 .font(KodaFont.sans(13, .bold, .footnote))
         }
         .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.xs)
-        .glassEffect(.regular, in: .capsule)
+        .adaptiveGlass(in: .capsule)
     }
 
     // MARK: Carrying a piece in

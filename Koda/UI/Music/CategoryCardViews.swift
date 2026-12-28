@@ -287,7 +287,7 @@ struct CategoryTile: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 28, height: 28)
-                    .glassEffect(.regular.tint(theme.deep.opacity(0.25)), in: .circle)
+                    .adaptiveGlass(in: .circle, mediaOverlay: true, tint: theme.deep.opacity(0.25))
                     .accessibilityHidden(true)
             }
             .padding(Spacing.s)
@@ -337,7 +337,8 @@ struct CategoryHeroCard: View {
                         .font(KodaFont.sans(12, .bold, .caption))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .glassEffect(.regular.tint((art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2)), in: .capsule)
+                        .adaptiveGlass(in: .capsule, mediaOverlay: true,
+                                        tint: (art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2))
                     Text(category.title)
                         .font(KodaFont.display(25, .black, .title2))
                         .foregroundStyle(.white)
@@ -474,7 +475,8 @@ struct CategoryPageHeader: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .glassEffect(.regular.tint((art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2)), in: .circle)
+                    .adaptiveGlass(in: .circle, mediaOverlay: true,
+                                    tint: (art == nil ? theme.deep : .black).opacity(art == nil ? 0.3 : 0.2))
                     .accessibilityHidden(true)
                 Text(category.title)
                     .font(KodaFont.display(30, .black, .title))

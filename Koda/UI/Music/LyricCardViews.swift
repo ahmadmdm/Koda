@@ -594,18 +594,18 @@ struct LyricsShareSheet: View {
             .contentTransition(.numericText())
             if !selection.isEmpty {
                 Button("Clear") { withAnimation { selection.clear() } }
-                    .buttonStyle(.glass)
+                    .tonalButton()
             }
             Button {
                 step = .card
             } label: {
                 Label("Next", systemImage: "arrow.forward").labelStyle(.titleAndIcon)
             }
-            .buttonStyle(.glassProminent)
+            .prominentButton()
             .disabled(selection.isEmpty)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .glassEffect(.regular, in: .capsule)
+        .adaptiveGlass(in: .capsule)
         .padding(.horizontal, 12).padding(.bottom, 8)
         .task(id: refusedCount) {
             guard showLimit else { return }
@@ -690,10 +690,10 @@ struct LyricsShareSheet: View {
                               preview: SharePreview(Text(verbatim: request.song.title), image: Image(uiImage: rendered))) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
-                    .buttonStyle(.glassProminent)
+                    .prominentButton()
                 }
             }
-            .buttonStyle(.glass)
+            .tonalButton()
             .labelStyle(.titleAndIcon)
             .font(KodaFont.sans(15, .bold, .subheadline))
             .padding(.bottom, 12)

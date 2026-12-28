@@ -180,24 +180,37 @@ final class PlaybackCache {
     /// Keeps the cache under its limit, oldest first, never removing the song playing now.
     func trim(protectedID: String?) {
         let limit = limitBytes
+        var protectedSize: Int64 = 0
         var files: [(url: URL, size: Int64, date: Date)] = []
         for url in (try? FileManager.default.contentsOfDirectory(
             at: Self.directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? [] {
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
                   let size = values.fileSize, size > 0 else { continue }
-            if let protectedID, url.lastPathComponent == Self.fileName(for: protectedID) { continue }
+            if let protectedID, url.lastPathComponent == Self.fileName(for: protectedID) {
+                protectedSize = Int64(size)
+                continue
+            }
             files.append((url, Int64(size), values.contentModificationDate ?? .distantPast))
         }
         var total = files.reduce(0) { $0 + $1.size }
-        for file in files.sorted(by: { $0.date < $1.date }) where total > limit {
+        // The protected song counts toward the limit too, so the budget stays honest; it is just
+        // never the file chosen for eviction.
+        var evicted = Set<String>()
+        for file in files.sorted(by: { $0.date < $1.date }) where total + protectedSize > limit {
             try? FileManager.default.removeItem(at: file.url)
             total -= file.size
+            evicted.insert(file.url.lastPathComponent)
             if let id = entries.first(where: { Self.fileName(for: $0.key) == file.url.lastPathComponent })?.key {
                 entries[id] = nil
             }
         }
-        if total != entries.values.reduce(0, { $0 + $1.bytes }) {
-            entries = entries.filter { localURL(for: $0.key) != nil }
+        // Forget entries whose file is gone (purged by the system or evicted above), including
+        // orphan files that have no entry at all.
+        let onDisk = Set(files.map(\.url.lastPathComponent).filter { !evicted.contains($0) })
+            .union(protectedSize > 0 ? [Self.fileName(for: protectedID ?? "")] : [])
+        let kept = entries.filter { onDisk.contains(Self.fileName(for: $0.key)) }
+        if kept.count != entries.count {
+            entries = kept
             save()
         }
     }

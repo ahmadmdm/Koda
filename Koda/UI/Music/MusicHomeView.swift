@@ -2,13 +2,21 @@ import SwiftUI
 
 struct ModeSwitcher: View {
     @Environment(AppState.self) private var app
+    @Environment(\.m3) private var m3
+
     var body: some View {
         @Bindable var app = app
-        Picker("Mode", selection: $app.mode) {
-            ForEach(AppMode.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+        if m3 != nil {
+            M3SegmentedButtons(options: [(AppMode.music, "Music"), (AppMode.video, "Video")],
+                               selection: $app.mode)
+                .frame(width: 190)
+        } else {
+            Picker("Mode", selection: $app.mode) {
+                ForEach(AppMode.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 190)
         }
-        .pickerStyle(.segmented)
-        .frame(width: 190)
     }
 }
 
@@ -44,6 +52,7 @@ struct MusicHomeView: View {
     @AppStorage("homeLayout") private var layout = "mix"
     /// Settings › Region: the category cards and the chart shelf follow it.
     @AppStorage("contentRegion") private var region = Locale.current.region?.identifier ?? "US"
+    @Environment(\.m3) private var m3
     @State private var shelves: [MusicShelf] = []
     @State private var continuation: String?
     @State private var quickPicks: [Song] = []
@@ -54,8 +63,10 @@ struct MusicHomeView: View {
     @State private var spinTask: Task<Void, Never>?
     @State private var loadStamp: LoadStamp?
     @State private var cachedAt: Date?
+    @State private var updatedAt: Date?
     @State private var footerVisible = false
     @State private var loads = HomeLoadGate()
+    private var custom: HomeCustomization { .shared }
 
     /// "Quick picks" in the app's supported languages, for filtering YouTube's own shelf.
     private static let quickPicksTitles: Set<String> = Set(["en", "ar"].map {
@@ -70,7 +81,16 @@ struct MusicHomeView: View {
             // kept changing under the finger and the page jumped back. Each shelf's own row is still lazy.
             VStack(alignment: .leading, spacing: 28) {
                 UpdateBanner()
-                Text(greeting).font(KodaFont.largeTitle).padding(.horizontal).padding(.top, 4)
+                Text(greeting)
+                    .font(m3 != nil ? M3Type.headlineLarge.font : KodaFont.largeTitle)
+                    .foregroundStyle(m3?.onSurface ?? Color.primary)
+                    .padding(.horizontal).padding(.top, 4)
+                if updatedAt != nil || cachedAt != nil || loading || !shelves.isEmpty {
+                    RefreshStatusBar(updated: updatedAt ?? cachedAt, loading: loading) {
+                        Task { await load(force: true) }
+                    }
+                    .padding(.horizontal)
+                }
                 RegionalCategoryCards(region: region)
                 OfflineBanner(date: cachedAt)
                 SmartMixCard()
@@ -80,28 +100,11 @@ struct MusicHomeView: View {
                     spotlight(hero)
                 }
 
-                let dial = library.topSongs(limit: 9).map(\.song)
-                if dial.count >= 3 { speedDial(dial) }
-
-                spinCard
-
-                if !quickPicks.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Quick picks").font(KodaFont.title3Bold).padding(.horizontal)
-                        QuickPicksGrid(songs: quickPicks)
-                    }
+                ForEach(custom.visibleMusicSections) { section in
+                    sectionView(section)
                 }
 
                 RegionalTopShelf(region: region)
-
-                if let tasteShelf { ShelfView(shelf: tasteShelf) }
-
-                let recent = library.recentSongs.prefix(15)
-                if !recent.isEmpty {
-                    ShelfView(shelf: MusicShelf(title: String(localized: "Listen again"), items: recent.map {
-                        MusicCard(kind: .song, id: $0.id, title: $0.title, subtitle: $0.artist, thumbnail: $0.thumbnail, song: $0)
-                    }))
-                }
 
                 // YouTube Music's own "Quick picks" shelf repeats the one above. Its title follows
                 // the content language, which is not always the app language.
@@ -124,6 +127,7 @@ struct MusicHomeView: View {
             }
             .padding(.bottom, 24)
         }
+        .m3PageBackground()
         .navigationTitle("Home")
         .toolbarTitleDisplayMode(.inline)
         .regionalCategoryDestination()
@@ -148,6 +152,7 @@ struct MusicHomeView: View {
                 quickPicks = snapshot.quickPicks
                 tasteShelf = snapshot.tasteShelf
                 cachedAt = offline.musicHomeDate(key: cacheKey) ?? snapshot.date
+                updatedAt = cachedAt
             }
             guard network.isOnline else { loading = false; return }
             guard loadStamp?.isFresh(for: key) != true else { return }
@@ -159,6 +164,7 @@ struct MusicHomeView: View {
                 tasteShelf = nil
                 error = nil
                 cachedAt = nil
+                updatedAt = nil
             }
             await load()
             if !Task.isCancelled, error == nil { loadStamp = LoadStamp(key: key) }
@@ -194,6 +200,45 @@ struct MusicHomeView: View {
         }
         return MusicHomeSnapshot(home: home, quickPicks: picks.isEmpty ? previous?.quickPicks ?? [] : picks,
                                  tasteShelf: previous?.tasteShelf, date: .now)
+    }
+
+    /// One customizable block of Music Home, placed by the viewer's saved order in Settings ›
+    /// Home sections. Blocks whose data is empty (no history yet, no Quick picks) render nothing.
+    @ViewBuilder
+    private func sectionView(_ section: MusicHomeSection) -> some View {
+        switch section {
+        case .speedDial: speedDialSection
+        case .spin: spinCard
+        case .quickPicks: quickPicksSection
+        case .becauseYouLike: if let tasteShelf { ShelfView(shelf: tasteShelf) }
+        case .listenAgain: listenAgainSection
+        }
+    }
+
+    @ViewBuilder private var speedDialSection: some View {
+        let dial = library.topSongs(limit: 9).map(\.song)
+        if dial.count >= 3 { speedDial(dial) }
+    }
+
+    @ViewBuilder private var quickPicksSection: some View {
+        if !quickPicks.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Quick picks")
+                    .font(m3 != nil ? M3Type.titleLarge.font : KodaFont.title3Bold)
+                    .foregroundStyle(m3?.onSurface ?? Color.primary)
+                    .padding(.horizontal)
+                QuickPicksGrid(songs: quickPicks)
+            }
+        }
+    }
+
+    @ViewBuilder private var listenAgainSection: some View {
+        let recent = library.recentSongs.prefix(15)
+        if !recent.isEmpty {
+            ShelfView(shelf: MusicShelf(title: String(localized: "Listen again"), items: recent.map {
+                MusicCard(kind: .song, id: $0.id, title: $0.title, subtitle: $0.artist, thumbnail: $0.thumbnail, song: $0)
+            }))
+        }
     }
 
     private var greeting: String {
@@ -236,6 +281,10 @@ struct MusicHomeView: View {
                 offline.saveMusicHome(MusicHomeSnapshot(home: home, quickPicks: quickPicks, tasteShelf: tasteShelf, date: .now),
                                       key: ticket.key)
                 cachedAt = nil
+                updatedAt = .now
+                // A refresh from the status bar counts as fresh too, so returning to Home right
+                // after it does not fetch the same page again.
+                loadStamp = LoadStamp(key: ticket.key)
             }
         } catch {
             // A tab switch cancels the request: that is not an error to show on the Home screen.
@@ -261,15 +310,23 @@ struct MusicHomeView: View {
     }
 
     private func spotlight(_ song: Song) -> some View {
-        Button { player.play([song], radio: true) } label: {
+        let corner = m3 != nil ? M3Shapes.extraLarge : Radius.xLarge
+        let shape = RoundedRectangle(cornerRadius: corner, style: m3 != nil ? .circular : .continuous)
+        return Button { player.play([song], radio: true) } label: {
             ZStack(alignment: .bottomLeading) {
-                Artwork(url: song.largeArtwork ?? song.artwork, cornerRadius: Radius.xLarge).frame(height: 240)
+                Artwork(url: song.largeArtwork ?? song.artwork, cornerRadius: corner).frame(height: 240)
                 LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.xLarge, style: .continuous))
+                    .clipShape(shape)
                 VStack(alignment: .leading) {
-                    Text("SPOTLIGHT").font(KodaFont.sans(12, .bold, .caption)).kerning(2)
-                    Text(song.title).font(KodaFont.title).lineLimit(2)
-                    Text(song.artist).font(KodaFont.headline).opacity(0.8)
+                    Text("SPOTLIGHT")
+                        .font(m3 != nil ? M3Type.labelMedium.font : KodaFont.sans(12, .bold, .caption))
+                        .kerning(2)
+                    Text(song.title)
+                        .font(m3 != nil ? M3Type.headlineSmall.font : KodaFont.title)
+                        .lineLimit(2)
+                    Text(song.artist)
+                        .font(m3 != nil ? M3Type.titleMedium.font : KodaFont.headline)
+                        .opacity(0.8)
                 }
                 .foregroundStyle(.white).padding(20)
             }
@@ -280,7 +337,10 @@ struct MusicHomeView: View {
 
     private func speedDial(_ songs: [Song]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Speed dial", systemImage: "bolt.fill").font(KodaFont.title3Bold).padding(.horizontal)
+            Label("Speed dial", systemImage: "bolt.fill")
+                .font(m3 != nil ? M3Type.titleLarge.font : KodaFont.title3Bold)
+                .foregroundStyle(m3?.onSurface ?? Color.primary)
+                .padding(.horizontal)
             // Three columns on iPhone; as many as fit on iPad.
             LazyVGrid(columns: UIDevice.current.userInterfaceIdiom == .pad
                       ? [GridItem(.adaptive(minimum: 110, maximum: 180), spacing: 10)]
@@ -288,12 +348,14 @@ struct MusicHomeView: View {
                       alignment: .leading, spacing: 10) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
                     Button { player.play(songs, startAt: i) } label: {
-                        Artwork(url: song.artwork, cornerRadius: 14)
+                        Artwork(url: song.artwork, cornerRadius: m3 != nil ? M3Shapes.medium : 14)
                             .aspectRatio(1, contentMode: .fit)
                             .overlay(alignment: .bottomLeading) {
-                                Text(song.title).font(KodaFont.sans(11, .bold, .caption2)).lineLimit(1)
+                                Text(song.title)
+                                    .font(m3 != nil ? M3Type.labelSmall.font : KodaFont.sans(11, .bold, .caption2))
+                                    .lineLimit(1)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .glassEffect(.regular, in: .capsule)
+                                    .capsuleSurface()
                                     .padding(6)
                             }
                     }
@@ -308,6 +370,8 @@ struct MusicHomeView: View {
     /// Spin: a wheel of songs for when you cannot decide.
     private var spinCard: some View {
         let pool = Array(Set(library.data.likedSongs.map(\.song) + library.recentSongs.prefix(40) + quickPicks))
+        let spinShape = RoundedRectangle(cornerRadius: m3 != nil ? M3Shapes.large : Radius.large,
+                                         style: m3 != nil ? .circular : .continuous)
         return Button {
             guard let pick = pool.randomElement() else { return }
             withAnimation(.spring(duration: 1.2, bounce: 0.2)) { spinning.toggle() }
@@ -321,21 +385,36 @@ struct MusicHomeView: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: "dial.high.fill").font(KodaFont.largeTitle)
-                    .foregroundStyle(.tint)
+                Image(systemName: "dial.high.fill")
+                    .font(m3 != nil ? M3Type.headlineMedium.font : KodaFont.largeTitle)
+                    .foregroundStyle(m3.map { AnyShapeStyle($0.onTertiaryContainer) } ?? AnyShapeStyle(.tint))
                     .rotationEffect(.degrees(spinning ? 720 : 0))
                 VStack(alignment: .leading) {
-                    Text("Spin").font(KodaFont.headline)
-                    Text("Can't decide? Let the wheel pick a song.").font(KodaFont.subheadline).foregroundStyle(.secondary)
+                    Text("Spin")
+                        .font(m3 != nil ? M3Type.titleLarge.font : KodaFont.headline)
+                    Text("Can't decide? Let the wheel pick a song.")
+                        .font(m3 != nil ? M3Type.bodyMedium.font : KodaFont.subheadline)
+                        .foregroundStyle(m3.map { AnyShapeStyle($0.onTertiaryContainer.opacity(0.8)) } ?? AnyShapeStyle(.secondary))
                 }
                 Spacer()
-                Image(systemName: "chevron.forward").font(KodaFont.sans(13, .bold, .footnote)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.forward")
+                    .font(m3 != nil ? M3Type.labelLarge.font : KodaFont.sans(13, .bold, .footnote))
+                    .foregroundStyle(m3.map { AnyShapeStyle($0.onTertiaryContainer) } ?? AnyShapeStyle(.tertiary))
             }
+            .foregroundStyle(m3?.onTertiaryContainer ?? Color.primary)
             .padding(Spacing.m)
-            // A card in the content layer: a tinted fill, not glass (glass is for the controls above content).
-            .background(.tint.opacity(0.14), in: .rect(cornerRadius: Radius.large))
-            .overlay(RoundedRectangle(cornerRadius: Radius.large).strokeBorder(.tint.opacity(0.25), lineWidth: 1))
-            .contentShape(.rect(cornerRadius: Radius.large))
+            // A card in the content layer: a tinted fill in the default style, a tertiary container in Expressive.
+            .background {
+                if let m3 {
+                    spinShape.fill(m3.tertiaryContainer)
+                } else {
+                    spinShape.fill(.tint.opacity(0.14))
+                }
+            }
+            .overlay {
+                if m3 == nil { spinShape.strokeBorder(.tint.opacity(0.25), lineWidth: 1) }
+            }
+            .contentShape(spinShape)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .medium), trigger: spinning)

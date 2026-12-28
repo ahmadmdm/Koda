@@ -79,6 +79,7 @@ struct MusicSearchView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .regionalCategoryDestination()
         .navigationTitle("Search")
@@ -261,7 +262,7 @@ struct BestMatchCard: View {
                 Image(systemName: player.currentId == card.id && player.isPlaying ? "waveform" : "play.fill")
                     .font(KodaFont.title3)
                     .frame(width: 48, height: 48)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .adaptiveGlass(in: .circle, interactive: true)
                     .accessibilityLabel("Play")
             }
         }

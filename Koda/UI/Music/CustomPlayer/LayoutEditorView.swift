@@ -73,7 +73,7 @@ struct LayoutEditorView: View {
                 }
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(.glass)
+            .tonalButton()
             .buttonBorderShape(.circle)
             undoButtons
             Spacer(minLength: 0)
@@ -99,7 +99,7 @@ struct LayoutEditorView: View {
                 onSave(model.layout)
                 dismiss()
             }
-            .buttonStyle(.glassProminent)
+            .prominentButton()
             .font(KodaFont.headline)
         }
         .padding(.horizontal, Spacing.m)
@@ -157,7 +157,7 @@ struct LayoutEditorView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 40)
         }
-        .buttonStyle(.glass)
+        .tonalButton()
         .tint(.primary)
     }
 }

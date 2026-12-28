@@ -305,8 +305,9 @@ final class MusicPlayer {
 
     func addToQueue(_ songs: [Song]) {
         guard current != nil else { play(songs); return }
-        let existing = Set(queue.map(\.id))
-        queue += songs.filter { !existing.contains($0.id) }
+        // `seen` grows with each accepted song, so a repeated id inside `songs` is added once.
+        var seen = Set(queue.map(\.id))
+        queue += songs.filter { seen.insert($0.id).inserted }
         saveSession()
     }
 
@@ -331,6 +332,10 @@ final class MusicPlayer {
     func removeFromUpNext(at offsets: IndexSet) {
         guard current != nil else { return }
         var next = upNext
+        // Same guard as `move`: the rows may have shifted (the song advanced, radio added songs,
+        // another device edited the queue) since the list drew them, and `remove(atOffsets:)`
+        // traps on an offset past the end.
+        guard !offsets.isEmpty, offsets.allSatisfy({ next.indices.contains($0) }) else { return }
         next.remove(atOffsets: offsets)
         queue = Array(queue[...index]) + next
         saveSession()
@@ -469,7 +474,12 @@ final class MusicPlayer {
         updateNowPlaying()
     }
 
-    func skip(by seconds: Double) { seek(to: min(max(0, currentTime + seconds), duration)) }
+    func skip(by seconds: Double) {
+        // Before a song's length is known (right after a switch, or with a failed length read) the
+        // upper bound is 0: seeking would jump to the start instead of moving by `seconds`.
+        guard duration.isFinite, duration > 0 else { return }
+        seek(to: min(max(0, currentTime + seconds), duration))
+    }
 
     func toggleShuffle() {
         shuffle.toggle()
@@ -656,8 +666,9 @@ final class MusicPlayer {
         }
         let attempts = failureCounts[song.id, default: 0]
         // A refused URL is usually an expired link or visitor token. Cars lose and regain the
-        // Bluetooth link constantly, so try a few times with fresh links before giving up.
-        if attempts < 3, !isCasting {
+        // Bluetooth link constantly, so try a few times with fresh links before giving up. While
+        // YouTube's bot check is holding the address, silent retries would only repeat the refusal.
+        if attempts < 3, !isCasting, !BotCheckVerdict.isActive() {
             failureCounts[song.id] = attempts + 1
             resolved[song.id] = nil
             InnerTube.shared.invalidateVisitor()
@@ -1329,7 +1340,25 @@ final class MusicPlayer {
         if !upcoming.isEmpty { removeFromUpNext(at: IndexSet(upcoming.map { $0 - index - 1 })) }
         if current?.id == song.id {
             learnedId = song.id // Not a skip to learn from: it's already blocked.
-            if index + 1 < queue.count || repeatMode == .all { next() } else { Task { await extendWithRadio(seed: song.id, thenAdvance: true) } }
+            if index + 1 < queue.count || (repeatMode == .all && queue.count > 1) {
+                next()
+            } else {
+                // Last song of the queue with repeat off: the radio may add what follows. Stop it
+                // at once, and stay stopped if the radio adds nothing (radio off, offline, or
+                // nothing new) — the blocked song must never keep playing.
+                player.pause()
+                isPlaying = false
+                updateNowPlaying()
+                Task { [weak self] in
+                    guard let self else { return }
+                    let added = await self.extendWithRadio(seed: song.id, thenAdvance: true)
+                    if !added, self.current?.id == song.id {
+                        self.wantsPlayback = false
+                        self.isPlaying = false
+                        self.updateNowPlaying()
+                    }
+                }
+            }
         }
     }
 

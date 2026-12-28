@@ -144,6 +144,7 @@ struct RegionalCategoryView: View {
             }
         }
         .listStyle(.plain)
+        .m3ListBackground()
         .readableContentWidth()
         .refreshable { await load(force: true) }
     }
